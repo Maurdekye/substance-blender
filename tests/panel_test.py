@@ -66,6 +66,7 @@ mat.spp_size="256"
 source=mat.spp_source.add()
 source.name="Source"
 source.tip_settings='[{"kind":"ROUND","hard":0.5,"spacing":0.25}]'
+source.paint_ops='[[-1,[1,0,0],null,null,[[0.5,0.5]],1.0,1.0]]'
 source.swatches.add().color=(0,1,0)
 source.mask_plan='[["uniform",0.5,1,0]]'
 source.mask_ops="[]"
@@ -83,6 +84,9 @@ layer=graph.selected(mat)
 layer.show_controls=True
 layer.adjust=True
 layer.original_index=0
+layer.source="RECOVERED"
+layer.paint=graph.make_image("Paint",256)
+layer.coverage=graph.make_image("Strokes",256,1)
 for key,*_ in graph.CHANNEL_INFO:
     setattr(layer,"use_"+key,True)
 assert bpy.ops.spp.make_mask(kind="BORDER")=={"FINISHED"}
@@ -96,7 +100,7 @@ assert bpy.ops.spp.brush_tip(mode="ALPHA")=={"FINISHED"}
 panels()
 assert bpy.ops.spp.brush_tip(mode="RESTORE")=={"FINISHED"}
 bpy.ops.spp.edit(action="EXIT")
-assert {"spp.unpack_mask","spp.image_fill","spp.make_mask","spp.brush_tip","spp.project",
+assert {"spp.unpack_paint","spp.material_strokes","spp.unpack_mask","spp.image_fill","spp.make_mask","spp.brush_tip","spp.project",
         "spp.export_maps","spp.bitmap","spp.copy_unassigned"}<=links
 addon.unregister()
 print("PASS sidebar data bindings",len(seen),"properties",len(links),"operators")

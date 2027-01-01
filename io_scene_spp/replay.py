@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 
 from .projection import geometry, fragments
-from . import graph, tips
+from . import graph, tips, selection
 
 
 def actions(stack):
@@ -24,9 +24,10 @@ def actions(stack):
             yield item
 
 
-def recipe(stack,mask):
+def recipe(stack,mask,boundaries=None):
     result=[]
     for a in actions(stack):
+        start=len(result)
         kind=a["_class"]
         if kind=="DataActionDecal":
             for hit in a["hits"]:
@@ -38,7 +39,7 @@ def recipe(stack,mask):
                     continue
                 matrix=hit["projViewInvMatrix"] if hit["viewType"] else None
                 mirror=hit["duplicateMatrix"] if hit["duplicateCount"] else None
-                points=[p,end] if end and np.linalg.norm(np.subtract(p,end))>.01 else [p]
+                points=[p,end] if end is not None else [p]
                 result.append([hit["granularity"],hit["color"],matrix,mirror,points,0,1])
         elif kind in {"DataActionPaint","DataActionEraser"}:
             erase=kind=="DataActionEraser"
@@ -83,6 +84,8 @@ def recipe(stack,mask):
                         continue
                 result.append([-1,color,matrix,mirror,
                                points,brush["brushSize"],a.get("opacity",1)*brush["flow"],tips.pressure(stroke,tip)])
+        if boundaries is not None and len(result)>start:
+            boundaries.append(len(result))
     return json.dumps(result,separators=(",",":")) if result else ""
 
 
@@ -229,19 +232,7 @@ class Target:
             yield face,target,scale,p
 
     def rectangle(self,points,matrix,mirror):
-        if matrix:
-            transform=np.array(matrix).reshape(4,4)
-            if mirror:
-                transform=transform@np.array(mirror).reshape(4,4)
-            try:
-                clip=np.column_stack((self.co.mean(1),np.ones(len(self.co))))@np.linalg.inv(transform)
-            except np.linalg.LinAlgError:
-                return
-            pos=clip[:,:2]/np.maximum(clip[:,3:],1e-8)*.5+.5
-        else:
-            pos=self.uv.mean(1)
-        lower,upper=np.min(points,axis=0),np.max(points,axis=0)
-        for i in np.flatnonzero(((pos>=lower)&(pos<=upper)).all(1)):
+        for i in selection.intersect(self,points,matrix,mirror):
             yield i,None,0,1.
 
     def connected(self,idx,kind):

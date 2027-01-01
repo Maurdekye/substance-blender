@@ -87,7 +87,10 @@ def source_rows(mat, data, bitmaps):
                     if blend["channelTypes"] & flag:
                         row["strength_"+key]=blend["opacity"]
             row.initial = bool(source.get("maskInitial",0))
-            row.paint_ops = replay.recipe(source.get("actions"),False)
+            boundaries=[]
+            row.paint_ops = replay.recipe(source.get("actions"),False,boundaries)
+            if boundaries:
+                row.paint_breaks=json.dumps(boundaries,separators=(",",":"))
             if row.paint_ops:
                 seen=set()
                 for command in json.loads(row.paint_ops):

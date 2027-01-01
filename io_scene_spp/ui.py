@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -58,6 +58,7 @@ class SPP_Source(bpy.types.PropertyGroup):
     initial: BoolProperty()
     tip_settings: StringProperty(options={'HIDDEN'})
     paint_ops: StringProperty(options={'HIDDEN'})
+    paint_breaks: StringProperty(options={'HIDDEN'})
     mask_breaks: StringProperty(options={'HIDDEN'})
     mask_ops: StringProperty(options={'HIDDEN'})
     mask_plan: StringProperty(options={'HIDDEN'})
@@ -118,6 +119,7 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
 
 
 def end_paint(context):
+    paint_history.restore_colors(context.scene)
     stencils.clear(context.scene)
     if context.mode=='PAINT_TEXTURE':
         bpy.ops.object.mode_set(mode="OBJECT")
@@ -139,13 +141,17 @@ def end_paint(context):
 def start_paint(context, mat, mask, item=None,channel="color"):
     layer=selected(mat)
     image=layer.masks[item].image if item is not None else layer.mask if mask else layer.paint
-    if channel!="color":
+    if channel=="coverage":
+        image=layer.coverage
+    elif channel!="color":
         image=getattr(layer,"map_"+channel)
     if not image:
         raise ValueError("No paint target")
     nodes=mat.node_tree.nodes
     key=f"item {item} image" if item is not None else "mask" if mask else "paint"
-    if channel!="color":
+    if channel=="coverage":
+        key="coverage"
+    elif channel!="color":
         key="map "+channel
     n=nodes[f"SPP {mat.spp_index} "+key]
     for other in nodes:
@@ -175,6 +181,8 @@ def start_paint(context, mat, mask, item=None,channel="color"):
     settings.mode="IMAGE"
     settings.canvas=image
     bpy.ops.object.mode_set(mode="TEXTURE_PAINT")
+    if channel=="coverage":
+        paint_history.stroke_color(context.scene,True)
     if context.area and context.area.type=='VIEW_3D':
         context.space_data.shading.type="MATERIAL"
 
@@ -195,7 +203,7 @@ def pack_edits(_path=None):
         if m.library or not m.spp_ready:
             continue
         for layer in m.spp_layers:
-            for im in (layer.paint,layer.mask,*channels.channel_images(layer),*(item.image for item in layer.masks)):
+            for im in (layer.paint,layer.mask,layer.coverage,*channels.channel_images(layer),*(item.image for item in layer.masks)):
                 if im and im.is_dirty and im.packed_file and not im.library:
                     im.pack()
                     count+=1
@@ -335,6 +343,7 @@ class SPP_PT_layers(bpy.types.Panel):
                 layout.prop(prefs if prefs.use_unified_color else settings.brush,"color",text="Brush")
                 layout.prop(prefs if prefs.use_unified_size else settings.brush,"size",text="Radius")
                 layout.prop(prefs if prefs.use_unified_strength else settings.brush,"strength",slider=True)
+            paint_history.color_ui(layout,m,settings)
             stencils.paint_ui(layout,context,m)
             button(layout,"EXIT","Exit painting","BACK")
         elif context.scene.spp_clip.active:
@@ -344,6 +353,8 @@ class SPP_PT_layers(bpy.types.Panel):
         button(row,"PAINT","Paint layer","BRUSH_DATA")
         button(row,"FILL","Fill layer","COLOR")
         button(row,"FOLDER","","NEWFOLDER")
+        if context.mode=="OBJECT":
+            layout.operator("spp.material_strokes",text="New material brush layer",icon="BRUSH_DATA").mode="NEW"
         if m.spp_layers:
             row=layout.row()
             row.template_list("SPP_UL_layers","",m,"spp_layers",m,"spp_index",rows=6,maxrows=12)
@@ -364,6 +375,7 @@ class SPP_PT_layers(bpy.types.Panel):
                 box.operator("spp.image_fill",text="Edit mapping as copy",icon="IMAGE_DATA").edit=True
             if layer.stamp:
                 box.operator("spp.projector",text="Edit placement",icon="EMPTY_DATA").action="EDIT"
+            paint_history.draw(box,layer,context.mode)
             box.prop(layer,"opacity",slider=True)
             if layer.note:
                 for note in layer.note.split(" • "):
@@ -402,6 +414,8 @@ class SPP_PT_layers(bpy.types.Panel):
                 for key,label,*_ in graph.CHANNEL_INFO:
                     if layer.folder or getattr(layer,"use_"+key):
                         box.prop(layer,"opacity_"+key,text=label,slider=True)
+                        if not layer.folder and key!="color":
+                            box.prop(layer,"blend_"+key,text="")
             if layer.mask:
                 row=box.row(align=True)
                 row.prop(layer,"use_mask")
@@ -415,7 +429,11 @@ class SPP_PT_layers(bpy.types.Panel):
                 box.operator("spp.mask_selection",icon="FACESEL")
         if context.mode=="OBJECT":
             pick.pick_ui(layout,m)
-        layout.prop(m,"spp_display_ao")
+        layout.prop(m,"spp_display_channel",text="View")
+        if m.spp_display_channel=="STROKES" and (not layer or not layer.coverage):
+            layout.label(text="Select a stroke layer for this view",icon="INFO")
+        if m.spp_display_channel=="LIT":
+            layout.prop(m,"spp_display_ao")
         layout.label(text="Saved composite",icon="IMAGE_DATA")
         base=graph.get_image(m,1)
         summary=f"{base.size[0]} px • " if base else ""
@@ -556,6 +574,7 @@ def menu(self,context):
 
 
 CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+         paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
          channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
          mesh_maps.SPP_MeshMap,mesh_maps.SPP_UL_mesh_maps,mesh_maps.SPP_OT_bake,mesh_maps.SPP_OT_mesh_load,
@@ -575,6 +594,10 @@ PROPS={
     "spp_width":FloatProperty(name="Width / model",default=.15,min=.001,max=2,subtype="FACTOR"),
     "spp_depth":FloatProperty(name="Depth / width",default=.4,min=.001,max=4),
     "spp_angle":FloatProperty(name="Angle",default=0,subtype="ANGLE"),
+    "spp_display_channel":EnumProperty(name="Preview channel",default="LIT",
+        items=[("LIT","Material","Use the material shader")]+
+              [(key,label,"") for key,label,*_ in graph.CHANNEL_INFO]+
+              [("STROKES","Stroke coverage","Raw strokes on the selected layer")],update=graph.mask_preview),
     "spp_display_ao":BoolProperty(name="Multiply AO in preview",update=graph.rebuild),
     "spp_ready":BoolProperty(default=False),
     "spp_recording":PointerProperty(type=bpy.types.Mesh),
@@ -606,6 +629,7 @@ def unregister():
     bpy.app.handlers.save_pre.remove(pack_edits)
     for scene in bpy.data.scenes:
         if not scene.library:
+            paint_history.restore_colors(scene)
             stencils.clear(scene)
     del bpy.types.Scene.spp_prior_brush
     del bpy.types.Scene.spp_clip

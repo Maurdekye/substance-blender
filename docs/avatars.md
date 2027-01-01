@@ -20,6 +20,13 @@ These examples use the Painter sidebar in Blender 5.1. Start in Object Mode, use
 4. Use **Preview mask only** to inspect coverage and turn it off to check the material. **Exit painting** restores the prior face selection and any temporary stencil.
 5. Add a second fill, such as a different finish. In **Mask Layers & Filters**, choose **Link another mask** and select the first fill. Paint on the source to update both layers. **Make independent** freezes the link if the second finish needs its own shape.
 
+## Paint a raised seam
+
+1. Click **New material brush layer**. Choose the seam color on the layer and set roughness a little higher than the surrounding material. Enable Height with a small positive value. A negative value cuts into the surface.
+2. Choose a Draw brush and paint white where the seam should go. Use black to trim the stroke. The same edges now control color, finish and relief. Change the layer’s color after drawing to compare threads.
+3. Use **View → Stroke coverage** to inspect the marks, then **View → Height** to check the combined height. Switch back to **Material** for normal shading. **Exit painting** restores the previous color settings.
+4. To limit the seam to one part, add a mask with **Pick region**. The stroke image stays independently paintable. For an existing fabric fill, **Reveal with strokes** provides the same control.
+
 ## Put a badge on a sleeve
 
 1. In **Decals & Stencils**, choose a transparent PNG. Select **Place color decal**, move over the sleeve and scroll to set size. Shift-scroll rotates. Click once to project.
@@ -38,6 +45,10 @@ Load the image in **Decals & Stencils** and choose **Image fill layer**. Select 
 3. Select a masked child layer or folder. In **Mask Layers & Filters**, choose **Unpack Original Mask** for a compact list or separate the recorded paint actions when needed. The list applies from top to bottom. The tighter split can be slow and can exceed viewport shader limits.
 4. Toggle a step to find what it contributes. Use **Edit settings as copy** on a pattern or filter. Use **Add live Levels** to change contrast without flattening earlier inputs. Turn on **Before unpacking** to compare the previous base.
 5. To reuse a recorded brush, start Texture Paint with a Draw brush. Select a recorded source row under **Original Painter Stack**, then choose an available tip under **Brush Tips**. Your new brush is stored locally in the scene. Select it again from **Brushes in this file**.
+
+## Recolor a recorded marking
+
+Select the rebuilt paint row and choose **Separate Recorded Paint** in Object Mode. Start at 256 px. Open the new Actions folder and toggle individual paint rows to find the marking. Click the layer color to change it or use **Paint strokes** to adjust the edges. Eraser folders mask the earlier rows inside them. Untick the eraser’s mask to bring those marks back. The previous paint layer remains hidden just below the new folder.
 
 ## Save and export
 

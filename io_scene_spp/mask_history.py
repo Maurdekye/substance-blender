@@ -7,10 +7,10 @@ import numpy as np
 from . import effects, graph, patterns, replay
 
 
-def find_source(layer):
+def source_row(layer):
     mat=layer.id_data
     i=layer.original_index
-    if layer.unpacked or not layer.mask or i<0:
+    if i<0:
         return
     rows=mat.spp_source
     if layer.original_uid:
@@ -20,8 +20,16 @@ def find_source(layer):
         if not group:
             return
         rows=group.spp_source
-    if i<len(rows) and rows[i].mask_plan:
+    if i<len(rows):
         return rows,rows[i]
+
+
+def find_source(layer):
+    if layer.unpacked or not layer.mask:
+        return
+    source=source_row(layer)
+    if source and source[1].mask_plan:
+        return source
 
 
 def recipe(kind,data,size):

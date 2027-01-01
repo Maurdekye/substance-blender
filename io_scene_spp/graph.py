@@ -6,7 +6,7 @@ from bpy.props import (BoolProperty, FloatProperty, FloatVectorProperty,
                        StringProperty, EnumProperty, PointerProperty, IntProperty, CollectionProperty)
 
 from .textures import CHANNELS
-from . import folders
+from . import folders, blending
 
 # property, UI label, cache flag, default, Principled BSDF socket
 CHANNEL_INFO = (
@@ -90,6 +90,8 @@ class SPP_Layer(bpy.types.PropertyGroup):
     visible: BoolProperty(name="Visible",default=True,update=refresh)
     opacity: FloatProperty(name="Opacity",min=0,max=1,default=1,subtype="FACTOR",update=refresh)
     blend: EnumProperty(name="Color blend",items=MODES,update=refresh)
+    coverage: PointerProperty(type=bpy.types.Image,update=rebuild)
+    use_coverage: BoolProperty(name="Use strokes",default=True,update=refresh)
     paint: PointerProperty(type=bpy.types.Image,update=rebuild)
     mask: PointerProperty(type=bpy.types.Image,update=rebuild)
     invert: BoolProperty(name="Invert mask",update=refresh)
@@ -116,6 +118,9 @@ class SPP_Layer(bpy.types.PropertyGroup):
     for key, label, flag, default, socket in CHANNEL_INFO:
         if key!="color":
             __annotations__["map_"+key]=PointerProperty(type=bpy.types.Image,update=rebuild)
+            modes=blending.NORMAL_MODES if key=="normal" else MODES if key=="glow" else MODES[:-4]
+            __annotations__["blend_"+key]=EnumProperty(name=label+" blend",items=modes,default="MIX",
+                                                        update=rebuild if key=="normal" else refresh)
         __annotations__["opacity_"+key]=FloatProperty(name=label+" strength",min=0,max=1,default=1,update=refresh)
         __annotations__["use_"+key] = BoolProperty(name=label,default=key=="color",update=rebuild)
         if isinstance(default,tuple):
@@ -351,9 +356,21 @@ def build(mat):
             use.inputs[1].default_value = (1,1,1,1)
             link(invert.outputs[0],use.inputs[2])
             link(use.outputs[0],factor.inputs[1])
+        alpha=factor.outputs[0]
+        if layer.coverage:
+            texture=add("TexImage",p+"coverage",x-60,1910,layer.name+" • Strokes")
+            texture.image=layer.coverage
+            reveal=add("MixRGB",p+"enable strokes",x+240,1880)
+            reveal.inputs[1].default_value=(1,1,1,1)
+            link(texture.outputs[0],reveal.inputs[2])
+            product=add("Math",p+"stroke product",x+450,660)
+            product.operation="MULTIPLY"
+            link(alpha,product.inputs[0])
+            link(reveal.outputs[0],product.inputs[1])
+            alpha=product.outputs[0]
         opacity = add("Math",p+"opacity",x+450,370)
         opacity.operation = 'MULTIPLY'
-        link(factor.outputs[0],opacity.inputs[0])
+        link(alpha,opacity.inputs[0])
         for row, (key,label,*_) in enumerate(CHANNEL_INFO):
             if layer.folder:
                 if below[i][key]==chain[key]:
@@ -398,7 +415,15 @@ def build(mat):
                     if source:
                         link(source.outputs[0],adjust.inputs["Color"])
                     source=adjust
-                if source:
+                if key=="height" and not source:
+                    # Negative constants are clamped by color socket defaults.
+                    source=add("Value",p+"signed height",x-260,-1040,label)
+                if key=="normal" and layer.blend_normal!="MIX":
+                    if not source:
+                        source=add("RGB",p+"detail normal",x-260,-2430,label)
+                    combined=blending.combine(add,link,p,x,layer.blend_normal,chain[key],source.outputs[0])
+                    link(combined,mix.inputs[2])
+                elif source:
                     link(source.outputs[0],mix.inputs[2])
             chain[key] = mix.outputs[0]
 
@@ -436,6 +461,8 @@ def build(mat):
             mask_preview(mat,None)
         else:
             mat.spp_preview=False
+    elif mat.spp_display_channel!="LIT":
+        mask_preview(mat,None)
 
 
 def mask_preview(mat,context):
@@ -449,12 +476,35 @@ def mask_preview(mat,context):
     preview=tree.nodes.get("SPP mask preview")
     if preview:
         tree.nodes.remove(preview)
+    remap=tree.nodes.get("SPP signed preview")
+    if remap:
+        tree.nodes.remove(remap)
     mask=tree.nodes.get(f"SPP {mat.spp_index} invert")
     if mat.spp_preview and mask:
         preview=node(tree,"Emission","SPP mask preview",0,440)
         preview["spp_mixer"]=True
         tree.links.new(mask.outputs[0],preview.inputs["Color"])
         surface=preview
+    elif mat.spp_display_channel!="LIT":
+        key=mat.spp_display_channel
+        if key=="STROKES":
+            src=tree.nodes.get(f"SPP {mat.spp_index} coverage")
+        else:
+            src=tree.nodes.get("SPP result "+key)
+        if src:
+            color=src.outputs[0]
+            if key=="height":
+                remap=node(tree,"Math","SPP signed preview",-235,440)
+                remap["spp_mixer"]=True
+                remap.operation="MULTIPLY_ADD"
+                remap.inputs[1].default_value=.5
+                remap.inputs[2].default_value=.5
+                tree.links.new(color,remap.inputs[0])
+                color=remap.outputs[0]
+            preview=node(tree,"Emission","SPP mask preview",0,440,key.title())
+            preview["spp_mixer"]=True
+            tree.links.new(color,preview.inputs["Color"])
+            surface=preview
     tree.links.new(surface.outputs[0],out.inputs["Surface"])
 
 
@@ -488,6 +538,8 @@ def update(mat,index=None,include_steps=True):
         if p+"opacity" not in nodes:
             continue
         nodes[p+"opacity"].inputs[1].default_value = layer.opacity if layer.visible else 0
+        if p+"enable strokes" in nodes:
+            nodes[p+"enable strokes"].inputs[0].default_value=float(layer.use_coverage)
         if p+"invert" in nodes:
             nodes[p+"invert"].inputs[0].default_value = float(layer.invert)
             nodes[p+"use"].inputs[0].default_value = float(layer.use_mask)
@@ -510,8 +562,14 @@ def update(mat,index=None,include_steps=True):
                 weight=nodes.get(p+"weight "+key)
                 if weight:
                     weight.inputs[1].default_value=getattr(layer,"opacity_"+key)
-                mix.blend_type = layer.blend if key=="color" else "MIX"
-                mix.inputs[2].default_value = as_rgba(getattr(layer,key))
+                mix.blend_type = (layer.blend if key=="color" else "MIX" if key=="normal" or layer.folder
+                                  else getattr(layer,"blend_"+key))
+                value=as_rgba(getattr(layer,key))
+                mix.inputs[2].default_value=value
+                if key=="height" and p+"signed height" in nodes:
+                    nodes[p+"signed height"].outputs[0].default_value=layer.height
+                if key=="normal" and p+"detail normal" in nodes:
+                    nodes[p+"detail normal"].outputs[0].default_value=value
 
 
 def add_layer(mat, name, paint=None, mask=None,folder=False):

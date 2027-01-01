@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.7.0
+
+- Recolor recorded paint in separate child layers. Erasers clip the earlier marks with editable folder masks. A hidden original preserves the previous paint pixels.
+- Paint one shared stroke image across enabled channels while keeping independent layer masks, including on an existing image or decal.
+- Preview individual channels and raw strokes. Set per-channel blending, including whiteout and reoriented detail for normal maps. Fix negative values on constant height layers.
+- Select triangles touched by recorded rectangle fills in UV and camera views. Keep small drags, mirrored selections and clipped geometry.
+- Reimport to collect original paint action boundaries. The file reader and effects remain experimental. See the format notes for the measured differences.
+
 ## 0.6.0
 
 - Unpack supported original mask actions as editable steps. Choose grouped or individual paint actions. An optional hidden step preserves the previous base image.

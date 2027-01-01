@@ -19,7 +19,7 @@ def duplicate_image(image):
                             floating=image.is_float,alpha=True)
 
 
-def duplicate(mat,replace_projection=None,replace_images=None):
+def duplicate(mat,replace_projection=None,replace_images=None,refresh=True):
     """Clone a whole branch, including independent images and mask layers."""
     layers=mat.spp_layers
     i=mat.spp_index
@@ -73,7 +73,8 @@ def duplicate(mat,replace_projection=None,replace_images=None):
         raise
     finally:
         mat.spp_ready=True
-    graph.build(mat)
+    if refresh:
+        graph.build(mat)
 
 
 class SPP_OT_channel(bpy.types.Operator):
