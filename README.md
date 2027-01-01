@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.12.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.13.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.12.0/substance-blender-0.12.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.13.0/substance-blender-0.13.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
@@ -13,6 +13,8 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 3. Keep **Open Painter workspace**, **Saved maps** and **Start painting** enabled. A separate workspace opens with the model framed and a transparent paint layer above the saved result. Select a texture set on the right and start painting on the model.
 4. To recolor a detail, choose **Fill** on the Materials shelf, then a material. Click the mask icon beside **Layers** to add a black mask. Brush with **Reveal** or **Hide**. To inspect the coverage, Alt-click the mask thumbnail.
 5. Use the save icon above the layer stack to save a new `.blend`. The add-on packs edited images before saving. Keep it enabled for layer controls when you reopen the scene.
+
+**Paint with both views open.** Press **F1** for a split view. **Stack** shows the combined, unlit layer channel while you edit a mask or paint layer. **Target** shows exactly which image the brush changes. Drag a layer name to rearrange it. Drag the mask thumbnail onto another unmasked layer to copy the mask.
 
 **Want to edit an original layer?** Click **Saved maps** in the stack or **Source** below it. Pick a working resolution and choose **Rebuild Original Layers**. Hide the rebuilt folder to compare with the project’s saved result. A 512 px rebuild is a good first check.
 
@@ -189,6 +191,8 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 
 ```powershell
 .\test.ps1 -Script tests/workbench_test.py
+.\test.ps1 -Script tests/order_test.py
+.\test.ps1 -Script tests/sheet_test.py
 .\test.ps1 -Script tests/palette_test.py
 .\test.ps1 -Script tests/reader_test.py
 .\test.ps1 -Script tests/projection_test.py

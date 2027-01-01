@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.13.0
+
+- Paint with a combined channel preview in 2D and Split. Toggle **Stack** and **Target** without changing the image receiving the brush. The active thumbnail updates while painting.
+- Cycle between UV islands, all edges and no edges. Solid fills can be framed before a paint image exists.
+- Drag layers, marked siblings and folders to reorder or group them. Drag a mask thumbnail to copy it to an unmasked layer. Hold near the list edge to scroll and press Esc to cancel.
+- Restore the layer dock and shelf when re-enabling the add-on in an unchanged Painter layout. See [validation and limitations](docs/format.md#validation-for-v0130).
+
 ## 0.12.0
 
 - Open a dedicated Painter workspace. A model view, layer dock and visual asset shelf share the space. The original workspace remains available. Classic controls are still accessible from the Painter menu.

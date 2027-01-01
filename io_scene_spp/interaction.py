@@ -3,7 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import deck, workspace, drawkit, interface
+from . import deck, workspace, drawkit, interface, drag, order, sheet_render
 from bpy.props import StringProperty, IntProperty
 from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
 
@@ -30,6 +30,8 @@ def supported(context):
 
 def draw():
     context = bpy.context
+    if context.area and context.area.type in {"VIEW_3D","IMAGE_EDITOR"}:
+        sheet_render.refresh(context)
     if not supported(context):
         return
     area = deck.kind(context.area)
@@ -66,15 +68,20 @@ def reset(*_):
 def register():
     if bpy.app.background:
         return
+    sheet_render.register()
     for space in (bpy.types.SpaceView3D,bpy.types.SpaceNodeEditor,bpy.types.SpaceImageEditor):
         _handles.append((space,space.draw_handler_add(draw,(),"WINDOW","POST_PIXEL")))
     bpy.app.handlers.load_pre.append(reset)
+    bpy.app.handlers.exit_pre.append(reset)
     register_inputs()
 
 
 def unregister():
+    sheet_render.unregister()
     if reset in bpy.app.handlers.load_pre:
         bpy.app.handlers.load_pre.remove(reset)
+    if reset in bpy.app.handlers.exit_pre:
+        bpy.app.handlers.exit_pre.remove(reset)
     for space,handle in _handles:
         space.draw_handler_remove(handle,"WINDOW")
     _handles.clear()
@@ -303,11 +310,18 @@ def command(context, action, event, hit):
         bpy.ops.spp.options("INVOKE_DEFAULT",section=args[0])
     elif cmd == "MENU":
         bpy.ops.wm.call_menu(name="SPP_MT_"+args[0])
+    elif cmd == "SHEET" and context.area.type=="IMAGE_EDITOR":
+        context.workspace["_spp_combined_uv"] = args[0]=="STACK"
+        context.area.tag_redraw()
     elif cmd == "UV" and context.area.type=="IMAGE_EDITOR":
+        from . import sheet
         sp = context.space_data
-        on = sp.overlay.show_overlays and sp.uv_editor.show_uv
+        style = sheet.next_wire(context)
+        if style != "OFF" and sheet.enabled(context):
+            context.workspace["_spp_uv_style"] = style
         sp.overlay.show_overlays = True
-        sp.uv_editor.show_uv = not on
+        sp.uv_editor.show_uv = style != "OFF"
+        context.area.tag_redraw()
     elif cmd == "FRAME":
         workspace.focus(context,True)
     elif cmd == "VIEW":
@@ -472,6 +486,8 @@ class SPP_OT_pointer(bpy.types.Operator):
                         state(context)[key] = min(limit,max(0,first+delta))
                         break
             elif hit.action and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
+                if drag.begin(self,context,event,hit):
+                    return {"RUNNING_MODAL"}
                 if hit.action[0] == "SCROLL":
                     self.scroll = hit.action
                     self.update_scroll(context,y)
@@ -490,7 +506,18 @@ class SPP_OT_pointer(bpy.types.Operator):
         state(context)[key] = min(limit,max(0,first))
         context.area.tag_redraw()
 
+    def cancel(self,context):
+        if getattr(self,"pressed",None):
+            drag.finish(self,context)
+
     def modal(self,context,event):
+        if getattr(self,"pressed",None):
+            try:
+                return drag.modal(self,context,event)
+            except (RuntimeError,ValueError,ReferenceError,IndexError) as exc:
+                self.cancel(context)
+                self.report({"WARNING"},str(exc)[:180])
+                return {"CANCELLED"}
         if event.type in {"ESC","WINDOW_DEACTIVATE"} or not supported(context):
             return {"CANCELLED"}
         if event.type in {"LEFTMOUSE","RIGHTMOUSE"} and event.value=="RELEASE":
@@ -520,4 +547,4 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (*popups.CLASSES,palette.SPP_OT_asset,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)

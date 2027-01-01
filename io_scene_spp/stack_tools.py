@@ -208,15 +208,20 @@ class Capture:
         return result
 
 
+def mask_data(layer):
+    if not layer.mask:
+        raise ValueError("This layer has no mask")
+    capture = Capture()
+    return [(capture.props(layer, only=_MASK), capture.mask(layer, set()))]
+
+
 def copy(mat, kind):
     capture = Capture()
     layer = graph.selected(mat)
     if not layer:
         raise ValueError("Select a layer to copy")
     if kind == "MASK":
-        if not layer.mask:
-            raise ValueError("This layer has no mask")
-        rows = [(capture.props(layer, only=_MASK), capture.mask(layer, set()))]
+        rows = mask_data(layer)
     elif kind == "CONTENT":
         if layer.folder:
             raise ValueError("Select paint or fill content")
@@ -248,8 +253,12 @@ def paste(mat, kind):
     if kind not in _clipboard:
         raise ValueError("Copy " + {"MASK": "a mask", "CONTENT": "layer content", "LAYER": "a layer"}[kind] + " first")
     source, rows = _clipboard[kind]
+    return paste_data(mat,kind,source,rows,mat.spp_index)
+
+
+def paste_data(mat,kind,source,rows,destination):
     layers = mat.spp_layers
-    target = graph.selected(mat)
+    target = layers[destination] if 0<=destination<len(layers) else None
     if kind != "LAYER" and not target:
         raise ValueError("Select a destination first")
     if kind == "CONTENT" and target.folder:
@@ -272,7 +281,7 @@ def paste(mat, kind):
         raise
     mat.spp_ready = False
     try:
-        where = mat.spp_index if target else 0
+        where = destination if target else 0
         depth = target.depth if target else 0
         if kind == "LAYER" and target and target.folder and not target.folded:
             where += 1
@@ -298,7 +307,7 @@ def paste(mat, kind):
         if kind == "LAYER":
             for n in range(len(rows)):
                 layers.move(start+n, where+n)
-            mat.spp_index = where
+        mat.spp_index = where
         mat.spp_target = "MASK" if kind == "MASK" else "CONTENT"
         mat.spp_preview = False
         clear_marks(mat)

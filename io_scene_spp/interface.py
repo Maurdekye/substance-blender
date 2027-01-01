@@ -107,15 +107,23 @@ def viewbar(p, context, mat):
         p.button((10,7,w-20,29),("POP","VIEW"),"View options","split","Views")
         return
     start = 13
-    if both and image:
-        p.icon("grid",22,22,MUTED,17)
-        p.text(39,22,"2D",INK,13,25)
-        start = 74
-        if w > 365:
-            sp = context.space_data
-            p.button((68,8,74,28), "UV", "Toggle UV wireframe", "polygon","UVs",
-                     active=sp.overlay.show_overlays and sp.uv_editor.show_uv)
-            start = 152
+    if image:
+        from . import sheet
+        if both or not painting:
+            if w > 320:
+                p.icon("grid",22,22,MUTED,17)
+                p.text(39,22,"2D",INK,13,25)
+                start = 67
+        else:
+            swatch_button(p,(start,9,32,26),("POP","COLOR"),paint_color(context),"Brush color")
+            start += 40
+        style = sheet.wire(context)
+        tip = {"OFF":"Hide UVs","WIRE":"Show all UV edges","ISLANDS":"Show UV island outlines"}
+        label = {"OFF":"UVs off","WIRE":"Wire","ISLANDS":"Islands"}
+        width = 89 if w > 314 else 31
+        p.button((start,8,width,28), "UV", tip[sheet.next_wire(context)], "polygon",
+                 label.get(style,"UVs") if width>32 else "",active=style!="OFF")
+        start += width+10
     elif painting:
         swatch_button(p,(start,9,32,26),("POP","COLOR"),paint_color(context),"Brush color")
         start += 40
@@ -136,12 +144,14 @@ def viewbar(p, context, mat):
         p.button((right,7,34,29),("POP","VIEW"),"Switch views","split")
     if mat and (right-start > 345 or (not painting and right-start > 140)):
         right -= 144
+        name = sheet.channel(mat) if image and sheet.enabled(context) else mat.spp_display_channel
         select(p,right,7,132,("POP","DISPLAY"),"Mask" if mat.spp_preview else
-               NAMES.get(mat.spp_display_channel,"Material"),"Preview channel   C   •   Material   M",
+               NAMES.get(name,"Material"),"Preview channel   C   •   Material   M",
                "sphere",mat.spp_preview or mat.spp_display_channel != "LIT",30)
 
-    if both and image:
-        label = context.space_data.image.name if context.space_data.image else "Select a paint target"
+    if image and (both or not painting):
+        target = context.space_data.image
+        label = target.name if target else "Layer stack" if mat and sheet.enabled(context) else "Choose a layer"
         p.text(start,22,label,MUTED,12,right-start-8)
     elif painting:
         size = brush_prop(context, "size").size
@@ -168,13 +178,43 @@ def viewbar(p, context, mat):
             p.text(start,22,mat.spp_set,MUTED,12,right-start-10)
 
 
+def uvbar(p, context, state, mat):
+    from . import sheet
+    if p.w < 192 or p.h < 162:
+        return
+    active = "STACK" if sheet.enabled(context) and not state.get("uv_note") else "TARGET"
+    has_view = workspace.viewport(context)
+    top = p.h-48
+    left = p.w-166
+    p.hit((left-6,top-5,156,38))
+    p.rect(left-6,top-5,156,38,PANEL,7)
+    segments(p,left,top,144,(("STACK","Stack"),("TARGET","Target")),active,"SHEET",28)
+    if has_view and p.w>310:
+        if state.get("uv_note"):
+            label = "Target only"
+        elif active=="STACK":
+            key = sheet.channel(mat)
+            label = "Mask" if key=="MASK" else NAMES.get(key,"Base Color")
+        else:
+            label = ROLES.get(mat.spp_target,"Paint target")
+        w = min(p.w-200,122)
+        if active=="STACK":
+            p.button((14,top,w,28),("POP","DISPLAY"),"Choose a preview channel",label=label,bg=PANEL)
+        else:
+            p.hit((14,top,w,28),(),state.get("uv_note",""))
+            p.rect(14,top,w,28,fade(PANEL,.96),5)
+            p.text(14+w/2,top+14,label,ALERT if state.get("uv_note") else MUTED,12,w-16,"CENTER")
+
+
 def canvas(p, context, state):
     mat = studio.material(context)
     viewbar(p,context,mat)
     if not mat or p.h < 172:
         return
-    if context.area.type == "IMAGE_EDITOR" and workspace.viewport(context):
-        return
+    if context.area.type == "IMAGE_EDITOR":
+        uvbar(p,context,state,mat)
+        if workspace.viewport(context):
+            return
     enabled = context.window_manager.spp_keys
     active = tools.mode(context)
     all_tools = [(("TOOL",k), name + ("    " + KEYS[k] if enabled and k in KEYS else ""),
@@ -201,21 +241,23 @@ def canvas(p, context, state):
             p.rect(left,y+8,2,size-16,ACCENT,1)
         y += size
 
-    if p.w > 300 and p.h > 250:
+    room = p.w-(198 if context.area.type=="IMAGE_EDITOR" else 35)
+    if room > 64 and p.h > 250:
         if mat.spp_preview or mat.spp_display_channel != "LIT":
-            p.button((15,p.h-45,152,29),("TOOL","MATERIAL"),"Return to material    M",
-                     "sphere","Show material",bg=PANEL,fg=ACCENT)
+            p.button((15,p.h-45,min(152,room),29),("TOOL","MATERIAL"),"Return to material    M",
+                     "sphere","Show material" if room>126 else "",bg=PANEL,fg=ACCENT)
         elif context.mode == "PAINT_TEXTURE" and targets.session(context,mat) and graph.selected(mat):
             layer = graph.selected(mat)
             role = "Quick mask" if context.scene.spp_paint.quick else ROLES.get(
                 mat.spp_target,CHANNELS.get(mat.spp_layer_channel,"Paint"))
-            w = min(270,p.w-35,86+len(role + layer.name)*6.4)
+            w = min(270,room,86+len(role + layer.name)*6.4)
             box = (15,p.h-45,w,29)
             hov = p.hit(box,("END",),"Finish painting and return to Object Mode")
             p.rect(*box,HOVER if hov else fade(PANEL,.96),7)
             p.dot(30,p.h-30,3.3,ACCENT)
-            p.text(42,p.h-30,"Done painting" if hov else role + "   /   "+layer.name,
-                   INK if hov else MUTED,12,w-54)
+            if w > 92:
+                p.text(42,p.h-30,"Done painting" if hov else role + "   /   "+layer.name,
+                       INK if hov else MUTED,12,w-54)
             p.icon("check",w-1,p.h-30,ACCENT,15)
 
 
@@ -244,7 +286,7 @@ def scrollbar(p, x, y, height, total, first, count, key):
     p.rect(x-2,yy,3,h,MUTED if hover else LINE,1.5)
 
 
-def chip(p, layer, key, x, y, size, on, mask=False):
+def chip(p, layer, key, x, y, size, on, mask=False, live=None):
     frame = ACCENT if on else ALERT if mask and not layer.use_mask else LINE
     p.rect(x,y,size,size,frame,5)
     gap = 2 if on else 1
@@ -257,6 +299,8 @@ def chip(p, layer, key, x, y, size, on, mask=False):
     if not enabled:
         p.dot(x+size*.5,y+size*.5,2.5,SUBTLE)
         return
+    if live and live.has_data and live.source in {"GENERATED","FILE"}:
+        p.canvas(live,"mask" if mask or live!=img else key,x+3,y+3,size-6)
     image = raw_chip(img)
     if not image and not img and key == "color" and layer.finish_detail and layer.finish in finishes.FINISHES:
         image = ("material", layer.finish)
@@ -402,6 +446,9 @@ def layers(p,ctx,state,mat,top,limit):
     p.scroll((0,top,w,h),"layers",first,count,rows)
     key = mat.spp_layer_channel
     solo = stack_tools.solo_bounds(mat)
+    live = (ctx.tool_settings.image_paint.canvas if ctx.mode=="PAINT_TEXTURE"
+            and targets.session(ctx,mat) and not ctx.scene.spp_paint.quick else None)
+    drag_from,drag_to,zone,message = state.get("drag",(-1,-1,"",""))
     for j,i in enumerate(entries):
         layer = mat.spp_layers[i]
         y = top+4+j*step
@@ -409,9 +456,23 @@ def layers(p,ctx,state,mat,top,limit):
         selected = i == idx
         on = stack_tools.is_visible(layer,i,solo)
         mask = selected and mat.spp_target in {"MASK","EFFECT"}
-        hover = p.hit((8,y,w-17,step-2),("ROW",i),layer.name+"   •   Double-click to rename")
-        if selected or hover or layer.marked:
-            p.rect(8,y,w-18,step-2,ACTIVE if selected else HOVER if hover else RAISED,5)
+        hover = p.hit((8,y,w-17,step-2),("ROW",i),layer.name+"   •   Drag to move or double-click to rename")
+        if selected or hover or layer.marked or i==drag_from:
+            p.rect(8,y,w-18,step-2,ACTIVE if selected or i==drag_from else HOVER if hover else RAISED,5)
+        if i==drag_to:
+            if zone in {"INSIDE","MASK"}:
+                p.rect(8,y,w-18,step-2,ACCENT,5)
+                p.rect(10,y+2,w-22,step-6,ACTIVE,4)
+            elif zone == "INVALID":
+                p.rect(8,y,w-18,step-2,fade(ALERT,.24),5)
+            else:
+                stop = folders.end(mat.spp_layers,i)-1 if zone=="AFTER" else i
+                # A drop after an expanded group moves past its entire branch.
+                stop_row = max(k for k,row in enumerate(entries) if row<=stop)
+                line = top+3+step*(stop_row+(zone=="AFTER"))
+                start = 15+min(6,layer.depth)*10
+                p.dot(start,line,3.5,ACCENT)
+                p.rect(start,line-1,w-12-start,2,ACCENT,1)
         if selected:
             p.rect(8,y+5,2,step-12,ACCENT,1)
         eye = "solo" if solo and solo[0] == i else "eye" if on else "hidden"
@@ -423,13 +484,14 @@ def layers(p,ctx,state,mat,top,limit):
                      "right" if layer.folded else "down",size=14)
             x += 16
         side = min(30,step-6)
-        chip(p,layer,key,x,mid-side/2,side,selected and not mask)
+        chip(p,layer,key,x,mid-side/2,side,selected and not mask,
+             live=live if selected and not mask else None)
         p.hit((x-1,mid-step/2,side+3,step),("TARGET",i,"CONTENT"),"Select layer contents")
         x += side+5
         if layer.mask:
-            chip(p,layer,key,x,mid-side/2,side,mask,True)
+            chip(p,layer,key,x,mid-side/2,side,mask,True,live if mask else None)
             p.hit((x-1,mid-step/2,side+3,step),("TARGET",i,"MASK"),
-                  "Paint mask   •   Alt to isolate   •   Shift to disable")
+                  "Paint mask   •   Drag to copy   •   Alt to isolate   •   Shift to disable")
             x += side+5
         x += 4
         right = w-20
@@ -442,6 +504,9 @@ def layers(p,ctx,state,mat,top,limit):
         if layer.masks or layer.adjust:
             p.text(right,mid,"fx",ACCENT if selected else SUBTLE,12,18,"RIGHT")
             right -= 23
+        if i==drag_to and zone in {"INSIDE","MASK"} and right-x>90:
+            p.text(right,mid,"Inside" if zone=="INSIDE" else "Copy mask",ACCENT,12,73,"RIGHT")
+            right -= 78
         p.text(x,mid,layer.name,INK if selected or on else SUBTLE,13,right-x)
     scrollbar(p,w-6,top+6,h-12,count,first,rows,"layers")
     if source:
@@ -610,6 +675,13 @@ def dock(p, context, state):
         controls(p,context,mat,layer,bottom)
     p.rect(0,footer,w,40,PANEL)
     p.rect(0,footer,w,1,LINE)
+    if "drag" in state:
+        source,target,zone,why = state["drag"]
+        verb = {"BEFORE":"Above", "AFTER":"Below", "INSIDE":"Inside", "MASK":"Copy mask"}.get(zone,"")
+        label = why or f"{verb}  ·  {mat.spp_layers[target].name}"
+        p.icon("layers",24,footer+20,ALERT if why else ACCENT,17)
+        p.text(42,footer+20,label,ALERT if why else ACCENT,12,w-54)
+        return
     cell = (w-18)/3
     for j,(key,label,icon) in enumerate((("SOURCE","Source","layers"),("MAPS","Maps","box"),("VIEW","View","adjust"))):
         p.button((9+j*cell,footer+6,cell-2,27),("POP",key),label+" settings",icon,label,size=15)

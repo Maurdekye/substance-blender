@@ -176,6 +176,7 @@ class Cache:
         self.textures = OrderedDict()
         self.batches = OrderedDict()
         self.shaders = {}
+        self.preview = None
 
     def shader(self, name):
         import gpu
@@ -260,6 +261,7 @@ class Page:
         self.hits = []
         self.scrolls = []
         self.boxes, self.lines, self.images, self.labels = [], [], [], []
+        self.live = None
 
     def hit(self, box, action=None, tip=""):
         if isinstance(action, str):
@@ -294,6 +296,39 @@ class Page:
         if key and w > 0 and h > 0:
             s = self.s
             self.images.append((round(x*s), self.pixels-round(y*s), round(w*s), round(h*s), key))
+
+    def canvas(self, image, key, x, y, side):
+        # This page lives for a single redraw. No Blender image in the cache.
+        s = self.s
+        self.live = image,key,(round(x*s),self.pixels-round((y+side)*s),round(side*s),round(side*s))
+
+    def draw_canvas(self,cache):
+        import gpu
+        from . import sheet_render, sheet_shader
+        image,key,rect = self.live
+        if cache.preview is False:
+            return
+        if cache.preview is None:
+            try:
+                shader = sheet_shader.shader(True)
+                cache.preview = shader,sheet_render.corners(shader)
+            except Exception as exc:
+                # GPUShader creation raises a bare Exception on some backends.
+                print("Painter live thumbnail unavailable",str(exc)[:120])
+                cache.preview = False
+                return
+        shader,quad = cache.preview
+        try:
+            texture = gpu.texture.from_image(image)
+        except (RuntimeError,ValueError):
+            return
+        shader.bind()
+        shader.uniform_sampler("lowerMap",texture)
+        shader.uniform_float("uvRect",rect)
+        shader.uniform_float("operation",(2.,float(key=="height"),float(key in {"color","glow"}),
+                                          float(key not in {"color","glow","normal"})))
+        shader.uniform_float("transform",gpu.matrix.get_projection_matrix()@gpu.matrix.get_model_view_matrix())
+        quad.draw(shader)
 
     def text(self, x, y, label, color=INK, size=13, width=None, align="LEFT"):
         if not label:
@@ -345,6 +380,8 @@ class Page:
                     sh.uniform_sampler("image", tex)
                     batch.draw(sh)
                 gpu.state.blend_set("ALPHA")
+            if self.live:
+                self.draw_canvas(cache)
             if self.lines:
                 sh = cache.shader("POLYLINE_SMOOTH_COLOR")
                 batch = cache.batch((region, 2), self.lines, lambda items: lines(sh, items))

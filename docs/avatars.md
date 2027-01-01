@@ -9,6 +9,8 @@ Choose **Painter** above the viewport, then **Open .spp** or **Paint selected me
 - **Paint a seam** by choosing **Brushes → Stitch**, then dragging on the model. Adjust Size and Spacing at the top.
 - **Add a patch** by clicking an image under **Decals**, moving onto the sleeve, scrolling for size and clicking once. Use **Reposition as copy** to try another location.
 - **Paint through a shape** by selecting a mask thumbnail, clicking **Reveal**, then choosing the shape under **Stencils**. Hold S and middle-drag to move it.
+- **Refine an edge** with **F1**. Paint a mask on the model and watch the combined channel update in the 2D view. Switch from **Stack** to **Target** for just the mask. Click **Islands** to see internal edges and click **Wire** to hide them.
+- **Reuse a mask** by dragging its thumbnail onto another layer or folder without a mask. Each copy can be painted separately.
 - **Inspect original layers** by clicking **Saved maps** in the stack. Rebuild at 512 px for a quick comparison.
 
 For the native controls in the walkthrough below, use the original Blender workspace or **Painter → Classic controls**.

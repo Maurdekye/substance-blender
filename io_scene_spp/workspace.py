@@ -230,7 +230,8 @@ def frame_model(context, area):
 
 def focus(context, model=False):
     for area in context.screen.areas:
-        if area.type == "IMAGE_EDITOR" and area.spaces.active.image:
+        if area.type == "IMAGE_EDITOR":
+            # Blender can also frame its default tile for a solid-color fill.
             with override(context, area):
                 if bpy.ops.image.view_all.poll():
                     bpy.ops.image.view_all(fit_view=True)

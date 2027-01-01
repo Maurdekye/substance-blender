@@ -818,6 +818,8 @@ def register():
     bpy.app.handlers.redo_post.append(targets.restore_session)
     shortcuts.register()
     interaction.register()
+    bpy.app.handlers.load_post.append(deck.resume)
+    deck.resume()
     bpy.types.TOPBAR_MT_editor_menus.append(deck.topbar)
     bpy.app.handlers.load_pre.append(stack_tools.clear_clipboard)
     bpy.app.handlers.load_pre.append(workspace.reset)
@@ -836,6 +838,8 @@ def unregister():
     thumbs.unregister()
     if getattr(bpy.context,"scene",None) and bpy.context.scene.spp_paint.owner:
         end_paint(bpy.context)
+    bpy.app.handlers.load_post.remove(deck.resume)
+    deck.park()
     bpy.app.handlers.save_pre.remove(pack_edits)
     bpy.app.handlers.undo_post.remove(targets.restore_session)
     bpy.app.handlers.redo_post.remove(targets.restore_session)

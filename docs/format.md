@@ -22,6 +22,14 @@ The importer records numeric instructions for selected fill and paint actions. O
 
 For common procedural sources the add-on reads exposed numeric parameters and builds its own approximations. [SubCraft’s procedural notes](https://github.com/Aalzard/subcraft/blob/main/docs/spp-procedurals.md) also describe parameter storage and the uncertainty around numeric blend identifiers. Adobe documents [Painter blending modes](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/blending-modes) and [layer stack operations](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/layerstack-module/navigation). The file format’s numeric values were not established from those APIs. Many saved effects and per-channel blending modes have no equivalent in this importer. Lighting filters, anchor dependencies, triplanar sampling, grid deformation and exact layer isolation are incomplete or omitted.
 
+## Validation for v0.13.0
+
+In Blender 5.1.2 on Windows the combined UV preview was measured against a Cycles bake of the **same Blender layers**. The test used each available saved channel on the six distinct supplied project copies at 256 × 256, before and after matching saved details. The preview and bake were compared across the entire tile, including unoccupied areas. The mean of the 136 per-map absolute errors was 0.00022. The highest mean for any map was 0.0012 on height. The largest single sample difference was 0.0395 or less. Color uses sRGB, normals use encoded RGB and height keeps its signed values. These measurements check the preview renderer. They do not measure agreement with Painter.
+
+The live view samples Blender’s paint textures and reusable RGBA16F buffers. Scratch allocations are limited to 12,582,912 pixels per cached window, about 96 MiB excluding input images and geometry. The renderer handles the visible area of a single UV tile. Above 640 passes or 48 simultaneous intermediate buffers, the original target image remains available. The UV overlay skips meshes above four million corners. Overlapping islands can share edits. The preview has no scene lighting and its texture filtering can differ from export at other zoom levels.
+
+The v0.13.0 ZIP passed 42 focused background tests and five project suites. The 67-map comparison on occupied UVs reproduced the [v0.11 results](#measured-differences). The packaged graphical tests exercise nested folder moves, copying a mask, undo and redo, switching UV overlays and checking a neutral gray data channel on screen. A separate graphics test compares the GPU with Cycles on paint alpha, per-channel coverage, linked masks, Levels, blend modes and rotating tiled normals. Additional local checks exercised scrolling while dragging, immediate thumbnail and UV updates during strokes, and reopening a scene saved with the add-on disabled. Re-enabling restores the hosts on an unchanged layout. An earlier scene opened **without** the add-on may still display missing editor types. Tests used Blender’s simulated events. Physical pen input, custom keyboard mappings, installation dialogs and other graphics backends are unverified.
+
 ## Validation for v0.12.0
 
 The same 67-map comparison at 256 px reproduced the [0.11 measurements](#measured-differences). The parser and resize changes were checked separately against the previous code on six distinct project copies and a public sample. Parsed documents, 234 serialized mask records and 73 decoded channel images matched. Downsampling to the 1024 px cap gave identical pixels where resizing was necessary. On one large local project, opening with polygon recovery and a 1024 px cap took about 12 seconds to reach Texture Paint, down from about 16 seconds on the same machine. These are individual runs. Blender can still pause while importing.
@@ -30,12 +38,13 @@ The release ZIP ran 40 focused background tests in Blender 5.1.2 for Windows, pl
 
 The controls use Blender draw handlers inside the dedicated workspace. The dock and shelf occupy two node editor areas. Keep the add-on enabled to display them. Blender may log missing editor types if it is disabled while this layout is open. The standard workspace and the material data stay in the scene. Live projected artwork is a guide. Final placement runs a separate UV rasterizer with occlusion checks. The outline remains available when the preview shader cannot run. Physical tablets, customized input maps, operating system file drops, other GPU backends and the installation dialog remain unverified.
 
-### Repeating the graphical check
+### Repeating the graphical checks
 
-Run this only in a dedicated test process from the repository root. It opens a new factory-startup Blender window, sends simulated events within that window and quits the test process. Leave the test window alone. Look for `PASS GUI` in its output. The other tests use [background mode](../README.md#develop-and-test).
+Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first drives Blender with simulated events. The second compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](../README.md#develop-and-test).
 
 ```text
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
+blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
 
 ## Validation for v0.11.0

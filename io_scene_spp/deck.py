@@ -69,6 +69,64 @@ def hide(area):
             setattr(space, prop, False)
 
 
+PARKED = "_spp_parked_views"
+
+
+def studio_screens():
+    for ws in bpy.data.workspaces:
+        if not ws.library and ws.get(workspace.MARK) and ws.get(MARK):
+            for screen in ws.screens:
+                if screen.is_editable:
+                    yield screen
+
+
+def park():
+    """Leave Blender with valid, accessible editors when the add-on is disabled."""
+    if bpy.app.background:
+        return
+    for screen in studio_screens():
+        roles = []
+        for area in screen.areas:
+            role = kind(area)
+            space = area.spaces.active
+            if role in {DOCK,SHELF}:
+                space.tree_type = "ShaderNodeTree"
+                space.pin = False
+                space.show_region_header = True
+            elif role in {"VIEW_3D","IMAGE_EDITOR"} and not space.show_region_header:
+                space.show_region_header = True
+            else:
+                role = ""
+            roles.append(role)
+        if any(role in {DOCK,SHELF} for role in roles):
+            screen[PARKED] = "|".join(roles)
+
+
+@bpy.app.handlers.persistent
+def resume(*_):
+    """Restore the dedicated dock only if the user left its editors in place."""
+    if bpy.app.background:
+        return
+    for screen in studio_screens():
+        saved = screen.get(PARKED)
+        if not isinstance(saved,str):
+            continue
+        roles = saved.split("|")
+        del screen[PARKED]
+        if len(roles)!=len(screen.areas) or DOCK not in roles or SHELF not in roles:
+            continue
+        pairs = list(zip(screen.areas,roles))
+        if any((area.type!="NODE_EDITOR" or area.spaces.active.tree_type!="ShaderNodeTree")
+               if role in {DOCK,SHELF} else role and role!=area.type for area,role in pairs):
+            continue
+        for area,role in pairs:
+            if role in {DOCK,SHELF}:
+                host(area,role)
+            elif role in {"VIEW_3D","IMAGE_EDITOR"}:
+                area.spaces.active.show_region_header = False
+            area.tag_redraw()
+
+
 def clean_canvas(context, area):
     space = area.spaces.active
     if getattr(space, "show_region_asset_shelf", False):

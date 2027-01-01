@@ -27,7 +27,15 @@ For larger projects, try a 512 px rebuild first. The import dialog offers 256, 5
 
 Hover over an icon to see what it does. Drag a value bar to adjust it. Right-click a layer or mask for its menu. Double-click a layer name to rename it. Open **Painter → Classic controls** for the earlier layout with Blender panels.
 
-The 2D view follows the current paint target. It can show a mask, strokes, a single channel image or a saved reference. The 3D view shows the combined material. Pinning the image in Blender stops automatic switching. The file menu offers overlay controls and UV wire opacity. Use **New Painter workspace** if you customized the editors and want the original layout back.
+## Paint in 3D and 2D
+
+Use **F1** or **Split** to see the model and the flat UV layout together. Paint in either view. The active image stays the same as you switch between views.
+
+- **Stack** shows one unlit channel with the visible layers and masks combined. With **Material** selected, the model stays lit and the 2D view follows the editing channel above Layers. Click the channel at the bottom left of the split canvas or press **C** to inspect other channels. Height is centered on gray. Alt-clicking a mask shows its combined coverage.
+- **Target** shows Blender’s current paint image. This is useful for repairing a mask, checking transparent strokes or inspecting a paint step. The latest brush marks also appear in the selected layer or mask thumbnail. A uniform fill may have no image of its own. Choose **Stack** to see it.
+- **Islands** shows the UV boundaries of the active texture set. Click it to show **Wire**, click again to hide edges, then click **UVs off** to bring back the outlines. Use **F** to fit the model and canvas. The Painter menu offers overlay and wire opacity settings.
+
+A pinned image and quick mask editing use the native target view. Pinning stops automatic image changes. Large stacks, unsupported images or an unavailable graphics shader may also fall back to the native image. The combined preview covers the main UV tile. Its resolution follows the visible area up to 2048 px per axis and may drop for deep stacks. It does not resample the stored images or change the export size. Use **New Painter workspace** if you customized the editors and want the original layout back.
 
 ## Try a material
 
@@ -45,6 +53,8 @@ To use your own artwork, click **Import** on the Stencils or Decals shelf, then 
 
 - Click a layer or mask thumbnail to target it. An editable image enters Texture Paint. A fill with uniform values opens its properties. Changing targets also changes which image receives the brush.
 - **Alt-click a mask** to isolate its coverage. Repeat to return. **Shift-click a mask** to disable it temporarily. **Alt-click an eye** to solo that layer or folder.
+- **Drag a layer name or its content thumbnail**. The line shows where the layer will land. Hover over the center of a folder to drop inside. A folder carries its children. Pause near the top or bottom of the list to scroll. Esc cancels. The original reconstruction folder stays at the base.
+- **Drag a mask thumbnail** onto a layer or folder with no mask to copy the mask and its effects. The destination becomes active. External mask references become snapshots, and the add-on clipboard stays unchanged. To replace an existing mask use **Paste into mask**.
 - **Ctrl-click layer thumbnails** to mark siblings. **Shift-click** to include a range. Group or duplicate the marked layers together. New layers go above the selection, or inside a selected open folder. The Classic layout also offers a name filter.
 - Open the layer or mask menu to copy. **Paste layers** inserts independent copies. **Paste layer content** replaces paint and channel values while keeping the destination mask. **Paste into mask** replaces its base and effects. Check UV alignment when pasting between texture sets.
 - Copies include image pixels and internal mask links. Links to masks outside the copied branch use a snapshot. The add-on keeps its own clipboard, limited to 512 MiB per copy and cleared on file load.
