@@ -117,7 +117,7 @@ class Carry:
             with workspace.override(ctx,area):
                 bpy.ops.spp.drop("EXEC_DEFAULT",True,tab=self.tab,key=self.key,part=dest.part,
                     xy=dest.xy if dest.xy is not None else (-1,-1),slot=dest.slot,row=dest.row,
-                    masked=dest.mode=="MASKED",effect=dest.effect,
+                    masked=dest.mode in {"MASKED","MASK_REPLACE"},effect=dest.effect,
                     uid=str(dest.mat.session_uid),width=self.width*self.factor,
                     depth=self.depth,angle=self.angle)
         deck.refresh(ctx)
@@ -136,7 +136,7 @@ class Carry:
                 self.state["carry"] = self
                 ctx.window.cursor_modal_set("CROSSHAIR" if self.tab.startswith("IMAGE") else "HAND")
         wheel = event.type in {"WHEELUPMOUSE","WHEELDOWNMOUSE"}
-        modifier = self.tab=="SURFACE" and event.type in {"LEFT_CTRL","RIGHT_CTRL"}
+        modifier = self.tab in {"SURFACE","MASK"} and event.type in {"LEFT_CTRL","RIGHT_CTRL"}
         if self.active and (event.type=="MOUSEMOVE" or wheel or release or modifier):
             if wheel and self.tab.startswith("IMAGE"):
                 self.factor,self.depth,self.angle = projection.wheel(event,self.factor,self.depth,self.angle)
@@ -155,7 +155,7 @@ class Carry:
 
 def begin(op,ctx,event,hit):
     if (deck.kind(ctx.area)!=deck.SHELF or event.type!="LEFTMOUSE" or event.value!="PRESS" or
-            event.shift or event.alt or (event.ctrl and hit.action[0]!="FINISH")
+            event.shift or event.alt or (event.ctrl and hit.action[0]!="FINISH" and hit.action[:2]!=("ASSET","MASK"))
             or event.oskey or hit.action[0] not in {"FINISH","ASSET"}
             or not studio.material(ctx) or ctx.mode not in {"OBJECT","PAINT_TEXTURE"}):
         return False

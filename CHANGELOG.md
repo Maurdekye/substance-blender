@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.17.0
+
+- Use **Masks** on the shelf to add seams, fades, wear and prints. Click or drag to merge, hold Ctrl to replace, and use Undo to step back.
+- Save your own mask and effects in the .blend, or export a portable .sbmask to reuse in another file. Unchanged patterns can adapt to new UVs. Hand-painted inputs and links travel as snapshots.
+- Show the applied mask on an empty paint layer. Click its paint thumbnail to return to color.
+- Keep mirrored UV borders, adjust thread width and fit height-based masks to the visible UV range. Batch position calculations on dense meshes.
+
 ## 0.16.0
 
 - Edit a mask’s steps directly below its parent layer. Drag rows to reorder, drag percentages for opacity, and adjust live Levels with input and output handles.

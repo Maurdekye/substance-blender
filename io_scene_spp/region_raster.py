@@ -2,6 +2,25 @@
 import numpy as np
 
 
+def batches(lengths,counts,limit):
+    """Flatten triangle rectangles in face order without materializing the full mesh."""
+    which = np.flatnonzero(counts)
+    if not len(which):
+        return
+    sizes = counts[which]
+    ends = np.cumsum(sizes,dtype=np.int64)
+    starts = ends-sizes
+    for left in range(0,int(ends[-1]),limit):
+        right = min(int(ends[-1]),left+limit)
+        i = ends.searchsorted(left,side="right")
+        j = ends.searchsorted(right,side="left")+1
+        reps = np.minimum(ends[i:j],right)-np.maximum(starts[i:j],left)
+        ids = np.repeat(which[i:j],reps)
+        local = np.arange(left,right)-np.repeat(starts[i:j],reps)
+        y,x = np.divmod(local,lengths[ids,0])
+        yield ids,y,x
+
+
 def masks(uv,width,height=None,antialias=False,limit=196608):
     """Return one value per pixel. Subpixel samples are unioned across faces."""
     height = width if height is None else height
@@ -23,20 +42,7 @@ def masks(uv,width,height=None,antialias=False,limit=196608):
         lengths = (high-low+1).clip(0)
         counts = lengths[:,0]*lengths[:,1]
         counts[np.abs(det)<1e-10] = 0
-        which = np.flatnonzero(counts)
-        if not len(which):
-            continue
-        sizes = counts[which]
-        ends = np.cumsum(sizes,dtype=np.int64)
-        starts = ends-sizes
-        for left in range(0,int(ends[-1]),limit):
-            right = min(int(ends[-1]),left+limit)
-            i = ends.searchsorted(left,side="right")
-            j = ends.searchsorted(right,side="left")+1
-            reps = np.minimum(ends[i:j],right)-np.maximum(starts[i:j],left)
-            ids = np.repeat(which[i:j],reps)
-            local = np.arange(left,right)-np.repeat(starts[i:j],reps)
-            y,x = np.divmod(local,lengths[ids,0])
+        for ids,y,x in batches(lengths,counts,limit):
             x += low[ids,0]
             y += low[ids,1]
             px,py = x-a[ids,0],y-a[ids,1]
@@ -58,3 +64,44 @@ def masks(uv,width,height=None,antialias=False,limit=196608):
     if antialias:
         return np.array([int(i).bit_count()*.25 for i in range(16)],np.float32)[out]
     return out.astype(np.float32)
+
+
+def positions(uv,values,size,*,outside=0):
+    """Interpolate a scalar on many small triangles without a Python call per face.
+
+    Match projection.fragments at shared edges. The final face wins on overlapping UVs.
+    Large triangles stay on the strip rasterizer to avoid expanding repeated indices.
+    """
+    from .projection import fragments
+    uv = np.asarray(uv)
+    if not 1<=size<=4096 or not np.isfinite(uv).all():
+        raise ValueError("Choose a valid UV map and a size up to 4096 px")
+    out = np.full((size,size),outside,np.float32)
+    tri = uv*size-.5
+    low = np.ceil(tri.min(axis=1)).clip(0,size).astype(np.int32)
+    high = np.floor(tri.max(axis=1)).clip(-1,size-1).astype(np.int32)
+    lengths = np.maximum(high-low+1,0)
+    counts = lengths[:,0]*lengths[:,1]
+    x0,y0 = tri[:,0].T
+    x1,y1 = tri[:,1].T
+    x2,y2 = tri[:,2].T
+    ax,ay,bx,by = y1-y2,x2-x1,y2-y0,x0-x2
+    det = ax*by-ay*bx
+    counts[np.abs(det)<1e-10] = 0
+    # For a low-poly model, uniform one-face strips use less memory.
+    if len(uv)<384 or counts.sum()>len(uv)*512:
+        for face in np.flatnonzero(counts):
+            for y,x,w in fragments(uv[face],size):
+                out[y,x] = w@values[face]
+        return out
+    for ids,y,x in batches(lengths,counts,131072):
+        x += low[ids,0]
+        y += low[ids,1]
+        dx,dy = x-x2[ids],y-y2[ids]
+        a = (ax[ids]*dx+ay[ids]*dy)/det[ids]
+        b = (bx[ids]*dx+by[ids]*dy)/det[ids]
+        c = 1-a-b
+        hit = (a>=-1e-7)&(b>=-1e-7)&(c>=-1e-7)
+        i = ids[hit]
+        out[y[hit],x[hit]] = a[hit]*values[i,0]+b[hit]*values[i,1]+c[hit]*values[i,2]
+    return out

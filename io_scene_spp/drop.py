@@ -75,6 +75,15 @@ def resolve(ctx, tab, *, xy=None, slot=-1, row=-1, part="CONTENT", masked=False,
             label = "Brush on " + label
         else:
             label = "Fill " + label
+    elif tab=="MASK":
+        mode = "MASK_REPLACE" if masked else "MASK_MERGE"
+        if layer:
+            row = next(i for i,l in enumerate(mat.spp_layers) if l==layer)
+            verb = "Replace mask" if masked else "Merge effects"
+            label = (verb if layer.mask else "Add mask")+" • "+layer.name
+        else:
+            label = "New masked fill • "+label
+        part,effect = "CONTENT",-1
     elif tab.startswith("IMAGE"):
         mode = "DECAL" if hit else "UV_DECAL"
         label = ("Place on " if hit else "Place in UVs • ") + label
@@ -143,7 +152,54 @@ def prepare(ctx, source, dest, tab, key, width, depth, angle):
     return image, pixels, box
 
 
+def choose(ctx,dest):
+    mat = dest.mat
+    from . import region_tool
+    region_tool.stop(ctx)
+    if (dest.obj != ctx.active_object or dest.slot != dest.obj.active_material_index or
+            not sets.visible(dest.obj,dest.slot)):
+        sets.choose(ctx,dest.obj,dest.slot,resume=False)
+    if dest.row >= 0 and (dest.row!=mat.spp_index or not dest.mode.startswith('MASK_')):
+        targets.select(ctx,mat,dest.row,dest.part,paint=False,item=dest.effect,keep_preview=dest.effect>=0)
+
+
+def finish(ctx):
+    area = workspace.viewport(ctx)
+    if area and area.spaces.active.shading.type not in {"MATERIAL","RENDERED"}:
+        area.spaces.active.shading.type = "MATERIAL"
+    workspace.sync(ctx)
+    deck.refresh(ctx)
+
+
+def apply_mask(ctx,dest,key):
+    from . import smart_masks, mask_stack, ui
+    mat = dest.mat
+    with smart_masks.prepared(ctx,dest,key) as (name,plan):
+        choose(ctx,dest)
+        if ctx.mode=="PAINT_TEXTURE":
+            ui.end_paint(ctx)
+        layer = graph.selected(mat)
+        added = layer is None
+        if added:
+            layer = studio.insert(mat,name,"FILL",build=False)
+        try:
+            index = smart_masks.commit(layer,key,plan)
+        except Exception:
+            if added:
+                mat.spp_layers.remove(mat.spp_index)
+                graph.build(mat)
+            raise
+        # A mask on an untouched transparent paint layer has no visible color yet.
+        # Show it now. Selecting the paint thumbnail resumes the usual material view.
+        if layer.paint and layer.paint.get("_spp_empty_paint") and not layer.paint.is_dirty:
+            mat.spp_preview = True
+        mask_stack.select(ctx,layer,index,paint=False)
+    finish(ctx)
+
+
 def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
+    if tab=="MASK":
+        return apply_mask(ctx,dest,key)
     source = studio.material(ctx)
     mat = dest.mat
     decal = None
@@ -164,13 +220,7 @@ def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
     elif not ((tab == "BRUSH" and key in shapes.TIPS) or (tab == "STENCIL" and key in shapes.STAMPS)):
         raise ValueError("This asset is unavailable")
 
-    from . import region_tool
-    region_tool.stop(ctx)
-    if (dest.obj != ctx.active_object or dest.slot != dest.obj.active_material_index or
-            not sets.visible(dest.obj,dest.slot)):
-        sets.choose(ctx,dest.obj,dest.slot,resume=False)
-    if dest.row >= 0:
-        targets.select(ctx,mat,dest.row,dest.part,paint=False,item=dest.effect,keep_preview=dest.effect>=0)
+    choose(ctx,dest)
     if decal:
         from . import ui
         ui.end_paint(ctx)
@@ -186,11 +236,7 @@ def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
         brush = ctx.tool_settings.image_paint.brush
         if dest.xy is not None and brush and brush.mask_texture and brush.mask_texture_slot.mask_map_mode=="STENCIL":
             brush.mask_stencil_pos = dest.xy
-    area = workspace.viewport(ctx)
-    if area and area.spaces.active.shading.type not in {"MATERIAL","RENDERED"}:
-        area.spaces.active.shading.type = "MATERIAL"
-    workspace.sync(ctx)
-    deck.refresh(ctx)
+    finish(ctx)
 
 
 class SPP_OT_drop(bpy.types.Operator):
@@ -223,6 +269,8 @@ class SPP_OT_drop(bpy.types.Operator):
             if self.uid and self.uid != str(dest.mat.session_uid):
                 raise ValueError("The destination changed. Drop the asset again")
             apply(ctx,dest,self.tab,self.key,self.width,self.depth,self.angle)
+            if self.tab=="MASK" and dest.mat.spp_preview:
+                self.report({"INFO"},"Viewing the mask. Click the layer thumbnail for color")
             return {"FINISHED"}
         except (RuntimeError,ValueError,TypeError,ReferenceError,IndexError,KeyError,MemoryError) as exc:
             self.report({"WARNING"},str(exc)[:170] or "Unable to apply this asset")

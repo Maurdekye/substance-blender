@@ -211,7 +211,9 @@ def make_image(name, size, value=None):
     rgba = np.empty((size,size,4),dtype=np.float32)
     rgba[:] = (0,0,0,0) if value is None else (value,value,value,1)
     image = packed(name,rgba,color=value is None,alpha=value is None)
-    if value is not None and value >= .5:
+    if value is None:
+        image["_spp_empty_paint"] = True
+    elif value >= .5:
         image["spp_white_mask"] = True
     elif value==0:
         image["_spp_empty_black"] = True

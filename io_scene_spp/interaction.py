@@ -300,6 +300,10 @@ def command(context, action, event, hit):
     wm = context.window_manager
     mat = studio.material(context)
     if event.type == "RIGHTMOUSE":
+        if cmd=="ASSET" and args[0]=="MASK":
+            return bpy.ops.spp.smart_options("INVOKE_DEFAULT",key=args[1])
+        if cmd=="TAB" and args[0]=="MASK":
+            return bpy.ops.wm.call_menu(name="SPP_MT_smart")
         if cmd=="EFFECT":
             if mat and (mat.spp_target!="EFFECT" or graph.selected(mat).mask_index!=args[0]):
                 bpy.ops.spp.effect("EXEC_DEFAULT",True,action="SELECT",index=args[0],paint=False)
@@ -338,6 +342,10 @@ def command(context, action, event, hit):
         region_ui.command(context,(cmd[5:],args[0]))
     elif cmd == "TAB":
         data["tab"] = args[0]
+    elif cmd=="SMART_SAVE":
+        bpy.ops.spp.smart_save("INVOKE_DEFAULT",True)
+    elif cmd=="SMART_IMPORT":
+        bpy.ops.spp.smart_import("INVOKE_DEFAULT",True)
     elif cmd == "PAGE":
         key, step, limit = args
         data[key] = min(limit,max(0,data.get(key,0)+step))
@@ -426,6 +434,8 @@ def act(context, cmd, args, event, mat, data):
             bpy.ops.spp.project("INVOKE_DEFAULT",True,edit=True)
     elif cmd == "LOAD":
         bpy.ops.spp.load_image("INVOKE_DEFAULT",True)
+    elif cmd=="ASSET" and args[0]=="MASK":
+        bpy.ops.spp.drop("EXEC_DEFAULT",True,tab="MASK",key=args[1],masked=event.ctrl)
     elif cmd == "ASSET":
         palette.apply(context,mat,*args)
     elif cmd == "FX_OPEN":

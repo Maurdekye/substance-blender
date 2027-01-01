@@ -11,12 +11,13 @@ GENERATORS=(("WHITE","White"),("BLACK","Black"),("BORDER","UV borders"),
             ("Z","Position • back to front"),("GRADIENT","Gradient"),
             ("RADIAL","Radial"),("DOTS","Dots"),("STRIPES","Stripes"),
             ("TILES","Tiles"),("CHECKER","Checker"),("STAR","Stars"),
-            ("NOISE","Noise"),("FOLDS","Folds"),("WEAVE","Weave"))
+            ("NOISE","Noise"),("FOLDS","Folds"),("WEAVE","Weave"),
+            ("TILE_HEIGHT","Height in the first UV tile"))
 FILTERS=(("BLUR","Blur"),("LEVELS","Levels"),("GROW","Grow"),
          ("SHRINK","Shrink"),("OUTLINE","Outline"),("HIGHPASS","High pass"),
          ("INVERT","Invert"))
 LABELS=dict(GENERATORS+FILTERS)
-MESH={"X","Y","Z","BORDER","WEAR","STITCH"}
+MESH={"X","Y","Z","BORDER","WEAR","STITCH","TILE_HEIGHT"}
 
 
 RECIPE_FIELDS=("kind","scale","scale_y","angle","radius","width","seed","balance","contrast",
@@ -135,6 +136,7 @@ class SPP_OT_mask_make(bpy.types.Operator):
             layout.prop(self,"radius")
             if self.kind=="STITCH":
                 layout.prop(self,"scale",text="Dashes per UV")
+                layout.prop(self,"width",text="Thread width")
         elif self.kind not in MESH and self.kind not in {"BLACK","WHITE"}:
             layout.prop(self,"scale")
             layout.prop(self,"scale_y")
@@ -193,17 +195,10 @@ class SPP_OT_mask_make(bpy.types.Operator):
                 a=patterns.filtered(coverage(layer,stop=stop),self.kind,self.radius,self.balance,self.contrast)
                 mode="MIX"
             else:
-                if self.kind in {"WHITE","BLACK"}:
-                    a=np.full((size,size),float(self.kind=="WHITE"),np.float32)
-                else:
-                    target=(replay.Target(context.active_object,recorded=self.target!="NEW" and layer.original_index>=0
-                                          and not layer.original_uid) if self.kind in MESH else None)
-                    a=patterns.pattern(self.kind,size,target,scale=(self.scale,self.scale_y),
-                        offset=(self.offset_x,self.offset_y),angle=self.angle,seed=self.seed,
-                        width=self.radius/size if self.kind in {"BORDER","WEAR","STITCH"} else self.width)
-                a=patterns.levels(a,self.balance,self.contrast)
-                if self.invert_source:
-                    a=1-a
+                from . import mask_presets
+                target=(replay.Target(context.active_object,recorded=self.target!="NEW" and layer.original_index>=0
+                                      and not layer.original_uid) if self.kind in MESH else None)
+                a=mask_presets.generate({k:getattr(self,k) for k in RECIPE_FIELDS},size,target)
             name=LABELS[self.kind]
             record=json.dumps({k:getattr(self,k) for k in RECIPE_FIELDS})
             if self.target=="ITEM" and (layer.mask_index>=len(layer.masks) or not layer.masks[layer.mask_index].recipe):
@@ -294,6 +289,8 @@ class SPP_OT_mask_edit(bpy.types.Operator):
             return {"FINISHED"}
         if self.action=="REMOVE":
             layer.mask_recipe=""
+            if "_spp_smart" in layer:
+                del layer["_spp_smart"]
             anchors.release(layer)
             items.clear()
             layer.mask_index=0
@@ -381,6 +378,7 @@ class SPP_PT_masks(bpy.types.Panel):
         layer=current(context)
         row=layout.row(align=True)
         row.operator("spp.make_mask",text="Add mask",icon="ADD")
+        row.menu("SPP_MT_smart",text="Smart masks",icon="MOD_MASK")
         anchors.draw(layout,layer)
         if not layer.mask:
             return

@@ -11,6 +11,9 @@ def entries(context, state, tab):
     wm = context.window_manager
     mat = studio.material(context)
     layer = graph.selected(mat) if mat else None
+    if tab=="MASK":
+        from . import smart_ui
+        return smart_ui.entries(context,layer)
     if tab == "SURFACE":
         query = wm.spp_finish_search.strip().casefold()
         category = wm.spp_finish_category
@@ -68,6 +71,9 @@ def sources(mat):
 
 
 def preview(tag,data):
+    if tag=="smart":
+        from . import mask_presets
+        return mask_presets.preview(data)
     if tag=="patch":
         out = shapes.patch(data,112)
         out[:,:,:3] *= out[:,:,3:]

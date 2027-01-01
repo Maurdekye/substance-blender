@@ -62,9 +62,9 @@ with workspace.override(ctx, area):
     for w,h in [(1223,750), (843,534), (436,534), (318,371)]:
         buttons = controls("VIEW_3D",w,h)
         assert ("TOOL","PAINT") in buttons and ("TOOL","PROJECT") in buttons
-    for tab in ("SURFACE","BRUSH","STENCIL","IMAGE"):
+    for tab in ("SURFACE","BRUSH","MASK","STENCIL","IMAGE"):
         state["tab"] = tab
-        for w,h in [(1223,168), (843,168), (500,128), (318,100)]:
+        for w,h in [(1223,168), (843,168), (776,145), (642,135), (552,128), (500,128), (318,100), (228,75)]:
             buttons = controls(deck.SHELF,w,h)
             assert ("TAB",tab) in buttons and any(a and a[0] in {"FINISH","ASSET"} for a in buttons)
     state["tab"] = "SURFACE"

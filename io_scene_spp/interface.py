@@ -14,7 +14,7 @@ ROLES = {"MASK": "Mask", "STROKES": "Material strokes", "CHANNEL": "Channel stro
 ICONS = {"PAINT":"brush", "ERASE":"erase", "PROJECT":"project", "POLYGON":"polygon",
          "SMEAR":"smear", "CLONE":"clone", "BLUR":"blur", "BUCKET":"fill"}
 KEYS = {"PAINT":"1", "ERASE":"2", "PROJECT":"3", "POLYGON":"4", "SMEAR":"5", "CLONE":"6"}
-SHELVES = (("SURFACE","Materials"), ("BRUSH","Brushes"), ("STENCIL","Stencils"), ("IMAGE","Decals"))
+SHELVES = (("SURFACE","Materials"), ("BRUSH","Brushes"), ("MASK","Masks"), ("STENCIL","Stencils"), ("IMAGE","Decals"))
 MODES = (("FILL","Fill"), ("PAINT","Brush"), ("REPLACE","Replace"))
 
 
@@ -788,8 +788,9 @@ def shelf(p, context, state):
     if w >= 480:
         p.icon("grid",24,20,ACCENT,17)
         x = 46
+    x0 = x
     for key,title in SHELVES:
-        tw = min(91,(w-48)/4)
+        tw = min(91,(w-x0-6)/len(SHELVES))
         active = tab == key
         hover = p.hit((x,1,tw,40),("TAB",key),title)
         if active:
@@ -804,11 +805,14 @@ def shelf(p, context, state):
             select(p,w-367,7,151,("POP","FILTER"),wm.spp_finish_search or
                    {"ALL":"All materials","FABRIC":"Fabric","SKIN":"Leather","TECH":"Hard"}[wm.spp_finish_category],
                    "Filter materials","search",height=27)
+    elif tab=="MASK":
+        from . import smart_ui
+        smart_ui.header(p,context,x)
     elif tab != "BRUSH" and w-x > 116:
         p.button((w-124,6,107,29),("LOAD",tab),"Load an image from disk","open","Import",bg=RAISED)
     if tab == "IMAGE" and w-x > 535:
         p.text(x+12,20,"Drag a decal to the model or UVs",MUTED,12,w-x-270)
-    if tab != "SURFACE" and w-x > 250:
+    if tab not in {"SURFACE","MASK"} and w-x > 250:
         p.button((w-245,6,111,29),("POP","STAMPS" if tab!="BRUSH" else "BRUSH"),
                  "More asset controls","adjust","Settings",bg=RAISED)
     entries = palette.entries(context,state,tab)
@@ -843,6 +847,8 @@ def shelf(p, context, state):
         instruction = "Drag onto model or UVs" if tab=="IMAGE" else "Drag onto model, set or layer"
         if tab=="SURFACE":
             instruction = "Drag to apply   •   Ctrl for a masked fill"
+        elif tab=="MASK":
+            instruction = "Drag to merge   •   Ctrl to replace   •   Right-click for options"
         hover = p.hit(box,action,tip+"    •    "+instruction)
         if active or hover:
             p.rect(*box,ACCENT if active else LINE,7)

@@ -23,7 +23,7 @@ For larger projects, try a 512 px rebuild first. The import dialog offers 256, 5
 | Above the stack | Add a layer or mask, duplicate, delete or open the layer menu. Choose the editing channel, blend mode and opacity. |
 | Below the stack | Controls follow the current layer or mask. Click **More** for detailed settings. Use the arrows to move a layer. |
 | Bottom of the dock | **Source** for the recorded project, **Maps** for texture sets and baking, **View** for display and shortcuts |
-| Shelf under the canvas | Materials, brushes, stencils and decals. Scroll the wheel over a list or shelf to browse. |
+| Shelf under the canvas | Materials, brushes, masks, stencils and decals. Scroll the wheel over a list or shelf to browse. |
 
 Hover over an icon to see what it does. Drag a value bar to adjust it. Right-click a layer or mask for its menu. Double-click a layer name to rename it. Open **Painter → Classic controls** for the earlier layout with Blender panels.
 
@@ -72,9 +72,9 @@ A short click uses the active texture set. Dragging shows a thumbnail, destinati
 | --- | --- |
 | Model | The visible mesh determines the texture set. A material follows **Fill**, **Brush** or **Replace**. A decal projects onto the surface. A stencil centers at the pointer. |
 | UV tile | The active set receives the asset. Decals are flat and can cross island borders. |
-| Texture set row | A material, brush or stencil switches to that set. Decals need a point on the model or UVs. |
+| Texture set row | A material, mask, brush or stencil switches to that set. Decals need a point on the model or UVs. |
 | Fill or material brush layer | A dropped material changes that row’s surface and retains its mask and coverage. A layer with a paint image cannot be replaced this way. |
-| Paint or mask thumbnail | A brush or stencil starts painting that target. A uniform fill gets a separate paint layer. |
+| Paint or mask thumbnail | A [smart mask](#reuse-a-smart-mask) merges with the layer mask. A brush or stencil starts painting that target. A uniform fill gets a separate paint layer. |
 
 The 3D picker uses viewport-visible meshes. Isolating a garment keeps hidden meshes out of the way. A visible ordinary mesh in front can block the drop. Hide it, use **Isolate**, or choose the texture set row.
 
@@ -104,6 +104,29 @@ To use your own artwork, click **Import** on the Stencils or Decals shelf, then 
 - Open the layer or mask menu to copy. **Paste layers** inserts independent copies. **Paste layer content** replaces paint and channel values while keeping the destination mask. **Paste into mask** replaces its base and effects. Check UV alignment when pasting between texture sets.
 - Copies include image pixels and internal mask links. Links to masks outside the copied branch use a snapshot. The add-on keeps its own clipboard, limited to 512 MiB per copy and cleared on file load.
 - Choose **Material strokes** to paint several enabled channels with a shared stroke image. Use the mask thumbnail to further limit those strokes. See [painting a raised seam](avatars.md#paint-a-raised-seam).
+
+## Reuse a smart mask
+
+**Add stitching to a jacket.** Select the jacket texture set. Click the bucket beside **Layers**, choose a thread color, then click **Masks → Topstitch**. The new layer now shows along UV island edges. Select **Stitches → Edit pattern** to set the inset in pixels, dashes per UV and thread width. Try **Twin seam** for parallel rows. UV borders can also run through seams you don’t want. Add a paint step and choose **Hide** to brush those sections away.
+
+**Choose a target.** Click a card for the selected layer. Drag to a different layer, folder, mask thumbnail or effect row to use that parent’s mask. Drop on the model, UVs or a texture set to use the selected layer there. If the stack is empty, the add-on creates a fill. An untouched transparent paint layer has no color to reveal, so the mask appears in **Solo**. Click the paint thumbnail to return to color.
+
+**Combine or replace.** Dragging normally appends the steps to an existing mask. Hold **Ctrl** before releasing to replace the entire mask. Ctrl-click does the same on the current layer. A label shows the operation and destination while you drag. Escape cancels. **Ctrl+Z** undoes the completed drop.
+
+The built-in presets start on a black base. The first generated pattern normally uses Add on black and Multiply on an existing nonempty mask. Later steps act on everything underneath them. Merging can change the previous result. Use Ctrl to reproduce a saved stack independently.
+
+| For this look | Try |
+| --- | --- |
+| Seams and trim | Topstitch, Twin seam, Frayed edge, Piping |
+| Fading and wear | Hem fade, Sun wash, Creases, Speckles, Clouds |
+| Prints and texture | Plaid, Argyle, Racing, Stars, Halftone, Knit |
+| Local highlight | Soft spot |
+
+**Keep your own mask.** Right-click a mask thumbnail and choose **Create smart mask**. Or open the Masks shelf and click **Save mask**. Name it and confirm. The new card appears first in this scene. The mask, its steps and hidden copies go into the preset. Save the .blend to keep the shelf. Right-click a saved card to rename or remove it. Previously applied copies stay on their layers.
+
+**Move it to another file.** Right-click the card and choose **Export .sbmask**. In another scene choose **Masks → Import**. The file can contain pixels from your artwork, including hidden steps. Share only what you intend to include. This is the add-on’s own preset format.
+
+Leave **Adapt patterns to the destination** on for reusable seams and fades. Unchanged, supported patterns regenerate for the new mesh and resolution when you apply the mask. Edited images, spatial filters and links travel as grayscale snapshots. Turn adaptation off to keep the existing pixels throughout. Levels and grayscale fills remain editable either way. If two parts share the same UVs they also share every mask pixel. Height-based presets use the range present in the first UV tile. They follow V on flat surfaces.
 
 ## Edit mask effects
 

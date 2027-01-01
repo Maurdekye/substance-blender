@@ -331,6 +331,7 @@ def add(layout,layer):
     if choices:
         layout.operator("spp.options",text="Link another mask",icon="LINKED").section = "FX_LINK"
     layout.separator()
+    layout.operator("spp.smart_save",text="Create smart mask",icon="ADD")
     layout.operator("spp.options",text="All mask settings",icon="PREFERENCES").section = "MASK"
 
 

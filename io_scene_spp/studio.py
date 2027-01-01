@@ -153,6 +153,10 @@ class SPP_MT_mask(bpy.types.Menu):
             return
         stack_tools.menu(layout, mask=True)
         layout.separator()
+        if layer.mask:
+            layout.operator("spp.smart_save",text="Create smart mask",icon="ADD")
+        layout.menu("SPP_MT_smart",text="Smart masks",icon="MOD_MASK")
+        layout.separator()
         if not layer.mask:
             layout.operator("spp.add", text="Add black mask", icon="RADIOBUT_OFF").kind = "BLACK"
             layout.operator("spp.add", text="Add white mask", icon="RADIOBUT_ON").kind = "WHITE"

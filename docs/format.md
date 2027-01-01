@@ -24,15 +24,32 @@ For common procedural sources the add-on reads exposed numeric parameters and bu
 
 ## Blender window tests
 
-Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first four drive Blender with simulated events. The fifth compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
+Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first five drive Blender with simulated events. The last compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
 
 ```text
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/drop_gui.py -- --drop-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/region_gui.py -- --region-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Validation for v0.17.0
+
+The installable ZIP passed 53 focused background tests, eight project suites and six window tests on Blender 5.1.2 for Windows. A separate comparison of 68 channel maps across six distinct projects produced the same 204 recorded measurements as v0.15.0 across saved, rebuilt and detail-corrected modes. Rebuilding remains approximate.
+
+The new [smart mask window test](../tests/smart_gui.py) uses Blender input events for click, drag, cancel, merge, switching to Ctrl-replace during a drag, undo, redo, the save dialog and drops on the model, a UV view and a texture set. It checks that an empty paint layer previews the applied mask and selecting color returns to Texture Paint.
+
+The [project check](../tests/smart_import_test.py) applied topstitch and hem fade at 512 px to the 29 assigned sets across six distinct project copies. Before the UV fixes, 19 sets showed any stitches and 28 showed a fade. After the fixes, all 29 had values above 0.01 for both masks on at least one occupied pixel. This checks coverage. It cannot tell whether a UV seam matches a particular garment seam.
+
+The [geometry test](../tests/mask_geometry_test.py) checks mirrored islands, flat surfaces, overlapping positions and batched interpolation against a face-by-face reference. On one local comparison across those 29 sets, global Y interpolation at 512 px took 0.35 seconds combined, down from 7.40 seconds, with identical pixel values. This timing excludes project import, node construction, shading and the new first-tile normalization.
+
+The [preset test](../tests/smart_mask_test.py) checks the 16 built-in masks, single-pixel edits to generated images, hidden steps, live controls, links, resampling, separate image copies, .blend reload and .sbmask exchange. The [format test](../tests/mask_file_test.py) checks declared sizes, malformed data, unknown settings, extra bytes and truncated compressed data.
+
+The workflow follows Adobe’s [description of smart masks](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/masking-and-effects). These presets use original Blender-side recipes. The add-on does not open Adobe smart mask files. Patterns regenerate on application, then become editable images. The swatches estimate the result on a reference shape. Stitch previews show a magnified corner.
+
+**Preset limits.** Version 1 uses an eight-byte signature, a little-endian 32-bit byte count, a UTF-8 JSON header and a zlib stream of 8-bit grayscale pixels with optional interleaved alpha. See [the schema and decoder](../io_scene_spp/mask_file.py). Files are limited to 64 MiB compressed, 256 KiB of metadata, 128 MiB of expanded samples, a square base up to 4096 px and 128 steps. A separate limit restricts newly generated images to 128 × 1024² pixels per application. The frame buffer and shader budget can be lower. Imported presets have no file references or executable code.
 
 ## Validation for v0.16.0
 
