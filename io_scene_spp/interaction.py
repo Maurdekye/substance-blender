@@ -442,7 +442,12 @@ def command(context, action, event, hit):
             pattern_transform.stop(context)
         bpy.ops.spp.workspace(view=args[0])
     elif cmd == "SAVE":
-        bpy.ops.wm.save_as_mainfile("INVOKE_DEFAULT")
+        if event.ctrl:
+            if not bpy.ops.export_scene.painter_spp.poll():
+                raise ValueError("Import an .spp first to save a new project copy")
+            bpy.ops.export_scene.painter_spp("INVOKE_DEFAULT",True)
+        else:
+            bpy.ops.wm.save_as_mainfile("INVOKE_DEFAULT")
     elif cmd == "SETS":
         bpy.ops.spp.switch("EXEC_DEFAULT",True,prop="spp_show_sets")
     elif cmd == "RAMP":

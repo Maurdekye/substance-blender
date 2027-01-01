@@ -2,13 +2,13 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.23.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
+**Experimental v0.24.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
 
-**New in 0.23** · Paint [fur, drips, cracks and 16 more particle effects](docs/particles.md) in 3D or on the UVs. Import local `.sppr` brushes and fill materials together.
+**New in 0.24** · Press **Ctrl Shift E** to [preview and pack textures](docs/output-templates.md). Import and edit local `.spexp` output templates, then export directly from Texture Paint. **Ctrl-click Save** to save a layered `.spp` copy with material layers, masks and painted details.
 
 **Project export** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.23.0/substance-blender-0.23.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.24.0/substance-blender-0.24.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 **Upgrading from 0.18 or earlier?** Save any current edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original project into a new scene to pick up the corrected opacity and folder data. Previously saved scenes retain their packed images.
 
@@ -53,7 +53,7 @@ The [workspace guide](docs/workspace.md) covers the shelf, 3D and UV views, laye
 | Paint, mask or add materials | Create Blender layers above the imported maps. Use a shared stroke to paint several material channels together. |
 | Change original Painter layers | **Rebuild Original Layers** reconstructs supported layers, masks and marks with editable Blender controls. Generators, effects, brush strokes, filters and blend modes can differ. |
 | Keep an existing avatar rig | Choose **Active mesh • matching slots** and check the UVs. The embedded project mesh has no rig or animation. |
-| Share the result | Save an editable `.blend`, [export a new .spp](docs/project-copy.md), export texture maps or bake a lighter material. |
+| Share the result | Save an editable `.blend`, [export a new .spp](docs/project-copy.md), [export texture maps](docs/output-templates.md) or bake a lighter material. |
 
 Only a subset of project encodings has been tested. Try a copy of your project first. The [format notes and measurements](docs/format.md) explain what has been verified and where reconstruction is approximate.
 

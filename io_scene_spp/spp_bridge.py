@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 
-from . import exporter, folders, graph, mask_tools, modes, project, projection
+from . import folders, graph, mask_tools, modes, project, projection, spp_bake
 
 
 class CombinedRequired(ValueError):
@@ -68,13 +68,13 @@ def resize(values,shape):
     return result
 
 
-def mask_values(layer,extra=None):
+def mask_values(layer,extra=None,*,strokes=True):
     mask = None
     if layer.mask:
         mask = mask_tools.coverage(layer)
         if layer.invert:
             mask = 1.-mask
-    if layer.coverage and layer.use_coverage:
+    if strokes and layer.coverage and layer.use_coverage:
         if layer.mask and not layer.use_mask:
             raise CombinedRequired("Separate disabled mask and active strokes")
         coverage = projection.rgba(layer.coverage)[:,:,0]
@@ -104,7 +104,11 @@ def blend_mode(name):
     raise CombinedRequired("Unsupported blending mode "+name)
 
 
-def blend_records(factory,records,flag,opacity,mode):
+def default_blend(key,mode):
+    return key=="height" and mode=="ADD" or key=="normal" and mode=="RNM"
+
+
+def blend_records(factory,records,flag,opacity,mode,implicit=False):
     remaining = []
     previous = 25
     for old in records:
@@ -115,7 +119,8 @@ def blend_records(factory,records,flag,opacity,mode):
                 remaining.append(dict(old,channelTypes=bits & ~flag))
         else:
             remaining.append(old)
-    remaining.append(factory.blending(flag,opacity,previous if mode is None else blend_mode(mode)))
+    if not implicit:
+        remaining.append(factory.blending(flag,opacity,previous if mode is None else blend_mode(mode)))
     return remaining
 
 
@@ -156,26 +161,40 @@ def is_unit_fill(action):
             and not transform.get("rotation",0.))
 
 
-def bitmap_values(layer,key,dx,paint,separate):
+def bitmap_values(layer,key,dx,paint,generated=None,gain=None,strokes=None):
     """Use an image's own alpha for channels with independent stroke coverage."""
-    values = paint if key=="color" else None
-    if key!="color" and getattr(layer,"map_"+key):
+    values = generated if generated is not None else paint if key=="color" else None
+    if generated is None and key!="color" and getattr(layer,"map_"+key):
         rgba = projection.rgba(getattr(layer,"map_"+key))
         values = rgba[:,:,:3] if key in ("normal","glow") else rgba[:,:,0]
     alpha = None
-    if separate and key!="color":
+    if key=="color" and generated is not None and paint is not None and paint.shape[2]==4:
+        alpha = paint[:,:,3]
+    if key!="color":
         cover = getattr(layer,"cover_"+key)
         if cover:
             alpha = projection.rgba(cover)[:,:,0]
         elif paint is not None:
             alpha = paint[:,:,3]
+    if strokes is not None:
+        if key=="color" and values is not None and values.shape[2]==4:
+            alpha = values[:,:,3]
+            values = values[:,:,:3]
+        alpha = strokes if alpha is None else alpha*resize(strokes,alpha.shape)
+    if gain is not None and (gain!=1. or key=="normal" and values is None):
+        # A default additive height or detail normal has no explicit blend
+        # record. Encode partial opacity as source coverage instead.
+        if alpha is None:
+            alpha = np.full(values.shape[:2] if values is not None else (4,4),gain,np.float32)
+        else:
+            alpha = alpha*gain
     if alpha is None:
         return adjust_bitmap(values,key,dx) if values is not None else None
     if values is None:
         val = np.asarray(plain(getattr(layer,key)),np.float32)
-        if key=="glow":
+        if key in ("color","glow"):
             val = np.where(val<=.0031308,12.92*val,1.055*val**(1/2.4)-.055)
-        values = np.broadcast_to(val,(*alpha.shape,3))
+        values = np.broadcast_to(val,alpha.shape if val.ndim==0 else (*alpha.shape,3))
     values = adjust_bitmap(values,key,dx)
     result = np.empty((*values.shape[:2],4),np.float32)
     result[:,:,:3] = values if values.ndim==3 else values[:,:,None]
@@ -188,7 +207,8 @@ def replace_image(record,copy,flag,key,pixels):
     actions = project.direct_actions(record)
     found = [(i,a) for i,a in enumerate(actions)
              if a["_class"]=="DataActionFill" and a.get("enabled",True)]
-    if len(found)!=1 or not is_unit_fill(found[0][1]):
+    if (len(found)!=1 or not is_unit_fill(found[0][1]) or
+            any(a.get("enabled",True) and a is not found[0][1] for a in actions)):
         raise CombinedRequired("Repainted projection, generated material or stroke action")
     index,fill = found[0]
     sources = list(fill["sources"])
@@ -216,7 +236,10 @@ def replace_image(record,copy,flag,key,pixels):
 
 class Stack:
     """Build one texture set. Nothing is assigned to its document until it succeeds."""
-    def __init__(self,copy,mat):
+    def __init__(self,copy,mat,render,bake_edits):
+        self.render = render
+        self.bake_edits = bake_edits
+        self.original_inputs = []
         self.copy = copy
         self.factory = copy.layers
         self.mat = mat
@@ -235,8 +258,8 @@ class Stack:
     def mark_all(self):
         self.dirty.update(self.channels.intersection(graph.CHANNELS))
 
-    def mask(self,layer,extra=None):
-        values = mask_values(layer,extra)
+    def mask(self,layer,extra=None,*,strokes=True):
+        values = mask_values(layer,extra,strokes=strokes)
         if values is None:
             return None
         return self.factory.mask(self.copy.assets.add(values))
@@ -275,13 +298,21 @@ class Stack:
         if baseline["mask_on"]!=now["mask_on"] or result.get("maskActions") and not baseline["mask"]:
             result["maskEnabled"] = layer.use_mask
             self.mark_all()
-        separate = any(getattr(layer,"cover_"+k) for k,*_ in graph.CHANNEL_INFO[1:])
         for key,_,flag,*_ in graph.CHANNEL_INFO:
             base,cur = baseline[key],now[key]
             changed = base["image"]!=cur["image"] or base["coverage"]!=cur["coverage"]
-            if changed and cur["enabled"] and (cur["image"] or cur["coverage"]):
+            mode = cur["blend"] if base["blend"]!=cur["blend"] else None
+            weight = (mode or cur["opacity"]!=base["opacity"] or
+                      (flag in self.channels and baseline["opacity"]!=now["opacity"]))
+            strength = layer.opacity*cur["opacity"]
+            implicit = not layer.folder and default_blend(key,cur["blend"])
+            # An explicit normal or height blend would turn a default
+            # detail/additive channel into Mix on the next import. For a
+            # supported fill, bake its new weight into that input's alpha.
+            rewrite = weight and implicit and cur["enabled"] and (strength!=1. or key=="normal")
+            if rewrite or changed and cur["enabled"] and (cur["image"] or cur["coverage"]):
                 paint = projection.rgba(layer.paint) if layer.paint else None
-                pixels = bitmap_values(layer,key,self.dx,paint,separate)
+                pixels = bitmap_values(layer,key,self.dx,paint,gain=strength if implicit else None)
                 if pixels is None:
                     raise CombinedRequired("Changed stroke channel")
                 replace_image(result,self.copy,flag,key,pixels)
@@ -292,34 +323,82 @@ class Stack:
                     value[1] = 1.-value[1]
                 edit_uniform(result,self.factory,flag,value,cur["enabled"])
                 self.dirty.add(flag)
-            mode = cur["blend"] if base["blend"]!=cur["blend"] else None
-            if (mode or cur["opacity"]!=base["opacity"] or
-                    (flag in self.channels and baseline["opacity"]!=now["opacity"])):
+            if weight:
                 result["perChannelBlending"] = blend_records(self.factory,result["perChannelBlending"],
-                    flag,layer.opacity*cur["opacity"],mode)
+                                                               flag,strength,mode,implicit)
                 self.dirty.add(flag)
         return result
 
+    def recovered(self,layer,children):
+        """Keep supported source records. Optionally bake only incompatible edits."""
+        uid = layer.get("spp_origin")
+        duplicate = uid in self.used
+        try:
+            return self.existing(layer,children)
+        except CombinedRequired:
+            row = self.rows.get(uid)
+            if (not self.bake_edits or self.other_tiles or layer.folder or
+                    not self.rebuilt or not row or row["_class"]!="DataLayerColor" or
+                    not layer.get("spp_initial")):
+                raise
+            # Never discard an action stack. The new fill gets independent
+            # IDs. Keep the source record exactly once in the hidden group.
+            fresh = self.new(layer,None)
+            if fresh is None:
+                raise CombinedRequired("No visible inputs to save for "+layer.name) from None
+            if not duplicate:
+                self.original_inputs.append(row)
+            self.mark_all()
+            return fresh
+
     def new(self,layer,children):
-        if layer.adjust or layer.finish_tile or layer.light_normals:
-            raise CombinedRequired("A procedural finish or adjustment needs baking")
+        if layer.light_normals and not layer.folder:
+            raise CombinedRequired("Lighting outside a folder")
         separate = any(getattr(layer,"cover_"+k) for k,*_ in graph.CHANNEL_INFO[1:])
         paint = projection.rgba(layer.paint) if layer.paint else None
         if paint is not None and not separate and not paint[:,:,3].any() and not layer.folder:
             return None
-        flags = [item for item in graph.CHANNEL_INFO if (item[2] in self.channels
-                 if layer.folder else getattr(layer,"use_"+item[0]))]
+        if layer.folder:
+            flags = [item for item in graph.CHANNEL_INFO if self.render.contributes(layer,item[0])]
+        else:
+            flags = [item for item in graph.CHANNEL_INFO if getattr(layer,"use_"+item[0])]
         if not flags and not layer.folder:
             return None
-        extra = None
-        if not separate and paint is not None and (len(flags)>1 or not layer.use_color):
-            extra = paint[:,:,3]
-            paint = paint[:,:,:3]
-        mask = self.mask(layer,extra)
+        # A disabled mask must never disable brush coverage. In that case
+        # carry the strokes in each input and save the mask independently.
+        strokes = None
+        if layer.mask and not layer.use_mask and layer.use_coverage and layer.coverage:
+            if layer.folder:
+                raise CombinedRequired("Disabled folder mask and separate strokes")
+            strokes = projection.rgba(layer.coverage)[:,:,0]
+        mask = self.mask(layer,strokes=strokes is None)
         sources,blends = [],[]
+        overrides = []
         for key,_,flag,*_ in flags:
-            if not layer.folder:
-                pixels = bitmap_values(layer,key,self.dx,paint,separate)
+            mode = layer.blend if key=="color" else getattr(layer,"blend_"+key)
+            strength = layer.opacity*getattr(layer,"opacity_"+key)
+            default = not layer.folder and default_blend(key,mode)
+            if layer.folder:
+                adjustment = key=="color" and (layer.adjust or layer.light_normals)
+                if adjustment or mode not in modes.LAYER.values():
+                    if not self.bake_edits:
+                        raise CombinedRequired("A folder adjustment needs the layers below it")
+                    pixels = adjust_bitmap(self.render.blend(layer,key),key,self.dx)
+                    url = self.copy.assets.add(pixels,high=key in ("normal","height"))
+                    sources.append(self.factory.bitmap(flag,url))
+                    if key in ("normal","height"):
+                        overrides.append(self.factory.blending(flag,1.,25))
+                    mode = "MIX"
+                    self.dirty.add(flag)
+                    del pixels
+            else:
+                if self.bake_edits and not default and mode not in modes.LAYER.values():
+                    generated = self.render.blend(layer,key)
+                    mode = "MIX"
+                else:
+                    generated = self.render.generated(layer,key)
+                pixels = bitmap_values(layer,key,self.dx,paint,generated,
+                                       strength if default else None,strokes)
                 if pixels is not None:
                     url = self.copy.assets.add(pixels,high=key in ("normal","height"))
                     sources.append(self.factory.bitmap(flag,url))
@@ -329,12 +408,17 @@ class Stack:
                         value[1] = 1.-value[1]
                     sources.append(self.factory.uniform(flag,value))
                 self.dirty.add(flag)
-            mode = layer.blend if key=="color" else getattr(layer,"blend_"+key)
-            strength = layer.opacity*getattr(layer,"opacity_"+key)
-            if (key=="height" and mode=="ADD" or key=="normal" and mode=="RNM") and strength==1.:
+                del pixels,generated
+            if default:
                 continue
-            if mode!="MIX" or strength!=1.:
+            if mode!="MIX" or strength!=1. or key in {"height","normal"} and not layer.folder:
                 blends.append(self.factory.blending(flag,strength,blend_mode(mode)))
+        if layer.folder and sources:
+            # A topmost fill captures only affected channels at full factor.
+            # Hiding it reveals the live children underneath.
+            children.append(self.factory.layer("Baked folder result",sources,blends=overrides))
+            self.added += 1
+            sources = []
         self.added += 1
         output = self.factory.layer(layer.name,sources,children=children,enabled=layer.visible,
                                     blends=blends,mask=mask,mask_enabled=layer.use_mask)
@@ -368,7 +452,7 @@ class Stack:
             else:
                 children = self.branch(i+1,end,depth+1) if layer.folder else None
                 if layer.get("spp_origin") or layer.source=="RECOVERED":
-                    rec = self.existing(layer,children)
+                    rec = self.recovered(layer,children)
                 elif layer.source=="OTHER":
                     raise CombinedRequired("Additional source stack on another set")
                 else:
@@ -390,15 +474,24 @@ class Stack:
                 if self.other_tiles:
                     raise CombinedRequired("Moving source layers affects other UV tiles")
                 self.mark_all()
+        if self.original_inputs:
+            keep = self.factory.layer("Before Blender • Edited sources",
+                                      children=list(reversed(self.original_inputs)),enabled=False)
+            result.insert(0,keep)
         return result
 
 
-def export_set(context,copy,mat,combined,size):
+def export_set(context,copy,mat,combined,size,bake_edits=False):
     uid = int(mat.spp_uid)
     stack = copy.stack(uid)["stack"]
     original = stack["items"]
     size = int(mat.spp_size) if size=="AUTO" else int(size)
     size = min(size,4096)
+    with spp_bake.Render(context,mat,size,ignore_solo=not combined) as render:
+        return translate_set(copy,mat,combined,uid,stack,original,render,bake_edits)
+
+
+def translate_set(copy,mat,combined,uid,stack,original,render,bake_edits):
     if combined:
         flags = copy.channels(uid).intersection(graph.CHANNELS)
         for layer in mat.spp_layers:
@@ -416,29 +509,29 @@ def export_set(context,copy,mat,combined,size):
         sources = []
         added,modified = 1,0
     else:
-        converter = Stack(copy,mat)
+        converter = Stack(copy,mat,render,bake_edits)
         result = converter.translate()
         flags = converter.dirty
         added,modified = converter.added,converter.modified
     if flags:
         copy.add_channels(uid,flags)
-        with exporter.baker(context,mat,size) as read:
-            for key,_,flag,*_ in graph.CHANNEL_INFO:
-                if flag not in flags:
-                    continue
-                values = read(key)
-                if key=="normal" and copy.normals==0:
-                    values[:,:,1] = 1.-values[:,:,1]
-                copy.views.update(uid,flag,values)
-                if combined:
-                    pixels = adjust_bitmap(values,key,False)
-                    url = copy.assets.add(pixels,high=key in ("height","normal"))
-                    sources.append(copy.layers.bitmap(flag,url))
-                del values
+        for key,_,flag,*_ in graph.CHANNEL_INFO:
+            if flag not in flags:
+                continue
+            values = render.channel(key)
+            if key=="normal" and copy.normals==0:
+                values[:,:,1] = 1.-values[:,:,1]
+            copy.views.update(uid,flag,values)
+            if combined:
+                pixels = adjust_bitmap(values,key,False)
+                url = copy.assets.add(pixels,high=key in ("height","normal"))
+                sources.append(copy.layers.bitmap(flag,url))
+            del values
         if combined:
             output = copy.layers.layer("Blender appearance",sources)
             if other_tiles:
                 copy.layers.restrict_tiles(output,other_tiles)
             result.append(output)
     stack["items"] = result
-    return added,modified,len(flags)
+    held = 0 if combined else len(converter.original_inputs)
+    return added,modified,len(flags),held,render.baked_blends

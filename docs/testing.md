@@ -113,6 +113,16 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 
 The test activates each readable brush on a sphere. Particle tools use their static Blender stamp in this particular test. Draw brushes use a 108 px radius and must leave a mark in each view. Smudge tools must change a colored checkerboard. The test logs unsupported files separately. These are functional checks. They do not compare strokes to the Painter application.
 
+## Texture templates
+
+```powershell
+.\test.ps1 -Script tests/output_test.py
+.\test.ps1 -Script tests/output_import_test.py -Inputs 'samples'
+.\test.ps1 -Script tests/output_library_test.py -Inputs 'my-local-output-templates'
+```
+
+The [synthetic test](../tests/output_test.py) decodes the generated PNGs independently of Blender’s image loader. It checks CRCs, bit depth, sRGB tagging, channel order, straight alpha, naming, direct and converted maps, explicit image assignment, mesh map blending, duplicate output names and overwrite refusal. The [project test](../tests/output_import_test.py) opens each distinct project, applies a known fill to all sets and checks texture output after saving and reopening a Blender scene. The [library test](../tests/output_library_test.py) needs a folder of local revision 5 PNG templates. A missing input is counted before assigning test images. The [window check](../tests/output_gui.py) exercises cancel and confirm from Texture Paint.
+
 ## Project round trips
 
 Use local, trusted copies in a project folder. The command below tests every distinct file in the folder. It compares SHA-256 values to detect duplicates. An error stops the run. Use a new directory for each retained set of cases. Allow room for two permanent copies of each project plus temporary working files.
@@ -121,10 +131,17 @@ Use local, trusted copies in a project folder. The command below tests every dis
 .\test.ps1 -Script tests/project_copy_test.py -Inputs 'samples','--cases=work/cases'
 .\test.ps1 -Script tests/compare_projects.py -Inputs 'work/cases','--local-only'
 python -B tests/verify_spp.py work/cases
+.\test.ps1 -Script tests/surface_copy_test.py -Inputs 'samples'
+.\test.ps1 -Script tests/edited_copy_test.py -Inputs 'samples'
+.\test.ps1 -Script tests/blend_copy_test.py -Inputs 'samples'
 ```
 
-- [Project copy](../tests/project_copy_test.py) imports the scene at 256 px, saves an unmodified copy and verifies exact file equality, checks refusal to overwrite and validates the source identity. It paints a fixed asymmetric RGBA patch, cuts out a rectangle with a mask, saves a Blender scene, reopens it and writes both project modes. The test reimports the copies, compares pixels to the pre-export bake, inspects the original rows and re-edits the exported stamp. It also verifies the input checksum and the cached payloads on other UV tiles. With `--cases`, an available single-tile material is selected for comparison. Run again without that option to test the default material, including a multi-tile case.
+- [Project copy](../tests/project_copy_test.py) imports the scene at 256 px, saves an unmodified copy and verifies exact file equality, checks refusal to overwrite and validates the source identity. It paints a fixed asymmetric RGBA patch, cuts out a rectangle with a mask, saves a Blender scene, reopens it and writes editable and combined copies. The test reimports the copies, compares pixels to the pre-export bake, inspects the original rows and re-edits the exported stamp. It also verifies the input checksum and the cached payloads on other UV tiles. With `--cases`, an available single-tile material is selected for comparison. Run again without that option to test the default material, including a multi-tile case.
 - [Channel and layer editing](../tests/project_layer_test.py) accepts one or more local project filenames with `-Inputs`. It tests nesting, editing the reopened bitmap, changing the original uniform values, 16-bit height and normal images, mask effects, separate stroke coverage and stable layer IDs across a Blender save and reload.
+- [Material copies](../tests/surface_copy_test.py) saves a fabric with a mask effect, tint and channel-specific opacity plus a translucent stroke. It compares each input and the recomposed material before and after two rounds of editing. This includes a change to the height and normal strengths.
+- [Edited sources](../tests/edited_copy_test.py) selects a single-tile material and changes a recovered fill. The default mode must stop without writing a partial project. With **Bake edited layers** the original must appear in a disabled folder. All unaffected records must survive. The test reports how many files had a suitable material.
+- [Blend copies](../tests/blend_copy_test.py) checks adjusted folders, a disabled mask over active strokes, several color and data blends and a local solo preview. It checks the full-stack color, roughness and normal result. For additive height, the original reconstructed surface can differ from the saved cache before editing. The test measures that gap first, compares the saved result and the additive change against the analytic stroke, then checks the corrected result and hides the stroke again. For each of these tests, an unchanged save must match byte for byte and the original file must retain its digest.
+- [Project menu](../tests/project_menu_gui.py) exercises Ctrl-click Save and cancel in the Painter workspace, checks a filename collision and verifies the canvas and paint mode after dismissal.
 - [Independent HDF5 validation](../tests/verify_spp.py) uses separate Python with h5py and NumPy. It compares original payloads in 4 MiB strips, checks added resources and their references, and inspects the document tree with the add-on’s own decoder. After removing the new layer, the document must equal the source. This fixed test expects a material with a Base Color channel.
 - [Image comparison](../tests/compare_projects.py) with `--local-only` checks the embedded paint, mask and current preview against the input and the Blender bake. It never substitutes a local result for a missing Painter reference.
 

@@ -248,7 +248,7 @@ def command(context, action):
     if action in {"PROJECT", "POLYGON", "BAKE", "EXPORT"}:
         if action == "POLYGON" and not workspace.viewport(context):
             raise ValueError("Switch to the model or split view")
-        if action in {"BAKE","EXPORT"}:
+        if action == "BAKE":
             ui.end_paint(context)
         if action == "PROJECT":
             from . import deck
@@ -274,7 +274,7 @@ def command(context, action):
         elif action == "BAKE":
             bpy.ops.spp.bake_mesh("INVOKE_DEFAULT")
         else:
-            bpy.ops.spp.export_maps("INVOKE_DEFAULT")
+            bpy.ops.spp.output("INVOKE_DEFAULT")
         return
     settings = context.tool_settings.image_paint
     brush = settings.brush

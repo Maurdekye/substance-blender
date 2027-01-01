@@ -13,7 +13,7 @@ def remove_handler(group, callback):
 
 def drop_properties(ui):
     for host,keys in (
-            (bpy.types.Scene,"smart_masks paint prior_brush clip"),
+            (bpy.types.Scene,"smart_masks paint prior_brush clip output"),
             (bpy.types.Object,"bindings set_index show_sets"),
             (bpy.types.WindowManager,"asset_type finish_mode finish_category finish_search brush_search brush_category section keys region path particles"),
             (bpy.types.Text,"unassigned_index unassigned")):

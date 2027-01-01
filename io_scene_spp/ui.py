@@ -1,7 +1,7 @@
 import traceback
 import bpy
 
-from . import unified, spp_export, preset_import, letters, path_layers, path_tool, particle_tool, particle_ui
+from . import unified, spp_export, output_ui, preset_import, letters, path_layers, path_tool, particle_tool, particle_ui
 from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProperty, FloatVectorProperty,
                        IntProperty, PointerProperty, StringProperty)
 from bpy_extras.io_utils import ImportHelper
@@ -595,7 +595,7 @@ class SPP_PT_layers(bpy.types.Panel):
         if m.spp_layers and context.mode=="OBJECT":
             layout.operator("spp.bake_snapshot",icon="RENDER_STILL")
         button(layout,"SAVE","Pack edits now","PACKAGE")
-        layout.operator("spp.export_maps",icon="EXPORT")
+        layout.operator("spp.output",icon="EXPORT")
         if spp_export.available(m):
             layout.operator("export_scene.painter_spp",text="Save a copy as .spp",icon="DUPLICATE")
 
@@ -745,7 +745,7 @@ def menu(self,context):
     self.layout.operator("import_scene.painter_brushes",text="Painter Brushes (.sppr)")
 
 
-CLASSES=(path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(*output_ui.CLASSES,path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
@@ -754,6 +754,7 @@ CLASSES=(path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,sma
          mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,surface.SPP_OT_finish,surface.SPP_PT_materials,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned,*studio.CLASSES,
          tools.SPP_OT_tool,tools.SPP_OT_brush_popup,shortcuts.SPP_OT_shortcut,shortcuts.SPP_OT_layer_key,shortcuts.SPP_OT_rotate_light)
 PROPS={
+    "spp_output_images":CollectionProperty(type=output_ui.SPP_OutputImage),
     "spp_mesh_maps":CollectionProperty(type=mesh_maps.SPP_MeshMap),
     "spp_mesh_index":IntProperty(min=0,update=graph.mask_preview),
     "spp_layers":CollectionProperty(type=graph.SPP_Layer),
@@ -834,6 +835,7 @@ def register():
     bpy.types.Object.spp_bindings=CollectionProperty(type=slot_tools.SPP_SlotBinding)
     bpy.types.Text.spp_unassigned=CollectionProperty(type=SPP_Unassigned)
     bpy.types.Text.spp_unassigned_index=IntProperty(min=0)
+    bpy.types.Scene.spp_output=PointerProperty(type=output_ui.SPP_OutputSettings)
     bpy.types.Scene.spp_smart_masks=CollectionProperty(type=smart_masks.SPP_SmartMask)
     bpy.types.Scene.spp_paint=PointerProperty(type=targets.SPP_PaintSession)
     bpy.types.Scene.spp_prior_brush=StringProperty(options={"HIDDEN"})
@@ -883,6 +885,7 @@ def unregister():
         if not scene.library:
             paint_history.restore_colors(scene)
             stencils.clear(scene)
+    del bpy.types.Scene.spp_output
     del bpy.types.Scene.spp_smart_masks
     del bpy.types.Scene.spp_paint
     del bpy.types.Scene.spp_prior_brush

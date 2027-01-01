@@ -92,6 +92,11 @@ class Library:
                         ref.role=role
                         ref.action_uid=uid
                         ref["channel"] = channel
+                        # A texture emitted by our layer writer. This is only
+                        # a rendering convention and confers no file access.
+                        url = (src.get("bitmap") or {}).get("urlToBitmapRes","")
+                        if url=="/Blender "+key[:12]+"?version="+key:
+                            ref["written_input"] = True
                         ref.image=self.loaded[key]
                         ref.projection=act.get("projection",-1)
                         ref.wrap=act.get("uvSamplingWrap",0)

@@ -163,15 +163,15 @@ The importer doesn’t execute compiled Substance graphs. Smart materials, geome
 
 ## Save a project copy
 
-For supported imported projects choose **Export ▾ → Painter project (.spp)**. The experimental writer supports both editable layers and a baked appearance. Keep the original project and the editable Blender scene. Read [Save a new Painter project](project-copy.md) before sharing a result. Live verification in Painter is pending.
+For supported imported projects **Ctrl-click Save** or choose **Export ▾ → Painter project (.spp)**. Start with **Editable layers**. **Bake edited layers** can capture an advanced blend or replace selected unsupported source edits with fills. **Combined appearance** captures the visible material as one fill. Keep the original project and the editable Blender scene. Read [Save a new Painter project](project-copy.md) before sharing a result. Live verification in Painter is pending.
 
 ## Export texture maps
 
-In Object Mode, use **Export Texture Maps**, choose an existing directory and select a size. Each set gets a fresh subfolder. Select all eight maps, base color, the selected layer’s combined mask, packed occlusion/roughness/metallic (RGB), metallic with smoothness in alpha, or base color with opacity in alpha. Turn on **All Painter materials on object** for a batch.
+Use **Export** or **Ctrl Shift E** from the Painter workspace. Choose an existing directory and a size. Each set gets a fresh subfolder. Use **All on object** or **Whole project** for a batch. The preview shows the active set first. Use its arrows to inspect other sets. You can also choose just the selected mask. See [Export textures](output-templates.md) for local `.spexp` imports and channel packing.
 
 Choose **Avatar textures** to write five PNGs together. These are base color with straight opacity in alpha, metallic with smoothness in alpha, normal, ambient occlusion and emission. The opacity channel comes from the material. Paint coverage alone does not make a material transparent.
 
-**UV padding (px)** extends edge colors into unused pixels to help with seams at lower mip levels. For example, try 8 or 16 px. Zero keeps the full texture unchanged. The border uses the active UV map on every mesh in the scene sharing the material, including hidden objects. It uses the base geometry before modifiers. Overlapping islands still share pixels.
+**Padding (px)** extends edge colors into unused pixels to help with seams at lower mip levels. For example, try 8 or 16 px. Zero keeps the full texture unchanged. The border uses the active UV map on every mesh in the scene sharing the material, including hidden objects. It uses the base geometry before modifiers. Overlapping islands still share pixels.
 
 Blender’s Cycles CPU baker evaluates the layer mixer on a temporary UV plane. Base color and emission are sRGB PNGs. Scalar outputs and normals use raw values. Height is a 16-bit PNG with zero at mid-gray. Normal maps are OpenGL by default, with an option to flip green for DirectX. Normal and height export separately. The viewport’s height bump is not included in the normal PNG. All channels clip to the PNG range. Export covers a single UV tile without scene lighting.
 

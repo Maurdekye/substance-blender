@@ -1,4 +1,5 @@
 import json
+import struct
 from pathlib import Path
 import bpy
 import numpy as np
@@ -165,6 +166,33 @@ def destinations(context, project, target):
     return found
 
 
+def extra_inputs(archive,mat,caches,cap,budget,report):
+    """Keep auxiliary cached channels as read-only starting points for template outputs."""
+    from . import output_maps, output_template as spec
+    cap = min(2048,cap)
+    for flag,addr in caches.items():
+        if flag in CHANNELS or flag<=0 or flag&(flag-1):
+            continue
+        code = flag.bit_length()-1
+        key = spec.INPUTS.get(code,"input_"+str(code))
+        if key not in spec.EXTRA:
+            continue
+        name = spec.Channel(key).label
+        try:
+            data = archive.dataset(addr)
+            meta,_ = header(data)
+            cost = min(meta["width"],cap)*min(meta["height"],cap)
+            if budget+cost>24_000_000:
+                raise ValueError("Extra channel memory limit reached")
+            image = graph.convert(mat.spp_set+" • "+name,flag,pixels(data),cap,False)
+            output_maps.set_input(mat,key,image)
+            budget += cost
+            report.write(f"\nExtra export input • {name} on {mat.spp_set}")
+        except (ValueError,KeyError,IndexError,TypeError,RuntimeError,struct.error) as exc:
+            report.write(f"\nSkipped extra export input • {name} on {mat.spp_set}. {str(exc)[:90]}")
+    return budget
+
+
 def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=True, polygons=False):
     with open_project(path) as archive:
         project = load(archive)
@@ -189,6 +217,7 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
             bitmaps=library.Library(archive,cap,report,inputs)
             budget=0
             map_pixels=0
+            extra_pixels=0
             for step,(index,slots) in enumerate(dest.items()):
                 wm.progress_update(step)
                 source=project.materials[index]
@@ -210,13 +239,15 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                                      any(r.projection in (4,7) for r in row.inputs) for row in mat.spp_source):
                         mat.spp_recording=geometry_data("Recorded • "+name,parts,[],report)[0]
                 if maps and "resources" in archive.group(archive.root):
-                    if map_pixels+7*maps*maps<=128_000_000:
+                    if map_pixels+len(mesh_maps.NAMES)*maps*maps<=128_000_000:
                         resources=archive.group(archive.group(archive.root)["resources"])
                         map_pixels+=maps*maps*mesh_maps.unpack(archive,resources,data,mat,maps,directx)
                     else:
                         report.write(f"\nMesh map memory limit on {name}. Use Read Mesh Maps on that set.")
+                caches = project.cache.get(source.uid,{})
+                extra_pixels = extra_inputs(archive,mat,caches,cap,extra_pixels,report)
                 textures={}
-                for flag,addr in project.cache.get(source.uid,{}).items():
+                for flag,addr in caches.items():
                     if flag not in CHANNELS:
                         continue
                     blob=archive.dataset(addr)

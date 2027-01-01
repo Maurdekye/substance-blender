@@ -8,10 +8,10 @@ from pathlib import Path
 import bpy
 import numpy as np
 from bpy.props import BoolProperty, EnumProperty, StringProperty, IntProperty
-from . import graph, projection, padding
+from . import graph, projection
 
 
-def write_png(path,data,bits=8,srgb=False):
+def write_png(path,data,bits=8,srgb=False,*,dither=False):
     """Write RGB, RGBA or grayscale PNG pixels without applying a view transform."""
     h,w=data.shape[:2]
     fmt=0 if data.ndim==2 else {3:2,4:6}[data.shape[2]]
@@ -28,8 +28,15 @@ def write_png(path,data,bits=8,srgb=False):
         if srgb:
             chunk(b"sRGB",b"\0")
         compressor=zlib.compressobj(4)
+        noise = np.random.default_rng(71403) if dither and bits==8 else None
         for row in data[::-1]:
-            q=np.rint(np.clip(row,0,1)*((1<<bits)-1)).astype(">u2" if bits==16 else "u1")
+            scaled = np.clip(row,0,1)*((1<<bits)-1)
+            if noise is not None:
+                # Share one offset per texel across channels to keep grays neutral.
+                offset = noise.random(w,dtype=np.float32)-.5
+                scaled += offset[:,None] if row.ndim>1 else offset
+                np.clip(scaled,0,255,out=scaled)
+            q = np.rint(scaled).astype(">u2" if bits==16 else "u1")
             buf=compressor.compress(b"\0"+q.tobytes())
             if buf:
                 chunk(b"IDAT",buf)
@@ -52,7 +59,7 @@ def fresh_folder(parent,stem):
 
 
 @contextmanager
-def baker(context,source,size):
+def baker(context,source,size,*,ignore_solo=False):
     scene=bpy.data.scenes.new("SPP export")
     mesh=obj=mat=image=None
     filtered=[]
@@ -68,11 +75,23 @@ def baker(context,source,size):
         obj=bpy.data.objects.new("SPP export",mesh)
         scene.collection.objects.link(obj)
         mat=source.copy()
+        if ignore_solo:
+            # Solo is a viewport inspection state, absent from project layers.
+            mat.spp_solo = ""
         mesh.materials.append(mat)
         from .surface import prefilter
         prefilter(mat,size,filtered)
         graph.build(mat)
         tree=mat.node_tree
+        # An aligned cache and a frozen baseline are already in the bake's
+        # pixel grid. Sampling them linearly a second time can bleed across
+        # high-contrast edges even in an otherwise unchanged reconstruction.
+        for tex in tree.nodes:
+            if (tex.type=="TEX_IMAGE" and tex.image and tuple(tex.image.size)==(size,size)
+                    and not tex.inputs["Vector"].is_linked
+                    and (tex.name.startswith("SPP Cache ") or
+                         re.fullmatch(r"SPP [0-9]+ reference(?: [a-z]+)?",tex.name))):
+                tex.interpolation = "Closest"
         output=tree.nodes["SPP Output"]
         emission=tree.nodes.new("ShaderNodeEmission")
         tree.links.new(emission.outputs[0],output.inputs["Surface"])
@@ -87,8 +106,36 @@ def baker(context,source,size):
         view.objects.active=obj
         obj.select_set(True,view_layer=view)
 
-        def channel(key,folder=None,surface=None):
-            if surface is not None:
+        temporary = []
+
+        def channel(key,folder=None,surface=None,adjusted=None,blended=None):
+            while temporary:
+                tree.nodes.remove(temporary.pop())
+            if blended is not None:
+                # A copy at full factor captures the interaction with the
+                # lower layers. Keep the mask and opacity outside this image.
+                mix = tree.nodes.get(f"SPP {blended} {key}")
+                if not mix:
+                    raise ValueError("This layer does not contribute "+key)
+                sample = tree.nodes.new("ShaderNodeMixRGB")
+                temporary.append(sample)
+                sample.blend_type = mix.blend_type
+                sample.use_clamp = mix.use_clamp
+                sample.use_alpha = mix.use_alpha
+                sample.inputs[0].default_value = 1.
+                for i in (1,2):
+                    slot = mix.inputs[i]
+                    if slot.is_linked:
+                        tree.links.new(slot.links[0].from_socket,sample.inputs[i])
+                    else:
+                        sample.inputs[i].default_value = slot.default_value
+                socket = sample.outputs[0]
+            elif adjusted is not None:
+                node = tree.nodes.get(f"SPP {adjusted} adjust")
+                if key!="color" or not node:
+                    raise ValueError("Missing layer color adjustment")
+                socket = node.outputs[0]
+            elif surface is not None:
                 node=tree.nodes.get(f"SPP {surface} finish {key}")
                 if not node:
                     raise ValueError("This material does not generate " + key)
@@ -102,6 +149,18 @@ def baker(context,source,size):
                 socket=tree.nodes[f"SPP {mat.spp_index} invert"].outputs[0]
             else:
                 socket=tree.nodes["SPP result "+key].inputs[0].links[0].from_socket
+            isolated = adjusted if adjusted is not None else blended
+            if isolated is not None and key=="color":
+                image_node = tree.nodes.get(f"SPP {isolated} paint")
+                if image_node:
+                    # Keep alpha live during this isolated bake. Otherwise
+                    # Cycles premultiplies the source before the adjustment.
+                    straight = tree.nodes.new("ShaderNodeMath")
+                    temporary.append(straight)
+                    straight.operation = "MAXIMUM"
+                    straight.inputs[1].default_value = 1.
+                    tree.links.new(image_node.outputs["Alpha"],straight.inputs[0])
+                    tree.links.new(straight.outputs[0],emission.inputs["Strength"])
             tree.links.new(socket,emission.inputs["Color"])
             with context.temp_override(scene=scene,view_layer=view,active_object=obj,
                                        object=obj,selected_objects=[obj],selected_editable_objects=[obj]):
@@ -139,55 +198,11 @@ def baker(context,source,size):
 
 
 def export(context,mat,folder,size,mode="PBR",dx=False,margin=0):
-    mapping=padding.border(padding.coverage(context.scene,mat,size),margin) if margin else ()
-    dest=fresh_folder(folder,mat.spp_set or mat.name)
-    with baker(context,mat,size) as bake:
-        def read(key):
-            return padding.apply(bake(key),mapping)
-
-        if mode=="MASK":
-            write_png(dest/"Mask.png",read("mask"))
-            return dest
-        if mode=="COLOR":
-            write_png(dest/"BaseColor.png",read("color"),srgb=True)
-            return dest
-        if mode in {"RGBA","AVATAR"}:
-            a=np.empty((size,size,4),np.float32)
-            a[:,:,:3]=read("color")
-            a[:,:,3]=read("alpha")
-            write_png(dest/"BaseColorOpacity.png",a,srgb=True)
-            del a
-            if mode=="RGBA":
-                return dest
-            n=read("normal")
-            if dx:
-                n[:,:,1]=1-n[:,:,1]
-            write_png(dest/"Normal.png",n)
-            del n
-            write_png(dest/"Emission.png",read("glow"),srgb=True)
-            write_png(dest/"AmbientOcclusion.png",read("ao"))
-        if mode in {"ORM","UNITY","AVATAR"}:
-            a=np.empty((size,size,3 if mode=="ORM" else 4),np.float32)
-            if mode=="ORM":
-                a[:,:,0]=read("ao")
-                a[:,:,1]=read("rough")
-                a[:,:,2]=read("metal")
-                write_png(dest/"OcclusionRoughnessMetallic.png",a)
-            else:
-                a[:,:,:3]=read("metal")[:,:,None]
-                a[:,:,3]=1-read("rough")
-                write_png(dest/"MetallicSmoothness.png",a)
-            return dest
-        for key,label,*_ in graph.CHANNEL_INFO:
-            a=read(key)
-            if key=="height":
-                a=a*.5+.5
-            if key=="normal" and dx:
-                a[:,:,1]=1-a[:,:,1]
-            write_png(dest/(label.replace(" ","")+".png"),a,16 if key=="height" else 8,
-                      srgb=key in {"color","glow"})
-            del a
-    return dest
+    from . import output_maps, output_template
+    options = output_maps.Options(size=str(size),margin=margin)
+    plan = output_maps.prepare(context,mat,output_template.builtin(mode,dx),options)
+    output_maps.validate([plan],True)
+    return output_maps.write_set(context,plan,folder,options)
 
 
 class SPP_OT_export(bpy.types.Operator):

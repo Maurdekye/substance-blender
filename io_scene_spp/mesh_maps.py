@@ -13,7 +13,7 @@ from .project import load, open_project
 
 
 NAMES={-1:"Tangent normal",0:"Color ID",1:"Ambient occlusion",2:"Curvature",
-       3:"Object normals",4:"Position",5:"Thickness"}
+       3:"Object normals",4:"Position",5:"Thickness",6:"Height",7:"Bent normals",8:"Opacity"}
 SIZES=[(str(1<<i),str(1<<i)+" px","") for i in range(8,12)]
 
 

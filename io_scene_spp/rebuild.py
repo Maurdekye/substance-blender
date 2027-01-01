@@ -90,8 +90,12 @@ def convert_row(mat,target,row,size):
             px = library.map_pixels(ref,size)
             if field=="height":
                 px[:,:,:3] = px[:,:,:3]*2.-1.
-            if field=="normal" and mat.get("spp_dx"):
-                px[:,:,1] = 1.-px[:,:,1]
+            if field=="normal":
+                if mat.get("spp_dx"):
+                    px[:,:,1] = 1.-px[:,:,1]
+                if ref.get("written_input") and "strength_normal" not in row:
+                    # The writer emits an explicit record for ordinary Mix.
+                    layer.blend_normal = "RNM"
             if np.any(px[:,:,3]<1.):
                 cover = patterns.mask_pixels(px[:,:,3])
                 setattr(layer,"cover_"+field,graph.packed(layer.name+" • "+field+" strokes",cover))

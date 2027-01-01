@@ -18,9 +18,9 @@ class Unsupported(ValueError):
 
 
 class Record(Document):
-    def parse(self):
+    def parse(self,expected="DataToolPreset"):
         if self.number()!=0x1b7c2fdd:
-            raise ValueError("Unknown tool preset signature")
+            raise ValueError("Unknown preset signature")
         self.version = self.number()
         self.budget = 120000
         if self.version==1:
@@ -32,8 +32,8 @@ class Record(Document):
         else:
             raise ValueError("Unknown preset encoding")
         data = self.value(18,0)
-        if not data or data.get("_class")!="DataToolPreset" or self.pos!=len(self.data):
-            raise ValueError("Expected a complete tool preset")
+        if not data or data.get("_class")!=expected or self.pos!=len(self.data):
+            raise ValueError("Expected a complete "+expected+" record")
         return data
 
 

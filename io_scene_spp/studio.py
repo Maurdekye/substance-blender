@@ -211,7 +211,7 @@ class SPP_MT_project(bpy.types.Menu):
             button(layout, "SAVE", "Pack edited images", "PACKAGE")
             layout.operator("wm.save_as_mainfile", text="Save as .blend", icon="FILE_TICK")
             layout.operator("export_scene.painter_spp",text="Save a copy as .spp",icon="DUPLICATE")
-            layout.operator("spp.export_maps", text="Export textures", icon="EXPORT")
+            layout.operator("spp.output", text="Export textures", icon="EXPORT")
             layout.separator()
             layout.operator("spp.texture_set", text="Check UVs", icon="UV").action = "CHECK"
             layout.operator("spp.bake_snapshot", icon="RENDER_STILL")

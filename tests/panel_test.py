@@ -147,7 +147,8 @@ panels()
 assert bpy.ops.spp.compare_slot()=={"FINISHED"}
 panels()
 assert {"spp.bake_snapshot","spp.bind_set","spp.compare_slot","spp.unpack_paint","spp.material_strokes","spp.unpack_mask","spp.image_fill","spp.make_mask","spp.brush_tip","spp.project",
-        "spp.export_maps","spp.bitmap","spp.copy_unassigned"}<=links
+        "spp.output","spp.bitmap","spp.copy_unassigned"}<=links
+assert bpy.ops.spp.export_maps.get_rna_type().identifier=="SPP_OT_export_maps"
 assert bpy.ops.spp.finish(kind="WOOL")=={"FINISHED"}
 layer=graph.selected(mat)
 layer.use_normal=True

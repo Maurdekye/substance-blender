@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.24.0
+
+- Preview texture filenames, choose sets and edit channel packing from Texture Paint. Keep the same canvas when you export or cancel. Import local `.spexp` output templates, make copies, change individual slots and save a new experimental template.
+- Assign missing inputs to a packed image in the active set. Use additional cached channels and imported height, bent normal and opacity bakes. Export 8-bit, dithered 8-bit and 16-bit PNG maps.
+- Sample aligned saved maps and frozen detail references directly in the private bake material to avoid a second filtering pass at sharp edges.
+- Ctrl-click **Save** to open the project exporter. Check the layer summary and choose a fresh filename. Press **Esc** to keep painting.
+- **Editable layers** saves procedural surfaces and adjusted colors on new layers as individual image inputs. Keep the layer masks and intensity controls. Partial additive height and detail normal strength travel in image alpha.
+- **Bake edited layers** keeps unaffected layers editable. Unsupported edits to individual single-tile source layers get new fills with the originals hidden below the stack. For advanced blends and new folder adjustments, the affected channels capture their interaction with the layers below.
+- Keep disabled masks separate from brush coverage. Layered copies ignore temporary solo previews. Combined appearance includes the current preview.
+- Project copies remain experimental. The tests reimport the copies in Blender. Opening the results in Painter remains unverified.
+
 ## 0.23.0
 
 - Paint with 19 original particle effects. Watch trajectories grow on a model and in the UV view. Adjust gravity, wind, travel, width, flow and density. Mirror a stroke across X and use the same seed for repeatable marks.

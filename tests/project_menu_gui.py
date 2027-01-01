@@ -63,7 +63,33 @@ def exercise():
         assert ctx.tool_settings.image_paint.canvas==image
         assert not interaction._errors
         assert source.read_bytes()==b"fixture" and len(list(Path(scratch).iterdir()))==2
-        print("PASS GUI project menu, fresh filename, cancellation and brush focus",flush=True)
+        # Ctrl-click Save should open the same non-overwrite .spp chooser.
+        xy = button(("SAVE",),deck.DOCK)
+        event(xy)
+        yield .12
+        event(xy,"LEFT_CTRL","PRESS",ctrl=True)
+        yield .13
+        event(xy,"LEFTMOUSE","PRESS",ctrl=True)
+        yield .13
+        event(xy,"LEFTMOUSE","RELEASE",ctrl=True)
+        event(xy,"LEFT_CTRL","RELEASE")
+        yield 1.2
+        win,area = next((w,a) for w in ctx.window_manager.windows
+                        for a in w.screen.areas if a.type=="FILE_BROWSER")
+        with ctx.temp_override(window=win,area=area):
+            space = area.spaces.active
+            assert space.params.filename=="Example - Blender 2.spp"
+            assert space.active_operator.bl_idname=="EXPORT_SCENE_OT_painter_spp"
+            space.active_operator.mode = "EDITED"
+            area.tag_redraw()
+        yield .43
+        win.event_simulate(type="ESC",value="PRESS",x=30,y=30)
+        win.event_simulate(type="ESC",value="RELEASE",x=30,y=30)
+        yield .85
+        assert len(ctx.window_manager.windows)==1 and ctx.mode=="PAINT_TEXTURE"
+        assert ctx.tool_settings.image_paint.canvas==image and not interaction._errors
+        assert source.read_bytes()==b"fixture" and len(list(Path(scratch).iterdir()))==2
+        print("PASS GUI project menu, Ctrl-click, fresh filename, cancellation and brush focus",flush=True)
 
 
 run(exercise())

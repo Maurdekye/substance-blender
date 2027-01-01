@@ -390,7 +390,7 @@ def project_row(p, context):
         p.button((8,8,30,31),("MENU","project"),"Project menu","layers",fg=ACCENT)
     if w > 192:
         p.button((w-181,8,31,31),"OPEN","Open a Painter project","open",size=18)
-        p.button((w-147,8,31,31),"SAVE","Save as a Blender file","save",size=17)
+        p.button((w-147,8,31,31),"SAVE","Save as a Blender file    Ctrl-click for .spp","save",size=17)
     if w > 148:
         p.button((w-108,8,68,31),("TOOL","EXPORT"),"Export texture maps    Ctrl Shift E",
                  label="Export",accent=True,text_size=13)

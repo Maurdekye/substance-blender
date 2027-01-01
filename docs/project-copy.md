@@ -6,31 +6,42 @@
 
 1. Import a trusted `.spp` with version 0.20 or later. Choose a texture set, add a paint layer and paint a mark. To recover existing source layers, choose **Rebuild Original Layers**.
 2. Save your Blender scene. The save icon packs edited images into a `.blend`. This is your working copy.
-3. Click the arrow next to **Export**, then **Painter project (.spp)**. The same command is under **File → Export → Substance Painter Project (.spp)**. It works in Object mode and Texture Paint.
-4. Choose what to keep using the table below. The suggested filename is new. If an output file already exists, choose a different name.
+3. **Ctrl-click Save** in the Painter workspace. You can also click the arrow next to **Export**, then **Painter project (.spp)**. The same command is under **File → Export → Substance Painter Project (.spp)**. It works in Object mode and Texture Paint.
+4. Review the summary beside the file list and choose what to keep using the table below. The summary flags common cases. Full checks run on export. The suggested filename is new. If an output file already exists, choose a different name.
 5. Save the copy. Import it into a fresh Blender scene and check the saved maps. Rebuild its layers to inspect masks and fills. For delivery to another artist, also check it in the intended version of Painter first.
 
 | Contents | What the file contains | Best for |
 | --- | --- | --- |
 | **Editable layers** | Original layer data plus supported edits. A new painted layer becomes a fill with a project bitmap. Mask steps become a grayscale image. | Keeping the original material stack and the ability to move, tint or mask added layers. |
+| **Bake edited layers** | The same stack with affected blends captured as images. For certain edits to existing single-tile layers the original goes into a hidden backup. | Keeping neighboring layers editable when one layer needs a bake. |
 | **Combined appearance** | One fill with the current supported channels baked to images. A **Before Blender** folder retains the source stack underneath. | Reproducing a Blender effect, unsupported blend or reconstruction adjustment. |
 
-The **Bake size** controls saved previews and the combined fill. **Layer size** uses each material’s new layer setting, up to 4096 px. A small preview gives a smaller file and a softer result when reopened. New editable paint uses the layer image’s own resolution. **All imported texture sets** includes other edited materials from the same import. Turn it off for just the active material. Combined appearance can change the quality of the original maps, especially if the scene was imported at low resolution.
+The **Bake size** controls saved previews, generated layer inputs and the combined fill. **Layer size** uses each material’s new layer setting, up to 4096 px. A small preview gives a smaller file and a softer result when reopened. New editable paint uses the layer image’s own resolution. **All imported texture sets** includes other edited materials from the same import. Turn it off for just the active material. Combined appearance can change the quality of the original maps, especially if the scene was imported at low resolution.
+
+## Example · tint a jacket and keep its mask
+
+1. Choose the jacket texture set. Apply a fabric material, add a mask and paint over a seam. Adjust the hue and lower the layer opacity.
+2. Choose **Editable layers**. The fabric channels and tint become images on the same row. The mask stays separate. Open the new file and rebuild the layers. Toggle the mask or adjust strength to check that the seam still responds.
+3. For an Overlay logo, choose **Bake edited layers**. The logo captures its interaction with the fabric at full strength. Its mask and opacity still work. Changing the fabric underneath later cannot recalculate the Overlay operation. Keep your `.blend` for that.
+4. For an adjusted new folder, look for **Baked folder result** above its children. Turn it off to reveal the unadjusted inputs. If an imported layer needed a replacement, check **Before Blender • Edited sources** at the bottom. It holds the original records and starts hidden.
 
 ## What stays editable
 
 - The source mesh and existing embedded resources stay in the file. Changes to Blender geometry, UVs, armature, modifiers and object placement stay in the `.blend`.
 - Original action records survive when left intact. Supported edits include renaming, visibility, opacity, selected blend modes, layer order, folders and some uniform color or value changes. Repainting a simple UV bitmap can replace its image while keeping the layer ID. Deleting or moving a reconstructed row changes the copy. Hide the **Rebuilt** folder to use the original source stack instead.
-- New solid fills, image fills and folders keep separate rows. A painted mark or decal becomes an embedded texture. Stroke paths, pen telemetry, individual mask steps, brush settings, projector handles and generators do not become equivalent Painter tools. Independent material coverage can be recorded in the bitmap alpha.
+- New solid fills, image fills and folders keep separate rows. A painted mark or decal becomes an embedded texture. Stroke paths, pen telemetry, individual mask steps, brush settings, projector handles and generators do not become equivalent Painter tools. Each material input can carry its own coverage. Partial additive height and detail normals use image alpha for strength. After reopening, that first reduction is part of the image.
+- Temporary solo previews are ignored for layered copies. Choose **Combined appearance** to capture exactly which layers are visible during solo.
 - For a multi-tile material the active image corresponds to tile 1001. The writer uses geometry mask exceptions to confine additions to that tile. In combined mode the **Before Blender** group stays active on the other tiles. Check seams and visibility carefully. Changes to original rows shared with other tiles can require combined mode. Multiple stacks per set are unsupported.
 
 ## Troubleshooting
 
 **The command is dimmed.** Select the imported mesh and its material. A scene made before 0.20 lacks the required source identity. Keep your scene and reimport a fresh copy to start a new project round trip. A material created entirely in Blender can be saved as a scene or as texture maps.
 
+**A surface changes when I rebuild it.** First compare the saved maps before rebuilding. Original procedural effects can be missing from the editable reconstruction. Select the rebuilt folder and choose **Match saved channels** before editing it. This uses a fixed difference to restore detail. Lower or remove the correction if details persist when you hide a layer. Save as a `.blend` or use **Combined appearance** to include the correction in an exported project.
+
 **The file moved.** Use **Original project** in the file selector to point to an unchanged copy. The document must match the one used at import. Keep it until you have finished saving new project copies.
 
-**The layer edit needs baking.** Use **Combined appearance** for procedural effects, adjustments to saved-detail matching, duplicated original records, transformed inputs and other unsupported edits. If just one material needs baking, turn off **All imported texture sets**. The result always uses the original file as its starting point.
+**The layer edit needs baking.** Try **Bake edited layers** for a changed surface, a duplicate of a source fill or a different blend. Use **Combined appearance** for adjustments to saved-detail matching, shared multi-tile source edits, changes to original folder filters or other unsupported operations. If just one material needs baking, turn off **All imported texture sets**. The result always uses the original file as its starting point.
 
 **The project was rejected.** A file may use a different document revision, an unsupported cache, a missing tile, excessive memory, ambiguous references or another layout. The writer stops when it cannot validate the source or result. For large files, try a single material at 1024 px. Keep the `.blend` and [export maps](reference.md#export-texture-maps) if the original layout is unsupported.
 
