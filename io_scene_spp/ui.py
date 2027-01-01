@@ -513,7 +513,9 @@ class SPP_PT_layers(bpy.types.Panel):
                 box.prop(m,"spp_preview",text="Turn off mask preview",toggle=True)
             if layer.fill_image and layer.fill_settings:
                 box.operator("spp.image_fill",text="Edit mapping as copy",icon="IMAGE_DATA").edit=True
-            if layer.stamp:
+            if layer.stamp and layer.source=="UV_DECAL":
+                box.operator("spp.uv_stamp",text="Reposition in UV view",icon="UV").edit=True
+            elif layer.stamp:
                 box.operator("spp.projector",text="Edit placement",icon="EMPTY_DATA").action="EDIT"
             paint_history.draw(box,layer,context.mode)
             box.prop(layer,"opacity",slider=True)
@@ -613,6 +615,8 @@ class SPP_PT_stamps(bpy.types.Panel):
         layout.prop(m,"spp_depth")
         layout.prop(m,"spp_project_faces")
         layout.operator("spp.project",text="Place color decal",icon="IMAGE_DATA").mode="DECAL"
+        if context.screen and any(a.type=="IMAGE_EDITOR" for a in context.screen.areas):
+            layout.operator("spp.uv_stamp",text="Place on UV tile",icon="UV")
         layout.label(text="Paint through a new stencil")
         row=layout.row(align=True)
         row.operator("spp.project",text="Brightness").mode="LUMA"

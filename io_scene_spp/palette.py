@@ -92,17 +92,21 @@ def user_image(mat, key):
     raise ValueError("Image no longer available")
 
 
-def patch(key):
+def existing(key):
+    return next((img for img in bpy.data.images if not img.library and img.get("_spp_patch")==key),None)
+
+
+def patch(key,pixels=None):
     if key not in shapes.PATCHES:
         raise ValueError("Unknown decal")
-    image = next((img for img in bpy.data.images if not img.library and img.get("_spp_patch")==key),None)
+    image = existing(key)
     if not image:
-        image = graph.packed("Patch • "+shapes.PATCHES[key],shapes.patch(key),color=True,alpha=True)
+        image = graph.packed("Patch • "+shapes.PATCHES[key],shapes.patch(key) if pixels is None else pixels,color=True,alpha=True)
         image["_spp_patch"] = key
     return image
 
 
-def select_brush(context, mat, tab, key):
+def select_brush(context, mat, tab, key, *, stencil=None):
     tools.brush_mode(context,mat,"PAINT")
     tools.restore_stencil(context.scene)
     if tab=="LOCAL":
@@ -122,7 +126,7 @@ def select_brush(context, mat, tab, key):
             name = "Stencil • "+shapes.STAMPS[key]
             pixels = shapes.pattern(key)
         else:
-            image = user_image(mat,key)
+            image = stencil or user_image(mat,key)
             name = "Stencil • "+image.name
             pixels = tips.channel(image)
             if float(np.max(pixels))<.002:
@@ -170,7 +174,8 @@ class SPP_OT_asset(bpy.types.Operator):
 
 
 def apply(context,mat,tab,key):
-    if tab.startswith("IMAGE") and not workspace.viewport(context):
-        raise ValueError("Open 3D or Split to place a decal")
     if bpy.ops.spp.shelf_asset(tab=tab,key=key)=={"FINISHED"} and tab.startswith("IMAGE"):
-        bpy.ops.spp.project("INVOKE_DEFAULT",True,mode="DECAL")
+        if workspace.viewport(context):
+            bpy.ops.spp.project("INVOKE_DEFAULT",True,mode="DECAL")
+        else:
+            bpy.ops.spp.uv_stamp("INVOKE_DEFAULT",True)

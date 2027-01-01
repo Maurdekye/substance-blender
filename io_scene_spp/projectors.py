@@ -82,11 +82,22 @@ def select(context,obj):
     context.view_layer.objects.active=obj
 
 
+def set_box(handle, obj, transform):
+    """Retain shear or reflection from an unapplied parent transform."""
+    basis = transform.to_3x3()
+    if basis.is_orthogonal_axis_vectors and basis.determinant() > 0:
+        handle.matrix_parent_inverse = Matrix.Identity(4)
+        handle.matrix_basis = transform
+    else:
+        handle.matrix_parent_inverse = obj.matrix_world.inverted()
+        handle.matrix_basis = obj.matrix_world @ transform
+
+
 def edit(context):
     obj=context.active_object
     mat=obj.active_material
     layer=graph.selected(mat)
-    if not layer or not layer.stamp:
+    if not layer or not layer.stamp or layer.source=="UV_DECAL":
         raise ValueError("Choose a placed decal or stencil")
     handle=layer.projector
     if handle is None:
@@ -98,7 +109,7 @@ def edit(context):
         handle.empty_display_size=.5
         handle.show_in_front=True
         handle.parent=obj
-        handle.matrix_basis=transform
+        set_box(handle,obj,transform)
         layer.projector=handle
     elif handle.parent!=obj:
         raise ValueError("The projector belongs to another object using this material")
@@ -156,7 +167,7 @@ class SPP_OT_projector(bpy.types.Operator):
             return find(o) is not None
         mat=o.active_material if o.type=="MESH" else None
         layer=graph.selected(mat) if mat and mat.spp_ready else None
-        return bool(layer and layer.stamp)
+        return bool(layer and layer.stamp and layer.source!="UV_DECAL")
 
     def execute(self,context):
         try:
@@ -169,7 +180,7 @@ class SPP_OT_projector(bpy.types.Operator):
                 raise ValueError("Choose the projector object")
             obj,slot,mat,index=binding
             if self.action=="RESET":
-                handle.matrix_basis=matrix(mat.spp_layers[index])
+                set_box(handle,obj,matrix(mat.spp_layers[index]))
                 return {"FINISHED"}
             if self.action=="APPLY":
                 apply(context,handle,obj,slot,mat,index)

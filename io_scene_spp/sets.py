@@ -1,9 +1,8 @@
 """Texture set selection, viewport-only visibility and UV coverage diagnostics."""
 import bpy
 import numpy as np
-from bpy_extras import view3d_utils as views
 from bpy.props import EnumProperty, IntProperty
-from . import graph, workspace, targets
+from . import graph, workspace, targets, hits
 
 _TAG = "_spp_texture_set_view"
 
@@ -122,17 +121,17 @@ def uv_audit(obj):
     return bad
 
 
-def choose(context, obj, i):
+def choose(context, obj, i, *, resume=True):
     from .ui import end_paint
     if not 0 <= i < len(obj.material_slots):
         raise ValueError("That texture set no longer exists")
+    if not hits.selectable(context, obj):
+        raise ValueError("This part is not selectable")
     old = context.active_object
     painting = context.mode == "PAINT_TEXTURE"
     if painting or context.scene.spp_paint.owner:
         end_paint(context)
     if old != obj:
-        if not obj.visible_get(view_layer=context.view_layer) or obj.hide_select:
-            raise ValueError("This part is not selectable")
         for part in context.selected_objects:
             part.select_set(False)
         obj.select_set(True)
@@ -144,9 +143,9 @@ def choose(context, obj, i):
         visibility(obj, hidden, i)
     elif solo < 0 and i in hidden:
         visibility(obj, hidden - {i})
-    if mat and mat.spp_ready and painting and targets.current(mat)[0]:
+    if resume and mat and mat.spp_ready and painting and targets.current(mat)[0]:
         targets.select(context, mat, mat.spp_index, mat.spp_target, True)
-    elif painting and mat and mat.spp_ready and not mat.spp_layers:
+    elif resume and painting and mat and mat.spp_ready and not mat.spp_layers:
         from . import deck
         if deck.active(context):
             deck.start(context, undo=False)
@@ -154,30 +153,12 @@ def choose(context, obj, i):
 
 
 def pick_at(context, xy):
-    if not context.area or context.area.type != "VIEW_3D" or not context.region_data:
-        raise ValueError("Pick a texture set in the 3D view")
-    r, rv = context.region, context.region_data
-    origin = views.region_2d_to_origin_3d(r, rv, xy)
-    direction = views.region_2d_to_vector_3d(r, rv, xy)
-    depsgraph = context.evaluated_depsgraph_get()
-    hit, point, _, face, obj, matrix = context.scene.ray_cast(depsgraph, origin, direction)
-    if not hit or not obj or obj.type != "MESH" or face < 0:
+    hit = hits.surface(context, xy)
+    if not hit:
         raise ValueError("Point at a mesh with a texture set")
-    # A ray hit from scene.ray_cast may carry the original polygon ID. Recast
-    # against the evaluated mesh's triangles for the visible material slot.
-    from mathutils.bvhtree import BVHTree
-    mesh = obj.evaluated_get(depsgraph).data
-    verts = [v.co for v in mesh.vertices]
-    tree = BVHTree.FromPolygons(verts, [p.vertices[:] for p in mesh.polygons])
-    nearest = tree.find_nearest(matrix.inverted() @ point)
-    if nearest[2] is None:
-        raise ValueError("No texture set at that point")
-    slot = mesh.polygons[nearest[2]].material_index
-    if slot >= len(obj.material_slots) or not obj.material_slots[slot].material:
-        raise ValueError("This face has no material")
-    if not obj.material_slots[slot].material.spp_ready:
+    if not hit.material() or not hit.material().spp_ready:
         raise ValueError("This face has no Painter material")
-    choose(context, obj, slot)
+    choose(context, hit.obj, hit.slot)
 
 
 class SPP_OT_set(bpy.types.Operator):

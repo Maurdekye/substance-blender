@@ -41,11 +41,11 @@ def fit(context,brush):
     if not brush or brush.library or not brush.get("spp_local_tip") or not brush.mask_texture:
         raise ValueError("Select a local stencil brush")
     area=context.area
-    if not area or area.type!="VIEW_3D":
-        area=next((a for a in context.screen.areas if a.type=="VIEW_3D"),None)
+    if not area or area.type not in {"VIEW_3D","IMAGE_EDITOR"}:
+        area=next((a for a in context.screen.areas if a.type in {"VIEW_3D","IMAGE_EDITOR"}),None)
     region=next((r for r in area.regions if r.type=="WINDOW"),None) if area else None
     if not region:
-        raise ValueError("Open a 3D viewport first")
+        raise ValueError("Open a 3D or UV view first")
     w,h=brush.mask_texture.image.size
     if not min(w,h):
         raise ValueError("Missing stencil image")

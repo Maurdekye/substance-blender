@@ -8,7 +8,7 @@ from bpy_extras import view3d_utils as views
 from mathutils import Vector
 
 from .workspace import viewport
-from . import graph
+from . import graph, hits, workspace
 
 
 def rgba(image):
@@ -20,15 +20,23 @@ def rgba(image):
     return result
 
 
-def sample(src, uv):
+def sample(src, uv, *, alpha=False):
     """Bilinear samples in Blender's bottom-up pixel order."""
     shape=np.array((src.shape[1],src.shape[0]))
     xy=(uv*shape-0.5).clip(0,shape-1)
     x,y=xy.astype(np.int32).T
     dx,dy=(xy-np.stack((x,y),axis=1)).T[:,:,None]
     x2,y2=np.minimum(x+1,shape[0]-1),np.minimum(y+1,shape[1]-1)
-    return ((1-dy)*((1-dx)*src[y,x]+dx*src[y,x2])+
-            dy*((1-dx)*src[y2,x]+dx*src[y2,x2]))
+    a,b,c,d=src[y,x],src[y,x2],src[y2,x],src[y2,x2]
+    if alpha:
+        # Work on the four gathered copies, leaving the source pixels intact.
+        # Transparent borders must not create dark or colored decal fringes.
+        for pixel in (a,b,c,d):
+            pixel[:,:3]*=pixel[:,3:]
+    out=(1-dy)*((1-dx)*a+dx*b)+dy*((1-dx)*c+dx*d)
+    if alpha:
+        out[:,:3]/=np.maximum(out[:,3:],1.e-10)
+    return out
 
 
 def geometry(mesh,index,selected=False):
@@ -117,7 +125,7 @@ def rasterize(mesh, index, size, src=None, frame=None, mode="SELECTION",faces="F
         proj=(positions-center)@axes.T
         proj[:,:,:2]+=0.5
         face_normals=np.cross(positions[:,1]-positions[:,0],positions[:,2]-positions[:,0])
-        visible=(np.ones(len(uv),bool) if faces=="BOTH" else (face_normals@axes[2])>0)
+        visible=(np.ones(len(uv),bool) if faces=="BOTH" else (face_normals@np.linalg.inv(axes)[:,2])>0)
         visible &= np.all(proj.max(1)>[0,0,-.5],axis=1)
         visible &= np.all(proj.min(1)<[1,1,.5],axis=1)
         uv,proj=uv[visible],proj[visible]
@@ -141,7 +149,7 @@ def rasterize(mesh, index, size, src=None, frame=None, mode="SELECTION",faces="F
                 ok[ok]=guard.visible(weights[ok]@positions[k],local[ok,2])
                 if not ok.any():
                     continue
-            sampled=sample(src,local[ok,:2])
+            sampled=sample(src,local[ok,:2],alpha=mode=="DECAL")
             sampled[:,3]*=gain
             y,x=y[ok],x[ok]
             if mode=="DECAL":
@@ -171,6 +179,50 @@ def frame_at(center,normal,up,width,height,depth,angle):
     return np.array(center),np.array((u,v,z/depth))
 
 
+def extent(obj):
+    lengths = np.ptp(np.asarray(obj.bound_box),axis=0)
+    return float(np.max(lengths*np.linalg.norm(np.asarray(obj.matrix_world.to_3x3()),axis=0)))
+
+
+def surface_frame(evaluated, view, hit, size, width, depth, angle):
+    """Keep a graphic's visible proportions on scaled and mirrored parts.
+
+    Build an orthogonal frame in world space, then store its three covectors
+    in object coordinates so the result still follows the mesh.
+    """
+    linear = evaluated.matrix_world.to_3x3()
+    n = linear.inverted().transposed() @ hit.normal
+    up = view.view_rotation @ Vector((0,1,0))
+    span = width*extent(evaluated)
+    if span < 1e-10 or min(size) <= 0 or depth <= 0:
+        raise ValueError("Choose a nonempty decal on a visible mesh")
+    center, axes = frame_at(hit.point,n,up,span,span*size[1]/size[0],span*depth,angle)
+    return center, axes @ np.asarray(linear)
+
+
+def outline(region,view,matrix,frame):
+    center, axes = frame
+    dx, dy = np.linalg.inv(axes).T[:2]*.5
+    result = []
+    for a,b in [(-1,-1),(1,-1),(1,1),(-1,1),(-1,-1)]:
+        point = matrix @ Vector(center+a*dx+b*dy)
+        v = views.location_3d_to_region_2d(region,view,point)
+        if v is not None:
+            result.append(tuple(v))
+    return result
+
+
+def wheel(event, factor, depth, angle):
+    direction = 1 if event.type=="WHEELUPMOUSE" else -1
+    if event.shift:
+        angle += math.radians(5)*direction
+    elif event.ctrl:
+        depth = min(4.,max(.001,depth*1.12**direction))
+    else:
+        factor = min(20,max(.02,factor*1.12**direction))
+    return factor,depth,angle
+
+
 def place(obj, mesh, frame, mode):
     mat=obj.active_material
     image=mat.spp_stamp
@@ -178,9 +230,15 @@ def place(obj, mesh, frame, mode):
         raise ValueError("Load a decal or stencil first")
     size=int(mat.spp_size)
     data=rasterize(mesh,obj.active_material_index,size,rgba(image),frame,mode,mat.spp_project_faces)
-    if mode=="DECAL":
-        out=graph.packed("Decal • "+image.name,data,color=True,alpha=True)
-        layer=graph.add_layer(mat,"Decal • "+image.name,paint=out)
+    return commit(mat,image,data,frame,mode)
+
+
+def commit(mat,image,data,frame,mode):
+    size=data.shape[0]
+    if mode in {"DECAL","UV_DECAL"}:
+        name="Decal • "+(image.name.removeprefix("Patch • ") if image.get("_spp_patch") else image.name)
+        out=graph.packed(name,data,color=True,alpha=True)
+        layer=graph.add_layer(mat,name,paint=out)
     else:
         mask=graph.packed("Stencil • "+image.name,data)
         out=graph.make_image("Stencil paint",size)
@@ -266,10 +324,13 @@ class SPP_OT_project(bpy.types.Operator):
             self.gain=layer.project_gain
             self.angle=0.
             axes=np.asarray(layer.placement[3:]).reshape(3,3)
-            extent=np.ptp(np.asarray(self.obj.bound_box),axis=0).max()
-            if extent>1e-9 and np.linalg.norm(axes[0])>1e-9 and np.linalg.norm(axes[2])>1e-9:
-                self.width=1./(extent*np.linalg.norm(axes[0]))
-                self.depth=np.linalg.norm(axes[0])/np.linalg.norm(axes[2])
+            span=extent(self.obj)
+            if span>1e-9 and abs(np.linalg.det(axes))>1e-15:
+                edges=np.asarray(self.obj.matrix_world.to_3x3()) @ np.linalg.inv(axes)
+                widths=np.linalg.norm(edges,axis=0)
+                if widths[0]>1e-9:
+                    self.width=widths[0]/span
+                    self.depth=widths[2]/widths[0]
         if context.mode=="PAINT_TEXTURE":
             from .ui import end_paint
             end_paint(context)
@@ -278,6 +339,9 @@ class SPP_OT_project(bpy.types.Operator):
         self.outline=[]
         self.frame=None
         self.preview=stamp_preview.Preview()
+        self.other=stamp_preview.Preview()
+        self.screen=context.screen
+        self.uv_handler=bpy.types.SpaceImageEditor.draw_handler_add(self.draw_uv,(), "WINDOW","POST_PIXEL")
         self.feedback="Move onto "+self.mat.spp_set
         self.handler=bpy.types.SpaceView3D.draw_handler_add(self.draw_outline,(), "WINDOW","POST_PIXEL")
         self.overlay=bpy.types.SpaceView3D.draw_handler_add(self.draw_model,(), "WINDOW","POST_VIEW")
@@ -291,6 +355,13 @@ class SPP_OT_project(bpy.types.Operator):
     def draw_model(self):
         if bpy.context.area==self.area and self.frame is not None:
             self.preview.draw(bpy.context,self.obj,self.image,self.frame,self.mode,self.faces,self.gain)
+
+    def draw_uv(self):
+        from . import sheet,deck
+        ctx=bpy.context
+        if (self.frame and ctx.screen==self.screen and deck.active(ctx) and sheet.enabled(ctx)
+                and ctx.active_object==self.obj):
+            self.other.draw(ctx,self.obj,self.image,self.frame,self.mode,self.faces,self.gain)
 
     def draw_outline(self):
         if bpy.context.area!=self.area:
@@ -328,7 +399,10 @@ class SPP_OT_project(bpy.types.Operator):
             if value is not None:
                 bpy.types.SpaceView3D.draw_handler_remove(value,"WINDOW")
                 setattr(self,key,None)
-        self.preview=None
+        if self.uv_handler is not None:
+            bpy.types.SpaceImageEditor.draw_handler_remove(self.uv_handler,"WINDOW")
+            self.uv_handler=None
+        self.preview=self.other=None
         context.window.cursor_modal_restore()
         try:
             self.area.header_text_set(None)
@@ -357,46 +431,30 @@ class SPP_OT_project(bpy.types.Operator):
                     self.obj.active_material!=self.mat or self.mat.spp_index!=self.index):
                 raise ValueError("The current texture set changed")
             if event.type.startswith("WHEEL"):
-                direction=1 if event.type=="WHEELUPMOUSE" else -1
-                if event.shift:
-                    self.angle+=math.radians(5)*direction
-                elif event.ctrl:
-                    self.depth=min(4.,max(.001,self.depth*1.12**direction))
-                else:
-                    self.factor=min(20,max(.02,self.factor*1.12**direction))
+                self.factor,self.depth,self.angle=wheel(event,self.factor,self.depth,self.angle)
             click=event.type=="LEFTMOUSE" and event.value=="PRESS"
             mouse=(event.mouse_x-self.region.x,event.mouse_y-self.region.y)
             self.outline=[]
             self.frame=None
             self.feedback="Move onto "+self.mat.spp_set
             self.area.tag_redraw()
-            from . import interaction
+            from . import interaction,deck
+            if deck.active(context):
+                deck.refresh(context)
             if (not (0<=mouse[0]<self.region.width and 0<=mouse[1]<self.region.height) or
                     interaction.blocked(context,self.region,*mouse)):
                 return {"RUNNING_MODAL"}
-            start=views.region_2d_to_origin_3d(self.region,self.view,mouse)
-            ray=views.region_2d_to_vector_3d(self.region,self.view,mouse)
-            evaluated=self.obj.evaluated_get(context.evaluated_depsgraph_get())
-            matrix=evaluated.matrix_world
-            inv=matrix.inverted()
-            hit,pos,n,face=evaluated.ray_cast(inv@start,inv.to_3x3()@ray)
-            if not hit or face<0 or evaluated.data.polygons[face].material_index!=self.slot:
+            with workspace.override(context,self.area):
+                hit=hits.surface(context,mouse)
+            if not hit or hit.obj!=self.obj or hit.slot!=self.slot:
                 if click:
                     self.report({"WARNING"},"Click a face of "+self.mat.spp_set)
                 return {"RUNNING_MODAL"}
-            up=inv.to_3x3()@(self.view.view_rotation@Vector((0,1,0)))
-            bounds=np.asarray(evaluated.bound_box)
-            span=np.ptp(bounds,axis=0).max()*self.width*self.factor
-            w,h=self.image.size
-            frame=frame_at(pos,n,up,span,span*h/w,span*self.depth,self.angle)
+            evaluated=self.obj.evaluated_get(context.evaluated_depsgraph_get())
+            frame=surface_frame(evaluated,self.view,hit,self.image.size,self.width*self.factor,self.depth,self.angle)
             self.frame=frame
             self.feedback=("Click to move" if self.edit else "Click to place")+f"    {round(math.degrees(self.angle))}°"
-            _,axes=frame
-            dx,dy=[Vector(axis)/(2*float(axis@axis)) for axis in axes[:2]]
-            for a,b in [(-1,-1),(1,-1),(1,1),(-1,1),(-1,-1)]:
-                v=views.location_3d_to_region_2d(self.region,self.view,matrix@(pos+a*dx+b*dy))
-                if v is not None:
-                    self.outline.append(tuple(v))
+            self.outline=outline(self.region,self.view,evaluated.matrix_world,frame)
             if not click:
                 return {"RUNNING_MODAL"}
             if self.edit:

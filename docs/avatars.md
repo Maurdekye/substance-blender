@@ -60,9 +60,9 @@ To select colors from the edited result instead, first use **Bake Editable Snaps
 
 ## Put a badge on a sleeve
 
-1. In **Decals & Stencils**, choose a transparent PNG. Select **Place color decal**, move over the sleeve and scroll to set size. Shift-scroll rotates. Click once to project.
+1. On the **Decals** shelf, choose **Import** for a transparent PNG or use a built-in patch. Drag the card onto the sleeve. Check the texture set name in the preview. Scroll to set size and Shift-scroll to rotate, then release to project. For a flat placement, press F1 and drop the card over the sleeve’s UV island instead.
 2. Use **First surface** to keep the badge on the visible side. If it reaches a nearby surface outside the sleeve, reduce **Depth / width** before projecting. Check the back of the sleeve and any overlapping UV islands.
-3. For an existing placement, choose **Edit placement**. Move the box with G, rotate with R and scale with S. Use **Apply as copy** to preserve the previous image on a hidden layer. Check the original and revised layers before deleting either.
+3. For a quick adjustment, choose **Reposition as copy** below the layer list. To edit a 3D box, choose **Edit placement** in the classic controls. Move the box with G, rotate with R and scale with S. Use **Apply as copy** to preserve the previous image on a hidden layer. Check the original and revised layers before deleting either.
 4. To paint your own color into the badge shape instead, project an **Alpha** stencil. Click **Paint** and then **Clip strokes to selected mask**. This limits actual brush writes to a snapshot of the mask. Click the clip control again after editing the mask.
 
 ## Brush through a movable stencil

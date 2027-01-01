@@ -342,6 +342,8 @@ def texture_sets(p,context,state,obj):
     count = len(obj.material_slots)
     idx = obj.active_material_index
     hidden, solo = sets.state(obj)
+    carry = state.get("carry")
+    dest = carry.dest if carry else None
     open_list = obj.spp_show_sets
     p.rect(0,47,w,39,PANEL)
     p.button((8,52,24,28),"SETS","Collapse or expand texture sets","down" if open_list else "right",size=14)
@@ -370,11 +372,15 @@ def texture_sets(p,context,state,obj):
         name = mat.spp_set if mat and mat.spp_ready and mat.spp_set else mat.name if mat else "Empty slot"
         on = slot==solo if solo>=0 else slot not in hidden
         hover = p.hit((10,y,w-21,step-1),("SET","SELECT",slot),name+"    Select texture set")
-        if hover or active:
+        landing = dest and dest.obj==obj and dest.slot==slot
+        if landing:
+            p.rect(10,y,w-21,step-1,ACCENT,5)
+            p.rect(12,y+2,w-25,step-5,ACTIVE,4)
+        elif hover or active:
             p.rect(10,y,w-21,step-1,HOVER if hover else ACTIVE,5)
         p.button((12,y,28,step-1),("SET","VISIBLE",slot),"Visibility   •   Alt-click to isolate",
                  "eye" if on else "hidden",size=15,fg=MUTED if on else SUBTLE)
-        col = ACCENT if active else INK if on else SUBTLE
+        col = ACCENT if active or landing else INK if on else SUBTLE
         p.icon("box",54,y+14,col,15)
         p.text(70,y+14,name,col,13,w-147)
         if mat and slot in obj.get("_spp_bad_uv",()):
@@ -449,6 +455,9 @@ def layers(p,ctx,state,mat,top,limit):
     live = (ctx.tool_settings.image_paint.canvas if ctx.mode=="PAINT_TEXTURE"
             and targets.session(ctx,mat) and not ctx.scene.spp_paint.quick else None)
     drag_from,drag_to,zone,message = state.get("drag",(-1,-1,"",""))
+    carry = state.get("carry")
+    if carry and carry.dest and carry.dest.mat==mat and carry.dest.row>=0:
+        drag_to,zone = carry.dest.row,"INSIDE"
     for j,i in enumerate(entries):
         layer = mat.spp_layers[i]
         y = top+4+j*step
@@ -584,8 +593,9 @@ def controls(p, context, mat, layer, top):
         if p.h-y>74:
             p.button((pad,y+38,w-30,29),("MENU","mask"),"Choose mask operation","mask","Mask options",bg=RAISED)
         return
-    if layer.stamp and layer.source in {"DECAL","LUMA","ALPHA"}:
-        p.button((pad,y,w-30,29),"REPOSITION","Move on the model. Keep the old pixels in a hidden layer",
+    if layer.stamp and layer.source in {"DECAL","LUMA","ALPHA","UV_DECAL"}:
+        space = "in the UV view" if layer.source=="UV_DECAL" else "on the model"
+        p.button((pad,y,w-30,29),"REPOSITION","Move "+space+". Keep the old pixels in a hidden layer",
                  "project","Reposition as copy",bg=RAISED)
         if p.h-y>70:
             p.button((pad,y+38,col,28),("TARGET",mat.spp_index,"CONTENT"),"Paint over this placement",
@@ -721,7 +731,7 @@ def shelf(p, context, state):
     elif tab != "BRUSH" and w-x > 116:
         p.button((w-124,6,107,29),("LOAD",tab),"Load an image from disk","open","Import",bg=RAISED)
     if tab == "IMAGE" and w-x > 535:
-        p.text(x+12,20,"Choose a decal to place on the model",MUTED,12,w-x-270)
+        p.text(x+12,20,"Drag a decal to the model or UVs",MUTED,12,w-x-270)
     if tab != "SURFACE" and w-x > 250:
         p.button((w-245,6,111,29),("POP","STAMPS" if tab!="BRUSH" else "BRUSH"),
                  "More asset controls","adjust","Settings",bg=RAISED)
@@ -754,7 +764,8 @@ def shelf(p, context, state):
         x = side+i*spacing
         center = x+spacing*.5
         box = (x+3,y,spacing-6,card)
-        hover = p.hit(box,action,tip)
+        instruction = "Drag onto model or UVs" if tab=="IMAGE" else "Drag onto model, set or layer"
+        hover = p.hit(box,action,tip+"    •    "+instruction)
         if active or hover:
             p.rect(*box,ACCENT if active else LINE,7)
         p.rect(x+4,y+1,spacing-8,card-2,ACTIVE if active else HOVER if hover else PANEL,6)

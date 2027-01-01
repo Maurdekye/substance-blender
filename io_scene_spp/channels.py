@@ -46,7 +46,7 @@ def duplicate(mat,replace_projection=None,replace_images=None,refresh=True):
                     continue
                 if replace_images and k==i and key in replace_images:
                     value=replace_images[key]
-                elif replace_projection is not None and key==("paint" if src.source=="DECAL" else "mask"):
+                elif replace_projection is not None and key==("paint" if src.source in {"DECAL","UV_DECAL"} else "mask"):
                     color=key=="paint"
                     value=graph.packed(src.name+" • Projected",replace_projection,color=color,alpha=color)
                 elif prop.type=="POINTER" and key not in {"stamp","fill_image","finish_tile","finish_normal"}:

@@ -194,9 +194,9 @@ def command(context, action):
         brush_mode(context, mat, action)
         return
     if action in {"PROJECT", "POLYGON", "BAKE", "EXPORT"}:
-        if action in {"PROJECT", "POLYGON"} and not workspace.viewport(context):
+        if action == "POLYGON" and not workspace.viewport(context):
             raise ValueError("Switch to the model or split view")
-        if action != "PROJECT":
+        if action in {"BAKE","EXPORT"}:
             ui.end_paint(context)
         if action == "PROJECT":
             from . import deck
@@ -211,6 +211,8 @@ def command(context, action):
                 focus(context, "ASSETS")
                 context.window_manager.spp_asset_type = "STAMPS"
                 bpy.ops.spp.load_image("INVOKE_DEFAULT",True)
+            elif context.area.type=="IMAGE_EDITOR" or not workspace.viewport(context):
+                bpy.ops.spp.uv_stamp("INVOKE_DEFAULT", True)
             else:
                 bpy.ops.spp.project("INVOKE_DEFAULT", True, mode="DECAL")
         elif action == "POLYGON":

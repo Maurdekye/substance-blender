@@ -2,9 +2,8 @@
 import bpy
 import numpy as np
 from bpy.props import EnumProperty, IntProperty
-from bpy_extras import view3d_utils as views
 from .workspace import viewport
-from . import graph, mask_tools, patterns, replay, color_pick
+from . import graph, mask_tools, patterns, replay, color_pick, hits, workspace
 from .projection import fragments
 
 
@@ -75,9 +74,6 @@ class SPP_OT_pick(bpy.types.Operator):
                     and viewport(context) is not None and context.mode in {"OBJECT","PAINT_TEXTURE"})
 
     def invoke(self,context,event):
-        if context.mode=="PAINT_TEXTURE":
-            from .ui import end_paint
-            end_paint(context)
         self.area=viewport(context)
         self.region=next(r for r in self.area.regions if r.type=="WINDOW")
         self.view=self.area.spaces.active.region_3d
@@ -97,7 +93,7 @@ class SPP_OT_pick(bpy.types.Operator):
         self.area.tag_redraw()
 
     def modal(self,context,event):
-        if event.type in {"ESC","RIGHTMOUSE"}:
+        if event.type in {"ESC","RIGHTMOUSE","WINDOW_DEACTIVATE"}:
             self.cancel(context)
             return {"CANCELLED"}
         if context.active_object!=self.object or self.object.active_material_index!=self.slot:
@@ -109,19 +105,25 @@ class SPP_OT_pick(bpy.types.Operator):
         if not (0<=mouse[0]<self.region.width and 0<=mouse[1]<self.region.height):
             return {"RUNNING_MODAL"}
         try:
-            start=views.region_2d_to_origin_3d(self.region,self.view,mouse)
-            ray=views.region_2d_to_vector_3d(self.region,self.view,mouse)
-            obj=self.object.evaluated_get(context.evaluated_depsgraph_get())
-            inv=obj.matrix_world.inverted()
-            hit,point,_,face=obj.ray_cast(inv@start,inv.to_3x3()@ray)
-            if not hit or face<0 or obj.data.polygons[face].material_index!=self.slot:
+            from . import interaction
+            if interaction.blocked(context,self.region,*mouse):
+                return {"RUNNING_MODAL"}
+            with workspace.override(context,self.area):
+                hit=hits.surface(context,mouse)
+            if not hit or hit.obj!=self.object or hit.slot!=self.slot:
                 self.report({"WARNING"},"Pick a visible face of the active material")
                 return {"RUNNING_MODAL"}
+            obj=self.object.evaluated_get(context.evaluated_depsgraph_get())
+            face,point=hit.face,hit.point
             action="SUBTRACT" if event.shift and self.action!="NEW" else self.action
             if self.kind=="COLOR":
                 color_pick.fill(obj,self.object.active_material,face,point,action)
             else:
                 fill(obj,face,self.kind,action,self.object.active_material)
+            if context.mode=="PAINT_TEXTURE":
+                from .ui import end_paint
+                end_paint(context)
+            workspace.sync(context)
             self.cancel(context)
             return {"FINISHED"}
         except Exception as exc:

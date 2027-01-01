@@ -6,7 +6,7 @@ Choose **Painter** in Blender’s top bar or import a trusted project with **Fil
 
 1. Start with **Saved maps** for the appearance recorded in the project. **Show only the imported model** isolates new objects in this viewport. **Start painting** adds a transparent paint layer on a usable UV mesh. Leave both on for a quick start.
 2. Click a texture set in the upper right. While painting, switching to another blank, editable set prepares a transparent layer there too. The eye beside a set hides its faces in the viewport. Alt-click the eye to isolate the set. **Show all** restores the sets. These visibility controls leave the render geometry intact.
-3. Click **Materials**, choose **Fill**, then click a sphere. For a simple color, use the paint bucket beside **Layers** instead and set **Base color** below the stack.
+3. Click **Materials**, choose **Fill**, then drag a sphere onto the mesh. For a simple color, use the paint bucket beside **Layers** instead and set **Base color** below the stack.
 4. Click the mask icon beside **Layers** to add a black mask. The fill disappears. **Reveal** paints it back and **Hide** conceals it. Press **X** to switch. Use the **Stencils** shelf for shapes.
 5. Save as a new `.blend` with the save icon. The add-on packs edited images. The check mark on the canvas leaves Texture Paint. Keep a separate copy of your source project. Use **Export** for texture maps.
 
@@ -37,6 +37,20 @@ Use **F1** or **Split** to see the model and the flat UV layout together. Paint 
 
 A pinned image and quick mask editing use the native target view. Pinning stops automatic image changes. Large stacks, unsupported images or an unavailable graphics shader may also fall back to the native image. The combined preview covers the main UV tile. Its resolution follows the visible area up to 2048 px per axis and may drop for deep stacks. It does not resample the stored images or change the export size. Use **New Painter workspace** if you customized the editors and want the original layout back.
 
+## Drag an asset from the shelf
+
+A short click uses the active texture set. Dragging shows a thumbnail, destination and action. Check the highlighted row before releasing. Escape or right-click cancels. Use Ctrl + Z to undo a completed drop.
+
+| Destination | What happens |
+| --- | --- |
+| Model | The visible mesh determines the texture set. A material follows **Fill**, **Brush** or **Replace**. A decal projects onto the surface. A stencil centers at the pointer. |
+| UV tile | The active set receives the asset. Decals are flat and can cross island borders. |
+| Texture set row | A material, brush or stencil switches to that set. Decals need a point on the model or UVs. |
+| Fill or material brush layer | A dropped material changes that row’s surface and retains its mask and coverage. A layer with a paint image cannot be replaced this way. |
+| Paint or mask thumbnail | A brush or stencil starts painting that target. A uniform fill gets a separate paint layer. |
+
+The 3D picker uses viewport-visible meshes. Isolating a garment keeps hidden meshes out of the way. A visible ordinary mesh in front can block the drop. Hide it, use **Isolate**, or choose the texture set row.
+
 ## Try a material
 
 On the bottom shelf, click **Materials** and choose **Fill** to cover the set, **Brush** to paint the material, or **Replace** to keep the selected fill’s mask. Click the material card. Adjust the layer below the stack or click **More**. Experiment with the tile count and angle before painting individual channels. A channel that you bake for painting keeps its own image. Later changes to the pattern affect the other generated channels.
@@ -45,7 +59,11 @@ On the bottom shelf, click **Materials** and choose **Fill** to cover the set, *
 
 Choose a thumbnail under **Brushes** for a reusable local brush. Spacing controls how often the shape repeats. Choose a **Stencil** to paint through a shape that stays on the screen as you orbit. Use **N** to suspend the stencil or choose a regular brush to return to freehand paint.
 
-For a separate image layer, choose a **Decal**. Move over the active texture set. Scroll to resize, Shift-scroll to turn or Ctrl-scroll to adjust depth. Click once to place. Right-click or press Esc to cancel. If the GPU preview is unavailable, the outline still shows the projection area. **Reposition as copy** uses the original artwork again, so check the angle and any paint added after placement. Committing the copy hides the old layer.
+For a separate image layer, drag from **Decals** to the model or UVs. While holding the card, scroll to resize, Shift-scroll to turn or Ctrl-scroll to adjust 3D depth. Release to place. With a trackpad or tablet you can also click a card, adjust it and click again to place. A card click uses the model in Split and the tile in 2D. Right-click or press Esc to cancel.
+
+In Split, a flat decal on the UVs appears on the model during placement. Dragging in 3D can also show the projected shape in **Stack** for the active set. These are unlit guides. The final 3D projection can hide pixels behind other faces on that mesh. For the 3D click tool an outline shows the projection area if the GPU preview is unavailable.
+
+**Reposition as copy** uses the original artwork. Move a projected decal on the model or a flat decal inside the UV view. Committing the copy hides the old layer. Paint applied directly to the old decal stays on that backup. Check its mask against the new position.
 
 To use your own artwork, click **Import** on the Stencils or Decals shelf, then choose its card. Supported imported project images appear alongside the built-in artwork.
 

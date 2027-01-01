@@ -6,11 +6,12 @@ overlay is deliberately a guide and does not change the target's shader.
 import numpy as np
 
 
-def shader():
+def shader(flat=False):
     import gpu
     io = gpu.types.GPUStageInterfaceInfo("spp_stamp_interface")
     io.smooth("VEC3","projected")
     io.flat("FLOAT","facing")
+    io.smooth("VEC2","tile")
     info = gpu.types.GPUShaderCreateInfo()
     info.push_constant("MAT4","transform")
     info.push_constant("VEC4","projectU")
@@ -19,26 +20,33 @@ def shader():
     info.push_constant("VEC4","options")
     info.vertex_in(0,"VEC3","position")
     info.vertex_in(1,"VEC3","triangleNormal")
+    if flat:
+        info.vertex_in(2,"VEC2","corner")
     info.vertex_out(io)
     info.sampler(0,"FLOAT_2D","decal")
     info.fragment_out(0,"VEC4","outputColor")
     info.vertex_source("""
         void main() {
-            vec4 p = vec4(position, 1.0);
+            vec4 p = vec4(options.y < -0.5 ? triangleNormal : position, 1.0);
+            tile = options.y < -0.5 ? p.xy : vec2(0.5);
             projected = vec3(dot(projectU,p),dot(projectV,p),dot(projectW,p));
-            facing = dot(triangleNormal,projectW.xyz);
-            gl_Position = transform * p;
+            vec3 axis = cross(projectU.xyz,projectV.xyz);
+            facing = dot(triangleNormal,axis) * sign(dot(axis,projectW.xyz));
+            gl_Position = transform * """ + ("vec4(corner,0.0,1.0)" if flat else "vec4(position,1.0)") + """;
             gl_Position.z -= 0.000012 * gl_Position.w;
         }
     """)
     info.fragment_source("""
         void main() {
             if (any(greaterThan(abs(projected),vec3(0.5)))) discard;
+            if (any(greaterThan(abs(tile-vec2(0.5)),vec2(0.5)))) discard;
             if (options.x < 0.5 && facing <= 0.0) discard;
             vec4 texel = texture(decal,projected.xy+vec2(0.5));
             float a = clamp(texel.a,0.0,1.0);
             vec3 c = max(texel.rgb,vec3(0.0));
-            if (options.z > 0.5)
+            // The viewport encodes linear RGB for display. Only the luminance
+            // stencil samples the image's original sRGB channel values.
+            if (options.y > 0.5 && options.y < 1.5 && options.z > 0.5)
                 c = mix(12.92*c,1.055*pow(c,vec3(1.0/2.4))-0.055,greaterThan(c,vec3(0.0031308)));
             if (options.y > 0.5) {
                 if (options.y < 1.5) a *= dot(c,vec3(0.2126,0.7152,0.0722));
@@ -50,13 +58,25 @@ def shader():
     return gpu.shader.create_from_info(info)
 
 
+def texture(image):
+    import gpu
+    if isinstance(image, np.ndarray):
+        # The shelf can show a placement preview without creating a Blender image.
+        rgba = image.copy()
+        rgb = rgba[:,:,:3]
+        rgb[:] = np.where(rgb <= .04045, rgb/12.92, ((rgb+.055)/1.055)**2.4)
+        data = gpu.types.Buffer("FLOAT",rgba.size,np.ascontiguousarray(rgba,np.float32).ravel())
+        return gpu.types.GPUTexture((rgba.shape[1],rgba.shape[0]),format="RGBA16F",data=data)
+    else:
+        return gpu.texture.from_image(image)
+
+
 class Preview:
     def __init__(self):
         self.batch = self.shader = self.texture = None
         self.disabled = False
 
-    def prepare(self,mesh,slot,image):
-        import gpu
+    def prepare(self,mesh,slot,image,uv_source=False,flat=False):
         from gpu_extras.batch import batch_for_shader
         if len(mesh.vertices)>3000000 or len(mesh.loop_triangles)>1100000:
             self.disabled = True
@@ -72,35 +92,62 @@ class Preview:
         if len(xyz) == 0:
             self.disabled = True
             return
-        normals = np.cross(xyz[:,1]-xyz[:,0],xyz[:,2]-xyz[:,0])
-        self.shader = shader()
-        self.batch = batch_for_shader(self.shader,"TRIS",{"position":xyz.reshape(-1,3),
-                                       "triangleNormal":normals.repeat(3,axis=0)})
-        self.texture = gpu.texture.from_image(image)
+        vertices = {"position":xyz.reshape(-1,3)}
+        if uv_source or flat:
+            if not mesh.uv_layers.active:
+                self.disabled = True
+                return
+            uv = np.empty((len(mesh.loops),2),np.float32)
+            mesh.uv_layers.active.uv.foreach_get("vector",uv.ravel())
+            triangles.foreach_get("loops",ids.ravel())
+            coords = uv[ids[slots==slot]].reshape(-1,2)
+            if flat:
+                vertices["corner"] = coords
+        if uv_source:
+            vertices["triangleNormal"] = np.pad(coords,((0,0),(0,1)))
+        else:
+            normals = np.cross(xyz[:,1]-xyz[:,0],xyz[:,2]-xyz[:,0])
+            vertices["triangleNormal"] = normals.repeat(3,axis=0)
+        self.shader = shader(flat)
+        self.batch = batch_for_shader(self.shader,"TRIS",vertices)
+        self.texture = texture(image)
 
-    def draw(self,context,obj,image,frame,mode,faces,gain=1.):
+    def draw(self,context,obj,image,frame,mode,faces,gain=1.,slot=None):
         import gpu
         if self.disabled or frame is None:
             return
         old = gpu.state.blend_get(),gpu.state.depth_test_get(),gpu.state.depth_mask_get()
         try:
             evaluated = obj.evaluated_get(context.evaluated_depsgraph_get())
+            flat = context.area.type=="IMAGE_EDITOR"
             if self.batch is None:
-                self.prepare(evaluated.data,obj.active_material_index,image)
+                self.prepare(evaluated.data,obj.active_material_index if slot is None else slot,image,
+                             mode=="UV_DECAL",flat)
             if self.disabled:
                 return
             gpu.state.blend_set("ALPHA")
             gpu.state.depth_mask_set(False)
-            gpu.state.depth_test_set("LESS_EQUAL")
+            gpu.state.depth_test_set("NONE" if flat else "LESS_EQUAL")
             sh = self.shader
             sh.bind()
             sh.uniform_sampler("decal",self.texture)
-            sh.uniform_float("transform",context.region_data.perspective_matrix @ evaluated.matrix_world)
+            if flat:
+                from mathutils import Matrix
+                r = context.region
+                u,v = r.view2d.region_to_view(0,0)
+                x,y = r.view2d.region_to_view(r.width,r.height)
+                if x<=u or y<=v:
+                    return
+                transform = Matrix(((2/(x-u),0,0,-(u+x)/(x-u)),(0,2/(y-v),0,-(v+y)/(y-v)),
+                                    (0,0,1,0),(0,0,0,1)))
+            else:
+                transform = context.region_data.perspective_matrix @ evaluated.matrix_world
+            sh.uniform_float("transform",transform)
             center, axes = frame
             for name,axis in zip(("projectU","projectV","projectW"),axes):
                 sh.uniform_float(name,(*axis,-float(axis@center)))
-            sh.uniform_float("options",(float(faces=="BOTH"),float({"DECAL":0,"LUMA":1,"ALPHA":2}[mode]),
-                                       float(image.colorspace_settings.name=="sRGB"),.94*min(1.,gain)))
+            sh.uniform_float("options",(float(faces=="BOTH"),float({"UV_DECAL":-1,"DECAL":0,"LUMA":1,"ALPHA":2}[mode]),
+                                       float(isinstance(image,np.ndarray) or image.colorspace_settings.name=="sRGB"),min(1.,gain)))
             self.batch.draw(sh)
         except Exception as exc:
             # Older backends and unsupported images still get the box outline.

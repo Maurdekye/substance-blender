@@ -3,7 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import deck, workspace, drawkit, interface, drag, order, sheet_render
+from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
 from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
 
@@ -39,10 +39,15 @@ def draw():
     try:
         r = context.region
         page = drawkit.Page(r.width, r.height, context.preferences.system.ui_scale, data.get("hover"))
+        item = state(context).get("carry")
+        shelf_drag.uv(context,item)
         interface.render(page, context, state(context), area)
         cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
         page.paint(cache, r.as_pointer())
-        hint(context,data,page,cache)
+        if item:
+            shelf_drag.badge(context,item,cache)
+        else:
+            hint(context,data,page,cache)
         data.update(hits=page.hits, scrolls=page.scrolls, scale=page.s, height=page.pixels,
                     subject=interface.subject(context))
     except Exception as exc:
@@ -69,6 +74,8 @@ def register():
     if bpy.app.background:
         return
     sheet_render.register()
+    _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
+        shelf_drag.model,(),"WINDOW","POST_VIEW")))
     for space in (bpy.types.SpaceView3D,bpy.types.SpaceNodeEditor,bpy.types.SpaceImageEditor):
         _handles.append((space,space.draw_handler_add(draw,(),"WINDOW","POST_PIXEL")))
     bpy.app.handlers.load_pre.append(reset)
@@ -368,7 +375,10 @@ def act(context, cmd, args, event, mat, data):
     elif cmd == "FINISH":
         bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=args[0],mode=context.window_manager.spp_finish_mode)
     elif cmd == "REPOSITION":
-        bpy.ops.spp.project("INVOKE_DEFAULT",True,edit=True)
+        if graph.selected(mat).source=="UV_DECAL":
+            bpy.ops.spp.uv_stamp("INVOKE_DEFAULT",True,edit=True)
+        else:
+            bpy.ops.spp.project("INVOKE_DEFAULT",True,edit=True)
     elif cmd == "LOAD":
         bpy.ops.spp.load_image("INVOKE_DEFAULT",True)
     elif cmd == "ASSET":
@@ -486,7 +496,7 @@ class SPP_OT_pointer(bpy.types.Operator):
                         state(context)[key] = min(limit,max(0,first+delta))
                         break
             elif hit.action and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
-                if drag.begin(self,context,event,hit):
+                if drag.begin(self,context,event,hit) or shelf_drag.begin(self,context,event,hit):
                     return {"RUNNING_MODAL"}
                 if hit.action[0] == "SCROLL":
                     self.scroll = hit.action
@@ -509,12 +519,16 @@ class SPP_OT_pointer(bpy.types.Operator):
     def cancel(self,context):
         if getattr(self,"pressed",None):
             drag.finish(self,context)
+        if getattr(self,"carry",None):
+            self.carry.finish(context)
 
     def modal(self,context,event):
-        if getattr(self,"pressed",None):
+        if getattr(self,"pressed",None) or getattr(self,"carry",None):
             try:
+                if getattr(self,"carry",None):
+                    return self.carry.modal(context,event)
                 return drag.modal(self,context,event)
-            except (RuntimeError,ValueError,ReferenceError,IndexError) as exc:
+            except (RuntimeError,ValueError,ReferenceError,IndexError,KeyError,TypeError) as exc:
                 self.cancel(context)
                 self.report({"WARNING"},str(exc)[:180])
                 return {"CANCELLED"}
@@ -531,6 +545,11 @@ def register_inputs():
     cfg = bpy.context.window_manager.keyconfigs.addon
     if not cfg or _items:
         return
+    # The Sample tool consumes buttons ahead of the generic image keymap
+    # while a fill or decal is selected and the UV editor is in View mode.
+    km = cfg.keymaps.new(name="Image Editor Tool: Sample",space_type="IMAGE_EDITOR",
+                         region_type="WINDOW",tool=True)
+    _items.append((km,km.keymap_items.new("spp.pointer","LEFTMOUSE","PRESS",any=True,head=True)))
     # Blender routes wheel input through View2D before the node editor.
     km = cfg.keymaps.new(name="View2D",space_type="EMPTY",region_type="WINDOW")
     for key in ("WHEELUPMOUSE","WHEELDOWNMOUSE"):
@@ -547,4 +566,4 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)

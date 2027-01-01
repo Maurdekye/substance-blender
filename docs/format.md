@@ -22,6 +22,26 @@ The importer records numeric instructions for selected fill and paint actions. O
 
 For common procedural sources the add-on reads exposed numeric parameters and builds its own approximations. [SubCraft’s procedural notes](https://github.com/Aalzard/subcraft/blob/main/docs/spp-procedurals.md) also describe parameter storage and the uncertainty around numeric blend identifiers. Adobe documents [Painter blending modes](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/blending-modes) and [layer stack operations](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/layerstack-module/navigation). The file format’s numeric values were not established from those APIs. Many saved effects and per-channel blending modes have no equivalent in this importer. Lighting filters, anchor dependencies, triplanar sampling, grid deformation and exact layer isolation are incomplete or omitted.
 
+## Blender window tests
+
+Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first two drive Blender with simulated events. The third compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
+
+```text
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/drop_gui.py -- --drop-test
+blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
+```
+
+## Validation for v0.14.0
+
+The shelf uses Blender window coordinates to resolve the destination at release. The 3D picker tests evaluated meshes visible in that viewport and compares world-space hit distances. It skips wire and bounds displays. Visible meshes without a Painter material can still block a drop. This does not evaluate alpha cutouts, custom view clipping regions, set dressing made of instances or every possible modifier stack.
+
+The model preview uses the depth buffer and a temporary overlay. The corresponding projected shape in the UV pane is an approximation. The final **First surface** pass checks occlusion along the projection direction within the target mesh. The projected result can differ from both previews, especially on folded fabric. The model overlay skips meshes over three million vertices or 1.1 million triangles. A flat decal paints the first UV tile directly, including empty space and overlapping islands. Repositioning uses the original stamp and keeps the old pixels on a hidden layer.
+
+The [67-map comparison](#measured-differences) on six distinct project copies at 256 px produced the same 201 comparison records as v0.13.0. These compare saved maps, rebuilt layers and optional matched results. The mean absolute color difference was 0.05196 for the rebuilt stack and 0.00004 for the saved maps.
+
+The release ZIP passed 45 focused background tests and five project suites in Blender 5.1.2 for Windows. All three graphical tests also ran from the ZIP. The new window test includes an occluding cube inside and outside local view, a canceled drag from an active mask, cross-set undo and redo, keeping a mask when replacing a material, moving a brush to a mask, placing a screen stencil, both directions of the split preview and a 2D-only placement. Separate checks covered mirrored nonuniform scale, a subdivision modifier, a hidden material slot, transparency, flat rotation and clipping. A saved scene retained the source image, mask copies, transforms and hidden decal after reopening. A neutral gray swatch with an input value of 128 displayed as 127 in the model preview. A second run at 1190 × 752 checked scrolling the shorter layer list and placing a decal while seeing both panes.
+
 ## Validation for v0.13.0
 
 In Blender 5.1.2 on Windows the combined UV preview was measured against a Cycles bake of the **same Blender layers**. The test used each available saved channel on the six distinct supplied project copies at 256 × 256, before and after matching saved details. The preview and bake were compared across the entire tile, including unoccupied areas. The mean of the 136 per-map absolute errors was 0.00022. The highest mean for any map was 0.0012 on height. The largest single sample difference was 0.0395 or less. Color uses sRGB, normals use encoded RGB and height keeps its signed values. These measurements check the preview renderer. They do not measure agreement with Painter.
@@ -37,15 +57,6 @@ The same 67-map comparison at 256 px reproduced the [0.11 measurements](#measure
 The release ZIP ran 40 focused background tests in Blender 5.1.2 for Windows, plus five suites using private project copies. The graphical test used Blender’s simulated window events on a generated UV sphere. It checked pixel changes from 3D and 2D painting, matching paint and mask pixels through four undo and redo steps, local brushes, a movable stencil and a placed decal. Additional graphical checks covered laptop-sized controls, set scrolling, import and cancellation, local view, view transitions, projection previews, returning to the same mask after reopening a saved file, and shortcut persistence.
 
 The controls use Blender draw handlers inside the dedicated workspace. The dock and shelf occupy two node editor areas. Keep the add-on enabled to display them. Blender may log missing editor types if it is disabled while this layout is open. The standard workspace and the material data stay in the scene. Live projected artwork is a guide. Final placement runs a separate UV rasterizer with occlusion checks. The outline remains available when the preview shader cannot run. Physical tablets, customized input maps, operating system file drops, other GPU backends and the installation dialog remain unverified.
-
-### Repeating the graphical checks
-
-Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first drives Blender with simulated events. The second compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](../README.md#develop-and-test).
-
-```text
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
-blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
-```
 
 ## Validation for v0.11.0
 

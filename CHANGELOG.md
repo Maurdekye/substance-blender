@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.14.0
+
+- Drag from the shelf to the model, UV canvas, texture sets and layer rows. Drop a material onto an existing fill to preserve its mask. Drop a brush onto a mask thumbnail to paint it.
+- Drag a decal to a visible mesh or place it flat in the UV view. Use the wheel to resize, Shift-wheel to rotate and Esc to cancel. In Split, preview the same set in both views. Moving a UV decal creates a new layer with a hidden backup.
+- Fix picking through isolated objects, decal scaling on mirrored or stretched meshes, transparent fringes, washed-out previews and clicks intercepted by the UV editor’s Sample tool. See [validation and limitations](docs/format.md#validation-for-v0140).
+
 ## 0.13.0
 
 - Paint with a combined channel preview in 2D and Split. Toggle **Stack** and **Target** without changing the image receiving the brush. The active thumbnail updates while painting.
