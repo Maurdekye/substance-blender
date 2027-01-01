@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.10.0
+
+- Rebuild supported roughness, metallic, signed height and other recorded brush values. Paint their coverage separately and inspect it in the viewport.
+- Blend signed height additively where supported. Add nine channel blend modes and twelve mask choices. Improve estimates for numeric blend IDs in imported layers.
+- Adjust a folder’s color, light direction, reflection, exposure and ambient occlusion. Approximate supported environment lighting filters using mesh maps.
+- Match one or all saved channels on a rebuilt folder. Keep the layers editable and control how much of the captured difference remains. Concealed layers can leave traces while correction is active.
+- See [the per-channel comparison](docs/format.md#validation-for-v0100) for measured limitations. The original saved maps remain the safest reference.
+
 ## 0.9.0
 
 - Open a project into a dedicated Painter workspace with a dock for texture sets, layers, tools and properties. Switch between the model and the active 2D image, or use both side by side. Keep the 3D viewing angle and studio lighting between layouts.

@@ -15,6 +15,9 @@ from io_scene_spp import graph,projection,exporter
 
 addon.register()
 args=sys.argv[sys.argv.index("--")+1:]
+correct="--correct" in args
+if correct:
+    args.remove("--correct")
 dump=None
 if "--dump" in args:
     args.remove("--dump")
@@ -51,8 +54,10 @@ for n,path in enumerate(files):
             if a.shape[:2]!=(size,size):
                 a=projection.sample(a,coords).reshape(size,size,4)
             data["saved_"+key]=a[:,:,:3] if key in ("color","glow","normal") else a[:,:,0]
-        for mode in ("rebuilt","reference"):
-            mat.spp_layers[0].visible=mode=="rebuilt"
+        for mode in (("rebuilt","reference","matched") if correct else ("rebuilt","reference")):
+            mat.spp_layers[0].visible=mode!="reference"
+            if mode=="matched":
+                assert bpy.ops.spp.match_channels()=={"FINISHED"}
             with exporter.baker(bpy.context,mat,size) as read:
                 for key,cache in entries:
                     result=read(key)
@@ -65,7 +70,7 @@ for n,path in enumerate(files):
                           *[round(float(v),7) for v in (change.mean(),np.percentile(change,95),
                           saved[areas].mean(),result[areas].mean(),saved[areas].std(),
                           result[areas].std())],flush=True)
-                    if mode=="reference":
+                    if mode in {"reference","matched"}:
                         assert change.mean()<.015,("Saved map changed",key,change.mean())
                     if mode=="rebuilt":
                         data[mode+"_"+key]=result.copy()

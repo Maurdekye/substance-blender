@@ -57,7 +57,7 @@ def presets(row):
     choices=[]
     for ops in (row.paint_ops,row.mask_ops):
         for cmd in json.loads(ops or "[]"):
-            if len(cmd)<8:
+            if len(cmd)<8 or not cmd[7]:
                 continue
             tip={k:v for k,v in cmd[7].items() if k!="pressure"}
             if tip not in choices:

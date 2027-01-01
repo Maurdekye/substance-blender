@@ -6,7 +6,7 @@ from bpy.props import (BoolProperty, FloatProperty, FloatVectorProperty,
                        StringProperty, EnumProperty, PointerProperty, IntProperty, CollectionProperty)
 
 from .textures import CHANNELS
-from . import folders, blending, thumbs
+from . import folders, blending, thumbs, modes as mixing
 
 # property, UI label, cache flag, default, Principled BSDF socket
 CHANNEL_INFO = (
@@ -69,7 +69,7 @@ class SPP_Mask(bpy.types.PropertyGroup):
     image: PointerProperty(type=bpy.types.Image,update=rebuild)
     visible: BoolProperty(name="Visible",default=True,update=refresh)
     opacity: FloatProperty(name="Strength",min=0,max=1,default=1,subtype="FACTOR",update=refresh)
-    blend: EnumProperty(name="Combine",items=MASK_MODES,default="MULTIPLY",update=refresh)
+    blend: EnumProperty(name="Combine",items=MASK_MODES+mixing.MASK_EXTRA,default="MULTIPLY",update=rebuild)
     invert: BoolProperty(name="Invert",update=refresh)
 
 
@@ -95,7 +95,7 @@ class SPP_Layer(bpy.types.PropertyGroup):
     mask_index: IntProperty(min=0, update=step_changed)
     visible: BoolProperty(name="Visible",default=True,update=refresh)
     opacity: FloatProperty(name="Opacity",min=0,max=1,default=1,subtype="FACTOR",update=refresh)
-    blend: EnumProperty(name="Color blend",items=MODES,update=refresh)
+    blend: EnumProperty(name="Color blend",items=MODES+mixing.EXTRA,update=rebuild)
     coverage: PointerProperty(type=bpy.types.Image,update=rebuild)
     use_coverage: BoolProperty(name="Use strokes",default=True,update=refresh)
     paint: PointerProperty(type=bpy.types.Image,update=rebuild)
@@ -104,10 +104,21 @@ class SPP_Layer(bpy.types.PropertyGroup):
     use_mask: BoolProperty(name="Use mask",default=True,update=refresh)
     source: StringProperty()
     folder: BoolProperty()
+    light_normals: PointerProperty(type=bpy.types.Image,update=rebuild)
+    light_ao: PointerProperty(type=bpy.types.Image,update=rebuild)
+    light_enable: BoolProperty(name="Baked lighting",default=True,update=refresh)
+    light_amount: FloatProperty(name="Strength",default=1,min=0,max=1,update=refresh)
+    light_occlusion: FloatProperty(name="Occlusion",default=1,min=0,max=1,update=refresh)
+    light_exposure: FloatProperty(name="Exposure",default=0,min=-8,max=8,update=refresh)
+    light_reflection: FloatProperty(name="Reflection",default=.022,min=0,max=.15,precision=3,update=refresh)
+    light_yaw: FloatProperty(name="Rotation",default=0,subtype="ANGLE",update=refresh)
+    light_tilt: FloatProperty(name="Tilt",default=0,subtype="ANGLE",update=refresh)
     folded: BoolProperty(name="Collapse folder")
     depth: IntProperty(min=0)
     note: StringProperty()
     reference: PointerProperty(type=bpy.types.Image,update=rebuild)
+    retain_detail: BoolProperty(name="Saved detail", default=True, update=refresh,
+        description="Toggle all frozen corrections. Turn off to see the raw reconstruction")
     stamp: PointerProperty(type=bpy.types.Image)
     projector: PointerProperty(type=bpy.types.Object)
     placement: FloatVectorProperty(size=12)
@@ -124,9 +135,15 @@ class SPP_Layer(bpy.types.PropertyGroup):
     for key, label, flag, default, socket in CHANNEL_INFO:
         if key!="color":
             __annotations__["map_"+key]=PointerProperty(type=bpy.types.Image,update=rebuild)
+            __annotations__["cover_"+key]=PointerProperty(type=bpy.types.Image,update=rebuild)
+            __annotations__["reference_"+key]=PointerProperty(type=bpy.types.Image,update=rebuild)
+            __annotations__["match_"+key]=FloatProperty(name=label+" correction", min=0, max=1,
+                                                         default=1, update=refresh, subtype="FACTOR")
             modes=blending.NORMAL_MODES if key=="normal" else MODES if key=="glow" else MODES[:-4]
+            if key!="normal":
+                modes=modes+mixing.EXTRA
             __annotations__["blend_"+key]=EnumProperty(name=label+" blend",items=modes,default="MIX",
-                                                        update=rebuild if key=="normal" else refresh)
+                                                        update=rebuild)
         __annotations__["opacity_"+key]=FloatProperty(name=label+" strength",min=0,max=1,default=1,update=refresh)
         __annotations__["use_"+key] = BoolProperty(name=label,default=key=="color",update=rebuild)
         if isinstance(default,tuple):
@@ -264,6 +281,7 @@ def wire_masks(layer,p,x,mask,add,link,pending):
             link(alpha.outputs[0],combine.inputs[0])
         link(result,combine.inputs[1])
         link(inv.outputs[0],combine.inputs[2])
+        mixing.connect(add,link,prefix,x-460,y+510,combine,item.blend)
         result=combine.outputs[0]
     return result
 
@@ -299,8 +317,17 @@ def rebuild_mask(layer):
     update(mat,i)
 
 
+def mode(layer,key):
+    if key=="color":
+        return layer.blend
+    if key=="normal":
+        return "MIX"
+    return getattr(layer,"blend_"+key)
+
+
 def build(mat):
     """Rebuild the owned mixer only. Source textures and output nodes persist."""
+    from . import detail, lighting
     tree = mat.node_tree
     bsdf = tree.nodes.get("SPP Surface")
     if not bsdf:
@@ -352,10 +379,12 @@ def build(mat):
         factor.inputs[0].default_value = 1
         factor.inputs[1].default_value = 1
         image = None
+        separate = not layer.folder and any(getattr(layer,"cover_"+k) for k,*_ in CHANNEL_INFO[1:])
         if layer.paint:
             image = add("TexImage",p+"paint",x-60,540,layer.name)
             image.image = layer.paint
-            link(image.outputs["Alpha"],factor.inputs[0])
+            if not separate:
+                link(image.outputs["Alpha"],factor.inputs[0])
         if layer.mask:
             mask = add("TexImage",p+"mask",x-60,970,"Mask • "+layer.name)
             mask.image = layer.mask
@@ -381,38 +410,41 @@ def build(mat):
         opacity = add("Math",p+"opacity",x+450,370)
         opacity.operation = 'MULTIPLY'
         link(alpha,opacity.inputs[0])
-        for row, (key,label,*_) in enumerate(CHANNEL_INFO):
+        for row, (key,label,flag,*_) in enumerate(CHANNEL_INFO):
             if layer.folder:
-                if below[i][key]==chain[key]:
+                if below[i][key]==chain[key] and not (key=="color" and (layer.light_normals or layer.adjust)):
                     continue
             elif not getattr(layer,"use_"+key):
                 continue
             mix = add("MixRGB",p+key,x+170,-350*row,layer.name+" • "+label)
             weight=add("Math",p+"weight "+key,x-40,-350*row,label+" strength")
             weight.operation="MULTIPLY"
-            link(opacity.outputs[0],weight.inputs[0])
+            amount=opacity.outputs[0]
+            if separate:
+                # Polygon fills, brush actions and erasures can address
+                # different channels. Each still respects the layer mask.
+                cover=getattr(layer,"cover_"+key,None)
+                if cover:
+                    tex=add("TexImage",p+"cover "+key,x-660,-350*row,label+" strokes")
+                    tex.image=cover
+                    strokes=tex.outputs[0]
+                else:
+                    strokes=image.outputs["Alpha"] if image else None
+                if strokes is not None:
+                    gate=add("Math",p+"gate "+key,x-240,-350*row,label+" coverage")
+                    gate.operation="MULTIPLY"
+                    link(strokes,gate.inputs[0])
+                    link(amount,gate.inputs[1])
+                    amount=gate.outputs[0]
+            link(amount,weight.inputs[0])
             link(weight.outputs[0],mix.inputs[0])
             if layer.folder:
                 link(below[i][key],mix.inputs[1])
                 raw=chain[key]
-                if key=="color" and layer.source=="REBUILD" and layer.reference:
-                    # Adjust the rebuilt result by the signed difference between
-                    # the saved cache and a frozen render of the original rebuild.
-                    src=tree.nodes.get("SPP Cache 1")
-                    if src:
-                        ref=add("TexImage",p+"reference",x-330,2650,"Frozen reconstruction")
-                        ref.image=layer.reference
-                        delta=add("MixRGB",p+"difference",x,2650,"Saved minus reconstructed")
-                        delta.blend_type="SUBTRACT"
-                        delta.inputs[0].default_value=1
-                        link(src.outputs["Color"],delta.inputs[1])
-                        link(ref.outputs["Color"],delta.inputs[2])
-                        adjust=add("MixRGB",p+"correction",x+230,2650,"Saved color correction")
-                        adjust.blend_type="ADD"
-                        adjust.use_clamp=True
-                        link(raw,adjust.inputs[1])
-                        link(delta.outputs[0],adjust.inputs[2])
-                        raw=adjust.outputs[0]
+                if key=="color":
+                    raw=lighting.filter_color(layer,p,x,raw,add,link)
+                if layer.source=="REBUILD":
+                    raw=detail.socket(tree,layer,p,key,flag,row,raw,x,add,link)
                 link(raw,mix.inputs[2])
             else:
                 link(chain[key],mix.inputs[1])
@@ -435,6 +467,7 @@ def build(mat):
                     link(combined,mix.inputs[2])
                 elif source:
                     link(source.outputs[0],mix.inputs[2])
+            mixing.connect(add,link,p+key+" ",x-530,-3600-row*650,mix,mode(layer,key))
             chain[key] = mix.outputs[0]
 
     if pending:
@@ -506,11 +539,13 @@ def mask_preview(mat,context):
             src.select=False
             src.image=mat.spp_mesh_maps[mat.spp_mesh_index].image
         elif key=="STROKES":
-            src=tree.nodes.get(f"SPP {mat.spp_index} coverage")
+            prefix=f"SPP {mat.spp_index} "
+            src=(tree.nodes.get(prefix+"cover "+mat.spp_layer_channel)
+                 or tree.nodes.get(prefix+"coverage") or tree.nodes.get(prefix+"paint"))
         else:
             src=tree.nodes.get("SPP result "+key)
         if src:
-            color=src.outputs[0]
+            color=src.outputs["Alpha"] if key=="STROKES" and src.name.endswith(" paint") else src.outputs[0]
             if key=="height":
                 remap=node(tree,"Math","SPP signed preview",-235,440)
                 remap["spp_mixer"]=True
@@ -532,8 +567,8 @@ def update_step(nodes,prefix,item):
     mix=nodes.get(prefix+"mix")
     if mix:
         nodes[prefix+"invert"].inputs[0].default_value=float(item.invert)
-        if mix.blend_type!=item.blend:
-            mix.blend_type=item.blend
+        if mix.blend_type!=mixing.native(item.blend):
+            mix.blend_type=mixing.native(item.blend)
         strength=item.opacity if item.visible else 0.
         if prefix+"alpha" in nodes:
             nodes[prefix+"alpha"].inputs[1].default_value=strength
@@ -550,7 +585,7 @@ def update_step(nodes,prefix,item):
 
 
 def update(mat,index=None,include_steps=True):
-    from . import stack_tools
+    from . import stack_tools, detail, lighting
     solo=stack_tools.solo_bounds(mat)
     nodes = mat.node_tree.nodes
     for i,layer in enumerate(mat.spp_layers):
@@ -569,9 +604,8 @@ def update(mat,index=None,include_steps=True):
                 for j,item in enumerate(layer.masks):
                     prefix=p+f"item {j} "
                     update_step(nodes,prefix,item)
-        correction=nodes.get(p+"correction")
-        if correction:
-            correction.inputs[0].default_value=layer.match
+        if layer.folder:
+            lighting.update(nodes,p,layer)
         adjust=nodes.get(p+"adjust")
         if adjust:
             adjust.inputs["Color"].default_value=as_rgba(layer.color)
@@ -579,14 +613,18 @@ def update(mat,index=None,include_steps=True):
             adjust.inputs["Saturation"].default_value=layer.saturation
             adjust.inputs["Value"].default_value=layer.value
         for key,*_ in CHANNEL_INFO:
+            if layer.source=="REBUILD":
+                detail.set_correction(nodes, layer, p, key)
             mix = nodes.get(p+key)
             if mix:
                 weight=nodes.get(p+"weight "+key)
                 if weight:
                     weight.inputs[1].default_value=getattr(layer,"opacity_"+key)
-                mix.blend_type = (layer.blend if key=="color" else "MIX" if key=="normal" or layer.folder
-                                  else getattr(layer,"blend_"+key))
+                mix.blend_type = mixing.native(mode(layer,key))
                 value=as_rgba(getattr(layer,key))
+                constant=nodes.get(p+key+" uniform")
+                if constant:
+                    constant.outputs[0].default_value=value
                 mix.inputs[2].default_value=value
                 if key=="height" and p+"signed height" in nodes:
                     nodes[p+"signed height"].outputs[0].default_value=layer.height

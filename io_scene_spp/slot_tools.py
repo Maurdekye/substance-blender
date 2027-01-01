@@ -95,7 +95,7 @@ def independent(src,slot):
     copy.spp_display_channel="LIT"
     for layer in copy.spp_layers:
         layer.projector=None
-        for key in ("mask","paint","coverage",*("map_"+k for k,*_ in graph.CHANNEL_INFO[1:])):
+        for key in ("mask","paint","coverage",*(p+k for k,*_ in graph.CHANNEL_INFO[1:] for p in ("map_","cover_"))):
             image=getattr(layer,key)
             if image:
                 setattr(layer,key,fresh(image))

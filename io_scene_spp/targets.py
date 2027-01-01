@@ -9,7 +9,8 @@ from . import graph, paint_history, workspace, thumbs
 TARGETS = [("CONTENT", "Layer", "Edit the layer's active channel"),
            ("MASK", "Mask", "Edit the base mask"),
            ("EFFECT", "Mask paint", "Edit an individual paint step in the mask"),
-           ("STROKES", "Strokes", "Paint shared material coverage")]
+           ("STROKES", "Strokes", "Paint shared material coverage"),
+           ("CHANNEL", "Channel strokes", "Paint a single channel’s coverage")]
 
 _changing = set()
 
@@ -45,8 +46,8 @@ def belongs(layer, image):
     if image in (layer.paint, layer.mask, layer.coverage):
         return True
     return (any(image == item.image for item in layer.masks) or
-            any(key != "color" and getattr(layer, "map_" + key) == image
-                for key, *_ in graph.CHANNEL_INFO))
+            any(image in (getattr(layer, "map_" + key), getattr(layer, "cover_" + key))
+                for key, *_ in graph.CHANNEL_INFO[1:]))
 
 
 def current(mat):
@@ -69,6 +70,8 @@ def current(mat):
     key = mat.spp_layer_channel
     if layer.folder or not getattr(layer, "use_" + key):
         return None, "", False
+    if target == "CHANNEL" and key != "color":
+        return getattr(layer, "cover_" + key), "cover " + key, True
     if key == "color":
         return layer.paint, "paint", False
     return getattr(layer, "map_" + key), "map " + key, False
@@ -127,7 +130,7 @@ def index_changed(mat, context):
     if not layer or not layer.mask:
         mat.spp_preview = False
     if not layer or (mat.spp_target in {"MASK", "EFFECT"} and not layer.mask) or (
-            mat.spp_target == "STROKES" and not layer.coverage):
+            mat.spp_target == "STROKES" and not layer.coverage) or mat.spp_target == "CHANNEL":
         mat.spp_target = "CONTENT"
     graph.mask_preview(mat, context)
     changed(mat, context)
@@ -142,6 +145,13 @@ def step_changed(layer, context):
 def changed(mat, context):
     if not mat.spp_ready or mat.as_pointer() in _changing or not context:
         return
+    key = mat.spp_layer_channel
+    layer = graph.selected(mat)
+    if mat.spp_target == "CHANNEL" and not (layer and key != "color" and getattr(layer, "cover_" + key)):
+        with changing(mat):
+            mat.spp_target = "CONTENT"
+    if mat.spp_display_channel == "STROKES":
+        graph.mask_preview(mat, context)
     if context.mode == "PAINT_TEXTURE" and session(context, mat):
         connect(context, mat)
     workspace.sync(context)
@@ -165,6 +175,10 @@ def select(context, mat, index, part, paint=False, preview=False, item=-1):
         if part == "CONTENT" and layer.coverage and (
                 layer.folder or not layer.paint and mat.spp_layer_channel == "color"):
             part = "STROKES"
+        key = mat.spp_layer_channel
+        if (part == "CONTENT" and key != "color" and getattr(layer, "use_" + key)
+                and not getattr(layer, "map_" + key) and getattr(layer, "cover_" + key)):
+            part = "CHANNEL"
         mat.spp_target = part
         mat.spp_preview = preview and not was_preview
     graph.mask_preview(mat, context)
@@ -173,6 +187,7 @@ def select(context, mat, index, part, paint=False, preview=False, item=-1):
         end_paint(context)
     elif image and paint:
         channel = ("coverage" if part == "STROKES" else
+                   "cover_" + mat.spp_layer_channel if part == "CHANNEL" else
                    mat.spp_layer_channel if part == "CONTENT" else "color")
         start_paint(context, mat, part in {"MASK", "EFFECT"},
                     item=layer.mask_index if part == "EFFECT" else None, channel=channel)

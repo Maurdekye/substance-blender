@@ -1,7 +1,7 @@
 """Translate common Painter inputs to editable values and local mask operations."""
 import json
 import numpy as np
-from . import replay, library, patterns
+from . import replay, library, patterns, modes
 
 
 def settings(proc):
@@ -246,11 +246,9 @@ def render_mask(row,target,size,notes,capture=None,instructions=None):
         # for common mask combinations and flag them in the layer notes.
         if mode not in (0,1,25):
             notes.append("Approximate mask blend")
-            if mode in (2,29):
-                value=base*value
-            elif mode==4:
-                value=1-(1-base)*(1-value)
+            value=modes.values(modes.MASK.get(mode,"MIX"),base,value)
         base+=np.clip(opacity,0,1)*(value-base)
+        np.clip(base,0,1,out=base)
         applied=True
     if not applied:
         notes.append("Initial mask only" if plan else "Blank source mask")

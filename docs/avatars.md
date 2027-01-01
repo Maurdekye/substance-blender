@@ -39,6 +39,12 @@ To select colors from the edited result instead, first use **Bake Editable Snaps
 3. Use **View → Stroke coverage** to inspect the marks, then **View → Height** to check the combined height. Switch back to **Material** for normal shading. **Exit painting** restores the previous color settings.
 4. To limit the seam to one part, add a mask with **Pick region**. The stroke image stays independently paintable. For an existing fabric fill, **Reveal with strokes** provides the same control.
 
+## Wear down only the raised parts
+
+1. Pick Height above the stack and select the seam layer. Click the mask icon beside Height. Switch **View** to **Stroke coverage** to see its separate footprint.
+2. Brush black across the sections to flatten. The seam color and roughness remain. Switch **View** back to **Material** to inspect the result. For corrections, click **Height strokes** and brush white.
+3. If the folder contains **Baked lighting**, switch it off briefly. Highlights already present in Base Color may otherwise obscure the change in relief.
+
 ## Put a badge on a sleeve
 
 1. In **Decals & Stencils**, choose a transparent PNG. Select **Place color decal**, move over the sleeve and scroll to set size. Shift-scroll rotates. Click once to project.
@@ -57,7 +63,7 @@ Load the image in **Decals & Stencils** and choose **Image fill layer**. Select 
 ## Rework imported details
 
 1. Reimport using the current add-on and keep original layer images enabled. In **Original Painter Stack**, click **Rebuild Original Layers**. The new folder starts below your own edits.
-2. Hide and show the rebuilt folder to check what differs. If you want a closer starting color, use **Match Saved Colors** immediately after rebuilding. Some original details can remain visible through later edits while correction is high.
+2. Hide and show the rebuilt folder to check what differs. For a closer starting point, use **Match saved channels** immediately after rebuilding. Lower the **Saved detail** slider for any channel where the old markings remain visible after editing.
 3. Select a masked child layer or folder. In **Mask Layers & Filters**, choose **Unpack Original Mask** for a compact list or separate the recorded paint actions when needed. The list applies from top to bottom. The tighter split can be slow and can exceed viewport shader limits.
 4. Toggle a step to find what it contributes. Use **Edit settings as copy** on a pattern or filter. Use **Add live Levels** to change contrast without flattening earlier inputs. Turn on **Before unpacking** to compare the previous base.
 5. To reuse a recorded brush, start Texture Paint with a Draw brush. Select a recorded source row under **Original Painter Stack**, then choose an available tip under **Brush Tips**. Your new brush is stored locally in the scene. Select it again from **Brushes in this file**.

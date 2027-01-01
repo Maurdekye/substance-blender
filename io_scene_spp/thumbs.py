@@ -94,6 +94,8 @@ def layer_chip(layer, key):
     image = layer.paint if key == "color" else getattr(layer, "map_" + key)
     if image:
         return chip(image)
+    if key != "color" and getattr(layer, "cover_" + key):
+        return chip(getattr(layer, "cover_" + key))
     v = getattr(layer, key)
     if key == "height":
         v = .5 * (v + 1)

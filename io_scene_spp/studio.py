@@ -5,7 +5,7 @@ import bpy
 from bpy.props import EnumProperty
 
 from . import (graph, workspace, targets, sets, projectors, pick, brush_assets,
-               paint_history, mask_tools, mesh_maps, stencils, slot_tools, thumbs, tools, quick, stack_tools)
+               paint_history, mask_tools, mesh_maps, stencils, slot_tools, thumbs, tools, quick, stack_tools, detail, inks, lighting)
 
 SECTIONS = [("LAYER", "Layer", "Channel settings, paint and fill properties"),
             ("MASK", "Mask", "Mask paint, selection, generators and effects"),
@@ -257,12 +257,10 @@ def layer_controls(layout, context, mat, layer):
     if layer.note:
         for note in layer.note.split(" • "):
             box.label(text=note, icon="INFO")
-    if layer.source == "REBUILD" and graph.get_image(mat, 1):
-        if layer.reference:
-            box.prop(layer, "match", slider=True)
-        else:
-            box.operator("spp.match_color", icon="IMAGE_DATA")
+    if layer.source == "REBUILD":
+        detail.draw(box, mat, layer)
     if layer.folder:
+        lighting.draw(box, layer)
         return
     if layer.fill_image and layer.fill_settings:
         box.operator("spp.image_fill", text="Edit mapping as copy", icon="IMAGE_DATA").edit = True
@@ -291,6 +289,7 @@ def layer_controls(layout, context, mat, layer):
             else:
                 row.prop(layer, key, text=label, slider=True)
             row.operator("spp.channel", text="", icon="BRUSH_DATA").channel = key
+        inks.draw(box, layer, key, label, row)
     if layer.use_color:
         box.prop(layer, "adjust")
         if layer.adjust:
@@ -352,7 +351,7 @@ def stack(layout, context, mat):
     key = mat.spp_layer_channel
     if layer and (layer.folder or getattr(layer, "use_" + key)):
         row = layout.row(align=True)
-        if key == "color" or not layer.folder:
+        if key != "normal" or not layer.folder:
             row.prop(layer, "blend" if key == "color" else "blend_" + key, text="")
         row.prop(layer, "opacity_" + key, slider=True, text=SHORT[key])
 

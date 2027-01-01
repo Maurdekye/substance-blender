@@ -40,6 +40,8 @@ def canvas(context):
             if layer.masks[layer.mask_index].image:
                 return layer.masks[layer.mask_index].image, False
         key = mat.spp_layer_channel
+        if mat.spp_target == "CHANNEL" and key != "color" and getattr(layer, "cover_" + key):
+            return getattr(layer, "cover_" + key), False
         image = layer.paint if key == "color" else getattr(layer, "map_" + key)
         if image or layer.coverage:
             return image or layer.coverage, False

@@ -10,6 +10,7 @@ def channel_images(layer):
     for key,*_ in graph.CHANNEL_INFO:
         if key!="color":
             yield getattr(layer,"map_"+key)
+            yield getattr(layer,"cover_"+key)
 
 
 def duplicate_image(image):
@@ -83,7 +84,23 @@ class SPP_OT_channel(bpy.types.Operator):
     bl_options={"UNDO"}
     bl_description="Make a paintable copy of the channel value or paint its existing image"
     channel: EnumProperty(items=[(k,n,"") for k,n,*_ in graph.CHANNEL_INFO])
-    action: EnumProperty(items=[("PAINT","Paint",""),("CLEAR","Use constant","")])
+    action: EnumProperty(items=[("PAINT","Paint",""),("CLEAR","Use constant",""),
+                                ("SPLIT","Separate strokes","Make a separate paintable footprint for this channel"),
+                                ("COVER","Paint channel strokes","Edit only where this channel applies"),
+                                ("SHARE","Use shared coverage","Drop the separate footprint and use layer coverage")],
+                         options={"SKIP_SAVE"})
+
+    @classmethod
+    def description(cls,context,props):
+        if props.action=="SPLIT":
+            return "Create a separate channel mask from color alpha or white. Black hides this channel"
+        if props.action=="COVER":
+            return "Paint the channel's separate coverage. Black hides and white reveals"
+        if props.action=="SHARE":
+            return "Remove channel-specific coverage. This channel will use the layer's full footprint"
+        if props.action=="CLEAR":
+            return "Replace the channel image with the current constant value"
+        return cls.bl_description
 
     @classmethod
     def poll(cls,context):
@@ -100,6 +117,36 @@ class SPP_OT_channel(bpy.types.Operator):
         prop="paint" if key=="color" else "map_"+key
         try:
             end_paint(context)
+            if self.action=="SPLIT":
+                from .patterns import mask_pixels
+                if key=="color" or not getattr(layer,"use_"+key) or getattr(layer,"cover_"+key):
+                    raise ValueError("Select an enabled material channel with shared coverage")
+                name=layer.name+" • "+key+" strokes"
+                if layer.paint:
+                    alpha=projection.rgba(layer.paint)[:,:,3]
+                    cover=graph.packed(name,mask_pixels(alpha))
+                    cover["spp_white_mask"]=bool(alpha.mean()>=.5)
+                else:
+                    cover=graph.make_image(name,int(mat.spp_size),1.)
+                try:
+                    setattr(layer,"cover_"+key,cover)
+                    start_paint(context,mat,False,channel="cover_"+key)
+                except Exception:
+                    setattr(layer,"cover_"+key,None)
+                    if not cover.users:
+                        bpy.data.images.remove(cover)
+                    raise
+                return {"FINISHED"}
+            if self.action in {"COVER","SHARE"}:
+                if key=="color" or not getattr(layer,"cover_"+key):
+                    raise ValueError("This channel has no separate coverage")
+                if self.action=="SHARE":
+                    setattr(layer,"cover_"+key,None)
+                    if mat.spp_target=="CHANNEL" and mat.spp_layer_channel==key:
+                        mat.spp_target="CONTENT"
+                else:
+                    start_paint(context,mat,False,channel="cover_"+key)
+                return {"FINISHED"}
             if self.action=="CLEAR":
                 setattr(layer,prop,None)
                 return {"FINISHED"}

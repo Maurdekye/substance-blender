@@ -86,7 +86,10 @@ def baker(context,source,size):
 
         def channel(key,folder=None):
             if folder is not None:
-                socket=tree.nodes[f"SPP {folder} color"].inputs[2].links[0].from_socket
+                node=tree.nodes.get(f"SPP {folder} {key}")
+                if not node or not node.inputs[2].is_linked:
+                    raise ValueError("This folder has no " + key + " input")
+                socket=node.inputs[2].links[0].from_socket
             elif key=="mask":
                 socket=tree.nodes[f"SPP {mat.spp_index} invert"].outputs[0]
             else:

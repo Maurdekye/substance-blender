@@ -4,7 +4,7 @@ import json
 import bpy
 import numpy as np
 
-from . import effects, graph, patterns, replay
+from . import effects, graph, patterns, replay, modes
 
 
 def source_row(layer):
@@ -108,7 +108,7 @@ def unpack(obj,layer,individual=False):
             name=labels.get(data,name)
         if name is None:
             name=LABELS.get(data.get("kind"),"Snapshot")
-        blend={2:"MULTIPLY",29:"MULTIPLY",4:"SCREEN"}.get(mode,"MIX")
+        blend=modes.MASK.get(mode,"MIX")
         args=dict(name=name,opacity=opacity,blend=blend,recipe=recipe(kind,data,size))
         if kind=="levels":
             args.update(live=True,**dict(zip(("black","white","gamma","floor","ceiling"),data)))

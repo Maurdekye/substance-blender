@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 
 from .projection import geometry, fragments
-from . import graph, tips, selection
+from . import graph, tips, selection, inks
 
 
 def actions(stack):
@@ -29,7 +29,9 @@ def recipe(stack,mask,boundaries=None):
     for a in actions(stack):
         start=len(result)
         kind=a["_class"]
+        values={}
         if kind=="DataActionDecal":
+            bits = a.get("channelTypes", 1)
             for hit in a["hits"]:
                 p=hit.get("position",hit.get("position0"))
                 end=hit.get("position1")
@@ -40,9 +42,19 @@ def recipe(stack,mask,boundaries=None):
                 matrix=hit["projViewInvMatrix"] if hit["viewType"] else None
                 mirror=hit["duplicateMatrix"] if hit["duplicateCount"] else None
                 points=[p,end] if end is not None else [p]
-                result.append([hit["granularity"],hit["color"],matrix,mirror,points,0,1])
+                command=[hit["granularity"],hit["color"],matrix,mirror,points,0,1]
+                if not mask and bits != 1:
+                    fields={key:hit["color"][:3] if vector else hit["color"][0]
+                            for key,(flag,vector) in inks.OTHER.items() if bits & flag}
+                    if not bits & 1:
+                        if not fields:
+                            continue
+                        fields["skip"]=True
+                    command.extend([None,fields])
+                result.append(command)
         elif kind in {"DataActionPaint","DataActionEraser"}:
             erase=kind=="DataActionEraser"
+            values={} if mask else inks.fields(a)
             src=next((s for s in a.get("sourceColor",[]) if
                       s["_class"]=="DataSourceUniform" and (s["channelTypes"]==1 or (mask and s["channelTypes"]==0))),None)
             color=src["color"] if src else None
@@ -55,8 +67,13 @@ def recipe(stack,mask,boundaries=None):
                     for tweak in proc.get("tweaks",[]):
                         if tweak["identifier"]=="color" and isinstance(tweak["value"],(tuple,list)):
                             color=tweak["value"][:3]
-                if color is None:
+            if not mask and not erase and not (a.get("channelTypes",1) & 1):
+                color=None
+            if not erase and color is None:
+                if not values:
                     continue
+                values["skip"]=True
+                color=(1.,1.,1.)
             brush=a.get("brush")
             if not brush:
                 continue
@@ -84,6 +101,9 @@ def recipe(stack,mask,boundaries=None):
                         continue
                 result.append([-1,color,matrix,mirror,
                                points,brush["brushSize"],a.get("opacity",1)*brush["flow"],tips.pressure(stroke,tip)])
+        if values:
+            for cmd in result[start:]:
+                cmd.append(values)
         if boundaries is not None and len(result)>start:
             boundaries.append(len(result))
     return json.dumps(result,separators=(",",":")) if result else ""
@@ -93,9 +113,10 @@ class Target:
     def __init__(self,obj,recorded=False):
         mat=obj.active_material
         if recorded and mat and mat.spp_original_pose and mat.spp_recording:
-            co,self.uv=geometry(mat.spp_recording,0)
+            self.mesh,self.slot=mat.spp_recording,0
         else:
-            co,self.uv=geometry(obj.data,obj.active_material_index)
+            self.mesh,self.slot=obj.data,obj.active_material_index
+        co,self.uv=geometry(self.mesh,self.slot)
         if not len(co):
             raise ValueError("No faces for this material")
         self.co=co[:,:,(0,2,1)].astype(float)
@@ -277,7 +298,7 @@ def draw_round(out,point,radius,color,opacity):
     region+=strength*(color-region)
 
 
-def replay(target,commands,size,initial=None,under=None,inputs=(),stroke_only=False):
+def replay(target,commands,size,initial=None,under=None,inputs=(),stroke_only=False,data=False):
     """Recover painted marks as editable pixels. Legacy records use circles. Supports one symmetry copy."""
     mask=initial is not None
     bg=np.array([initial]*3+[1] if mask else [0,0,0,0],dtype=np.float32)
@@ -289,12 +310,14 @@ def replay(target,commands,size,initial=None,under=None,inputs=(),stroke_only=Fa
     cache={}
     styled=False
     for command in (json.loads(commands) if isinstance(commands,str) else commands):
+        if not mask and not inks.in_color(command):
+            continue
         kind,rgb,matrix,mirror,points,width,opacity=command[:7]
         tip=command[7] if len(command)>7 else None
         color=bg.copy()
         if rgb is not None:
-            linear=np.clip(np.array(rgb),0,1)
-            if not mask:
+            linear=np.asarray(rgb) if data else np.clip(np.array(rgb),0,1)
+            if not mask and not data:
                 linear=np.where(linear<=.0031308,12.92*linear,1.055*linear**(1/2.4)-.055)
             color[:3]=linear
             color[3]=1
@@ -343,7 +366,7 @@ def replay(target,commands,size,initial=None,under=None,inputs=(),stroke_only=Fa
                     hits+=1
     if not hits or (not stroke_only and under is None and not np.any(out!=bg)):
         return None
-    if stroke_only or (styled and not mask):
+    if stroke_only or ((styled or data) and not mask):
         # Paint images store straight alpha. Keep a soft edge from darkening twice.
         alpha=out[:,:,3:4]
         np.divide(out[:,:,:3],alpha,out=out[:,:,:3],where=alpha>0)
@@ -359,7 +382,9 @@ def recover(obj,row):
     paint=replay(target,row.paint_ops,size,inputs=row.inputs) if row.paint_ops else None
     if row.mask_ops and mask is None and paint is None and row.fill:
         raise ValueError("The marks do not hit this mesh. Copy the fill settings separately.")
-    if mask is None and paint is None:
+    material_only=paint is None and row.paint_ops and any(
+        any(k in inks.OTHER for k in inks.extra(cmd)) for cmd in json.loads(row.paint_ops))
+    if mask is None and paint is None and not material_only:
         raise ValueError("No marks recovered on this mesh. Try the original imported mesh or a larger map.")
     color=graph.packed(name+" • Recovered",paint,color=True,alpha=True) if paint is not None else None
     image=graph.packed(name+" • Recovered mask",mask) if mask is not None else None
@@ -367,6 +392,18 @@ def recover(obj,row):
     if row.fill and paint is None:
         apply_values(mat,row,layer)
     layer.source="RECOVERED"
+    if row.paint_ops:
+        mat.spp_ready=False
+        try:
+            count=inks.apply(target,row,layer,size)
+            if material_only:
+                layer.use_color=False
+                if not count and mask is None:
+                    mat.spp_layers.remove(0)
+                    raise ValueError("The material strokes did not reach this mesh")
+        finally:
+            mat.spp_ready=True
+            graph.build(mat)
     return layer
 
 

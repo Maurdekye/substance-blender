@@ -37,6 +37,12 @@ The 2D view follows the current paint target. It can show a mask, strokes, a sin
 - Copies include image pixels and internal mask links. Links to masks outside the copied branch use a snapshot. The add-on keeps its own clipboard, limited to 512 MiB per copy and cleared on file load.
 - Choose **Material strokes** to paint several enabled channels with a shared stroke image. Use the mask thumbnail to further limit those strokes. See [painting a raised seam](avatars.md#paint-a-raised-seam).
 
+## Paint a channel, a mask or a stroke
+
+A channel brush edits values. The mask icon beside a non-color channel creates separate coverage for that channel. Its strokes button edits where those values apply. Clicking the thumbnail of a channel with a uniform value and separate coverage targets its strokes directly. The layer’s own mask still limits the result.
+
+Select a folder to adjust its hue or add a light to the Base Color output. Select the root of a rebuilt stack for **Match saved channels**. Capture the difference before making edits. Reduce **Saved detail** on any channel where outlines of old markings survive your changes.
+
 ## Protect an area temporarily
 
 Start painting and click **Quick mask**. Paint black on the areas to protect. Red marks protected regions. Paint white to reopen an area. Click **Use mask** to resume painting through the selection. **Invert** exchanges protected and available areas. **Clear** removes the restriction. The mask menu can transfer coverage between a layer and the quick mask. A quick mask applies to brush strokes. It does not cut away already painted color.

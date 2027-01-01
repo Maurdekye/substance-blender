@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 from bpy.props import EnumProperty
 
-from . import channels, graph, mask_history, patterns, replay
+from . import channels, graph, mask_history, patterns, replay, inks
 
 
 def stroke_color(scene,reveal):
@@ -33,7 +33,8 @@ def color_ui(layout,mat,settings):
     if not canvas:
         return
     layer=graph.selected(mat)
-    if layer and (canvas in (layer.coverage,layer.mask) or any(i.image==canvas for i in layer.masks)):
+    if layer and (canvas in (layer.coverage,layer.mask) or any(i.image==canvas for i in layer.masks)
+                  or any(inks.coverage_image(layer,key)==canvas for key in inks.OTHER)):
         bar=layout.row(align=True)
         bar.operator("spp.material_strokes",text="White • reveal").mode="WHITE"
         bar.operator("spp.material_strokes",text="Black • hide").mode="BLACK"
@@ -95,7 +96,8 @@ class SPP_OT_material_strokes(bpy.types.Operator):
 
 
 def source(layer):
-    if layer.folder or not layer.paint or layer.source!="RECOVERED":
+    if layer.folder or layer.source!="RECOVERED" or not (
+            layer.paint or any(inks.coverage_image(layer,k) for k in inks.OTHER)):
         return
     result=mask_history.source_row(layer)
     if result and result[1].paint_ops:
@@ -124,7 +126,7 @@ def runs(row):
     previous=None
     for index,command in enumerate(commands):
         kind,ink=command[:2]
-        signature=(kind,ink)
+        signature=(kind,ink,inks.extra(command))
         if index in breaks or signature!=previous:
             groups.append((ink,kind,[]))
             previous=signature
@@ -143,8 +145,13 @@ def unpack(obj,layer):
     index=mat.spp_index
     if layers[index]!=layer:
         raise ValueError("Select the original paint row")
-    size,height=layer.paint.size
+    base=layer.paint or next(inks.coverage_image(layer,k) for k in inks.OTHER if inks.coverage_image(layer,k))
+    size,height=base.size
     groups=runs(row)
+    active=sum(flag for key,_,flag,*_ in graph.CHANNEL_INFO if getattr(layer,"use_"+key))
+    for ink,kind,commands in groups:
+        if ink is None and (inks.extra(commands[0]).get("erase",inks.ALL) & active) != active:
+            raise ValueError("This eraser targets individual channels. Edit their coverage on the layer")
     if len(groups)>256 or size!=height or size>4096 or (len(groups)+1)*size*size>128_000_000:
         raise ValueError("Too large to separate. Try a smaller reconstruction size")
     target=replay.Target(obj,recorded=not layer.original_uid)
@@ -159,17 +166,18 @@ def unpack(obj,layer):
         for i,(ink,kind,commands) in enumerate(groups):
             if ink is None and not parts:
                 continue
-            px=replay.replay(target,commands,size,inputs=row.inputs)
+            # Render the footprint even when the command did not write RGB.
+            px=replay.replay(target,[c[:8] for c in commands],size,inputs=row.inputs)
             if px is None or not px[:,:,3].any():
                 continue
             label="Eraser" if ink is None else "Polygon fill" if kind>=0 else "Paint"
             data=patterns.mask_pixels(px[:,:,3])
             image=graph.packed(name+f" • {label} {i+1}",data)
-            parts.append((ink,image,f"{i+1} • {label}"))
+            parts.append((ink,image,f"{i+1} • {label}",inks.extra(commands[0])))
         if not parts:
             raise ValueError("No contributing paint on the target mesh")
         # Copy once, keeping the old layer (including any hand edits) intact.
-        channels.duplicate(mat,replace_images={"paint":None},refresh=False)
+        channels.duplicate(mat,replace_images={"paint":None,**{"cover_"+k:None for k in inks.OTHER}},refresh=False)
         created=1
         mat.spp_ready=False
         root=layers[index]
@@ -184,7 +192,8 @@ def unpack(obj,layer):
         root.note="Recorded paint • Previous layer hidden below"
         depth=root.depth+1
         start=len(layers)
-        for ink,image,label in reversed(parts):
+        imported={k for _,_,cmds in groups for k in inks.extra(cmds[0]) if k in inks.OTHER}
+        for ink,image,label,fields in reversed(parts):
             item=layers.add()
             root,old=layers[index],layers[index+1]
             item.name=label
@@ -199,17 +208,20 @@ def unpack(obj,layer):
             else:
                 item.coverage=image
                 item.color=ink[:3]
-                item.use_color=old.use_color
+                item.use_color=old.use_color and not fields.get("skip",False)
                 for prop in ("adjust","hue","saturation","value"):
                     setattr(item,prop,getattr(old,prop))
                 for key,*_ in graph.CHANNEL_INFO[1:]:
+                    if key in imported and key not in fields:
+                        continue
                     if getattr(old,"use_"+key):
                         setattr(item,"use_"+key,True)
-                        setattr(item,key,getattr(old,key))
+                        setattr(item,key,fields[key] if key in fields and getattr(old,"map_"+key) else getattr(old,key))
                         setattr(item,"blend_"+key,getattr(old,"blend_"+key))
                         # Any channel images on the duplicate stay independent
                         # from the hidden original, shared across the new runs.
-                        setattr(item,"map_"+key,getattr(root,"map_"+key))
+                        if key not in fields:
+                            setattr(item,"map_"+key,getattr(root,"map_"+key))
         for j in range(len(parts)):
             layers.move(start+j,index+1+j)
             moved+=1

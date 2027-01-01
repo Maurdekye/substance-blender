@@ -3,7 +3,7 @@ import json
 import bpy
 import numpy as np
 from bpy.props import EnumProperty, FloatProperty, IntProperty, BoolProperty
-from . import graph, projection, patterns, replay, anchors, mask_history
+from . import graph, projection, patterns, replay, anchors, mask_history, modes
 
 
 GENERATORS=(("WHITE","White"),("BLACK","Black"),("BORDER","UV borders"),
@@ -57,23 +57,7 @@ def coverage(layer,parents=None,stop=None):
         if b.shape!=result.shape:
             raise ValueError("Mask images have different sizes")
         a=result
-        mode=item.blend
-        if mode=="ADD":
-            value=a+b
-        elif mode=="SUBTRACT":
-            value=a-b
-        elif mode=="MULTIPLY":
-            value=a*b
-        elif mode=="SCREEN":
-            value=a+b-a*b
-        elif mode=="DARKEN":
-            value=np.minimum(a,b)
-        elif mode=="LIGHTEN":
-            value=np.maximum(a,b)
-        elif mode=="DIFFERENCE":
-            value=abs(a-b)
-        else:
-            value=b
+        value=modes.values(item.blend,a,b)
         result=np.clip(a+amount*(value-a),0,1)
     return result
 

@@ -1,7 +1,7 @@
 """Turn a saved source outline into a switchable, editable layer group."""
 import json
 import bpy
-from . import graph, library, replay, effects, patterns
+from . import graph, library, replay, effects, patterns, inks, modes, lighting
 
 
 def convert_row(mat,target,row,size):
@@ -13,19 +13,41 @@ def convert_row(mat,target,row,size):
     layer.source="RECOVERED"
     layer.opacity=row.opacity
     notes=[]
+    painted_channels=0
     for key,*_ in graph.CHANNEL_INFO:
         setattr(layer,"opacity_"+key,row.get("strength_"+key,1))
+        if "blend_"+key in row:
+            code=row["blend_"+key]
+            value=modes.layer_mode(key,code)
+            setattr(layer,"blend" if key=="color" else "blend_"+key,value)
+            if code!=25:
+                notes.append(("Estimated" if value!="MIX" else "Unknown")+" "+key+" blend "+str(code))
     color=next((ref for ref in row.inputs if ref.role=="Color" and ref.image and ref.projection in (0,4,7)),None)
+    if layer.folder:
+        if "environment" in row:
+            lighting.from_source(mat,target,layer,size,row["environment"],notes)
+        if "hsv" in row:
+            layer.adjust=True
+            layer.hue,layer.saturation,layer.value=row["hsv"]
+            notes.append("HSV approximation")
     if not layer.folder:
         for key,*_ in graph.CHANNEL_INFO:
             setattr(layer,"use_"+key,key in row)
             if key in row:
                 setattr(layer,key,row[key])
+        # Painter combines ordinary height layers additively. A recorded
+        # per-channel override that we cannot translate stays at normal mix.
+        if "strength_height" not in row:
+            layer.blend_height="ADD"
         if row.height_pattern:
             data=json.loads(row.height_pattern)
             inv,balance,contrast=(data.pop(k) for k in ("invert","balance","contrast"))
             a=patterns.levels(patterns.pattern(size=size,target=target,**data),balance,contrast)
-            layer.map_height=graph.packed(layer.name+" • Height",patterns.mask_pixels(1-a if inv else a))
+            # Scalar values already carry a sign. For maps, mid-gray is zero.
+            signed=(1-2*a) if inv else (2*a-1)
+            if "height_blur" in row:
+                signed=patterns.blur(signed,min(64.,max(0.,row["height_blur"]*size)))
+            layer.map_height=graph.packed(layer.name+" • Height",patterns.mask_pixels(signed),floating=True)
             layer.use_height=True
             notes.append("Generated height approximation")
         if "hsv" in row:
@@ -49,14 +71,16 @@ def convert_row(mat,target,row,size):
         elif row.blank:
             layer.paint=graph.make_image(layer.name+" • Blank",size)
         elif row.paint_ops:
-            px=replay.replay(target,row.paint_ops,size,inputs=row.inputs)
+            commands=json.loads(row.paint_ops)
+            px=replay.replay(target,commands,size,inputs=row.inputs)
             if px is not None:
                 layer.paint=graph.packed(layer.name+" • Paint",px,color=True,alpha=True)
-            else:
+            painted_channels=inks.apply(target,row,layer,size,commands)
+            if not painted_channels and layer.paint is None:
                 notes.append("No paint hits")
         if layer.paint:
             layer.use_color=True
-        elif not row.fill and not layer.map_height:
+        elif not row.fill and not layer.map_height and not painted_channels:
             # Preserve the position and label without inventing a color.
             layer.visible=False
             notes.append("No supported source")
@@ -64,7 +88,7 @@ def convert_row(mat,target,row,size):
         px=effects.render_mask(row,target,size,notes)
         layer.mask=graph.packed(layer.name+" • Mask",px)
         layer.use_mask=row.mask_enabled
-    if row.has_effect and not row.height_pattern and "hsv" not in row:
+    if row.has_effect and not row.height_pattern and "hsv" not in row and not layer.light_normals:
         notes.append("Material parameters only" if "material_hint" in row else "Color effects omitted")
     layer.note=" • ".join(dict.fromkeys(notes))
     return layer
@@ -275,17 +299,9 @@ class SPP_OT_match(bpy.types.Operator):
                     and not layer.reference and context.mode=="OBJECT")
 
     def execute(self,context):
-        from .exporter import baker
-        mat=context.active_object.active_material
-        layer=graph.selected(mat)
-        size=layer.get("resolution",int(mat.spp_rebuild_size))
+        from .detail import capture
         try:
-            if size not in (256,512,1024,2048,4096):
-                raise ValueError("Unsupported baseline size")
-            with baker(context,mat,size) as read:
-                pixels=read("color",folder=mat.spp_index)
-            pixels[:,:,3]=1
-            layer.reference=graph.packed(mat.spp_set+" • Rebuild baseline",pixels,floating=True)
+            capture(context,context.active_object.active_material,["color"])
             self.report({"INFO"},"Saved color difference added. Reduce correction to check for retained detail.")
             return {"FINISHED"}
         except Exception as exc:

@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures, detail, inks, lighting
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -209,6 +209,9 @@ def start_paint(context, mat, mask, item=None, channel="color"):
             mat.spp_target = "MASK"
         elif channel == "coverage":
             mat.spp_target = "STROKES"
+        elif channel.startswith("cover_"):
+            mat.spp_target = "CHANNEL"
+            mat.spp_layer_channel = channel[6:]
         else:
             mat.spp_target = "CONTENT"
             mat.spp_layer_channel = channel
@@ -489,13 +492,10 @@ class SPP_PT_layers(bpy.types.Panel):
                     box.label(text=note,icon="INFO")
             if layer.source in {"REBUILD","OTHER"}:
                 box.operator("spp.discard_folder",icon="TRASH")
-            if layer.source=="REBUILD" and graph.get_image(m,1):
-                if layer.reference:
-                    box.prop(layer,"match",slider=True)
-                    box.label(text="Retains some original detail",icon="INFO")
-                else:
-                    box.operator("spp.match_color",icon="IMAGE_DATA")
-                    box.label(text="Use before editing this folder")
+            if layer.source=="REBUILD":
+                detail.draw(box,m,layer)
+            if layer.folder:
+                lighting.draw(box,layer)
             if layer.use_color or layer.folder:
                 box.prop(layer,"blend",text="")
             for key,label,*_ in (() if layer.folder else graph.CHANNEL_INFO):
@@ -511,6 +511,7 @@ class SPP_PT_layers(bpy.types.Panel):
                         op=row.operator("spp.channel",text="",icon="X")
                         op.channel=key
                         op.action="CLEAR"
+                    inks.draw(box,layer,key,label,row)
             if not layer.folder and layer.use_color:
                 box.prop(layer,"adjust")
                 if layer.adjust:
@@ -682,7 +683,7 @@ def menu(self,context):
     self.layout.operator("import_scene.painter_spp",text="Substance Painter Project (.spp)")
 
 
-CLASSES=(gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,

@@ -3,7 +3,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from . import graph, replay, library, effects, mesh_maps, tips, sets
+from . import graph, replay, library, effects, mesh_maps, tips, sets, inks
 from .project import load, open_project, walk, describe
 from .textures import CHANNELS, header, pixels
 
@@ -86,6 +86,7 @@ def source_rows(mat, data, bitmaps):
                 for key,_,flag,*_ in graph.CHANNEL_INFO:
                     if blend["channelTypes"] & flag:
                         row["strength_"+key]=blend["opacity"]
+                        row["blend_"+key]=int(blend.get("blendingMode",25))
             row.initial = bool(source.get("maskInitial",0))
             boundaries=[]
             row.paint_ops = replay.recipe(source.get("actions"),False,boundaries)
@@ -95,7 +96,7 @@ def source_rows(mat, data, bitmaps):
                 seen=set()
                 for command in json.loads(row.paint_ops):
                     rgb=command[1]
-                    if rgb and tuple(rgb) not in seen:
+                    if rgb and inks.in_color(command) and tuple(rgb) not in seen:
                         seen.add(tuple(rgb))
                         row.swatches.add().color=rgb[:3]
                         if len(seen)>=24:
@@ -109,6 +110,12 @@ def source_rows(mat, data, bitmaps):
                     continue
                 if action["_class"]=="DataActionFilterProcedural":
                     name,values=effects.settings(action.get("procedural") or {})
+                    if name=="baked_lighting_environment" and action.get("channelTypes",0) & 1:
+                        row["environment"]=[float(values.get(k,default)) for k,default in
+                                            (("horizontal_rotation",0),("vertical_rotation",0),
+                                             ("exposure",0),("ambient_occlusion_intensity",1))]
+                    if name=="blur" and action.get("channelTypes",0) & 2:
+                        row["height_blur"]=float(values.get("intensity",1))/256.
                     if name=="hsl_perceptive":
                         row["hsv"]=[values.get("hue",.5),2*values.get("saturation",.5),
                                     2*values.get("luminosity",.5)]

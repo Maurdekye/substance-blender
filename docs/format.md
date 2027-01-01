@@ -22,6 +22,33 @@ The importer records numeric instructions for selected fill and paint actions. O
 
 For common procedural sources the add-on reads exposed numeric parameters and builds its own approximations. [SubCraft’s procedural notes](https://github.com/Aalzard/subcraft/blob/main/docs/spp-procedurals.md) also describe parameter storage and the uncertainty around numeric blend identifiers. Adobe documents [Painter blending modes](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/blending-modes) and [layer stack operations](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/layerstack-module/navigation). The file format’s numeric values were not established from those APIs. Many saved effects and per-channel blending modes have no equivalent in this importer. Lighting filters, anchor dependencies, triplanar sampling, grid deformation and exact layer isolation are incomplete or omitted.
 
+## Validation for v0.10.0
+
+Blender 5.1.2 for Windows ran 35 focused tests from the release ZIP. The project comparison checked all 67 maps in the table, including each saved-detail correction. Additional runs on project copies exercised the layer stack, recorded paint and mask actions, snapshots, manual assignment, mesh maps, brush inputs, image mapping and retargeting. A graphical test selected an independent Roughness mask in the Painter workspace and checked the lighting controls on a three-material jacket.
+
+### Reading layers and brushes
+
+- The importer records exposed uniform brush values, per-action channel flags and supported erasers. It assigns a separate grayscale image when a channel’s footprint differs from Base Color. That image replaces color alpha for the channel. The layer mask, shared material brush coverage and opacity then apply. A channel-only eraser can be replayed without erasing color. Separating that action into independent rows is unsupported.
+- [Adobe’s height guide](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/painting/advanced-channel-painting/height-map-painting) describes signed additive height. The importer now preserves signed brush values and interprets some procedural grayscale sources as signed height. A custom blend can override the default.
+- Layer mode numbers are estimates. The mapping in [modes.py](../io_scene_spp/modes.py) draws on comparisons with local projects and [SubCraft’s observations](https://github.com/Aalzard/subcraft/blob/2f235b5029882f3802634aa6f246f6ba7ac1326e/crates/app/src/spp_stack.rs). For example, treating layer mode 2 as Hard Light helped on one set. Applying the layer table to masks made its color error worse. Mask codes 2, 4 and 29 currently use a Multiply approximation. Imported settings are editable. These trials cannot establish the original enumeration.
+- The folder light estimates a directional term and a constant reflection. It uses a stored object normal map when present, otherwise geometry sampled in UV space at up to 1024 px. A stored occlusion map can modulate its result. Only neutral source rotation was observed. Material shading, custom HDR environments, directional reflections and exact light placement are outside this model.
+- Saved detail freezes the initial unlit reconstructed output per channel in a floating-point image. At full strength, the mixer adds the saved cache and subtracts the frozen output from the current reconstruction. This explains why the initial comparison can be close even when an action is missing. The frozen difference can leave ghosts after edits.
+
+### Measured differences from the stored maps
+
+The same six distinct private copies and 67 maps as in v0.9.0 were compared with Blender 5.1.2 at 256 px on occupied UVs. The first three columns of measurements summarize the per-map mean absolute errors for the editable reconstruction. The last two show the largest per-map mean error with saved detail fully enabled before editing, and with the saved cache alone. Base Color and Emission use sRGB. Normals use encoded RGB components. Height is signed.
+
+| Channel | Maps | Rebuilt mean | Rebuilt median | Rebuilt worst | Matched worst | Saved worst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base Color | 16 | 0.05961 | 0.05107 | 0.13316 | 0.00065 | 0.00013 |
+| Roughness | 13 | 0.04069 | 0.03251 | 0.16629 | 0.00009 | 0.00006 |
+| Metallic | 13 | 0.00000 | 0.00000 | 0.00004 | 0.00001 | 0.00000 |
+| Height | 14 | 0.09713 | 0.07311 | 0.28692 | 0.00042 | 0.00019 |
+| Normal | 10 | 0.01554 | 0.01035 | 0.04229 | 0.00009 | 0.00009 |
+| Emission | 1 | 0.00000 | 0.00000 | 0.00000 | 0.00000 | 0.00000 |
+
+The single Emission example was black. Opacity and ambient occlusion corrections were checked on synthetic data only. Values are rounded to five decimals. These figures compare the imported cache with the Blender graph and say little about files outside this sample. They measure no rendered lighting or behavior after edits.
+
 ## Validation for v0.9.0
 
 - Blender 5.1.2 for Windows ran 31 focused tests from the release ZIP. The panel harness checked 106 property bindings and 33 operator types. The importer opened eight local files at a 256 px cap and rebuilt the assigned stacks on the active object. These included a duplicate and a separate example. Private files stay outside this repository.

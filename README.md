@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.9.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.10.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.9.0/substance-blender-0.9.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.10.0/substance-blender-0.10.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
@@ -68,6 +68,15 @@ In Object Mode, set **Pick region → Image color**. Use the saved Base Color, t
 
 Use **View** to inspect a channel or the selected layer’s stroke coverage through an unlit shader. Mask preview takes priority. Height displays zero as mid-gray before display color management. Choose **Material** again before rendering or sharing the scene. The channel view changes the material’s output across its users. Texture export always reads the original channels.
 
+### Paint one channel’s coverage
+
+For example, paint a glossy stripe over a matte sleeve without changing its color.
+
+1. Add a fill. Disable Base Color, enable Roughness and set it low. Give the layer a black mask and paint white where you want the stripe. Every enabled channel on this layer uses the layer mask.
+2. To vary one channel independently, click the mask icon beside that channel’s brush. A new grayscale image starts from the color image’s alpha, or white on a solid fill. Paint black to hide part of that channel, white to bring it back. The layer mask and shared material brush coverage still apply.
+3. The **Roughness strokes** button returns to that coverage. The ordinary brush beside Roughness edits the value itself. **Stroke coverage** in View shows the selected channel’s separate coverage when present, otherwise the shared material strokes or paint alpha. It excludes the layer mask.
+4. Click the unlink icon to drop the separate coverage. The channel will again cover the entire layer footprint. This can reveal a value across the whole texture set on a solid fill.
+
 ### Place a decal or paint through a stencil
 
 1. In Object Mode, open **Decals & Stencils**. Select a loaded image or use the folder button to load and pack a PNG or other supported image.
@@ -116,7 +125,7 @@ The new brush inherits the active Draw brush’s falloff and paint settings. Rec
 
 On a mesh with multiple imported materials, **Rebuild missing sets** uses the active set’s requested resolution for each missing stack, skips existing rebuilds and returns to the current material slot. **Hide rebuilds** and **Show rebuilds** switch all the rebuilt folders on that object. The controls affect other objects sharing those materials as well.
 
-**Edit recorded color marks** by selecting a rebuilt paint layer in Object Mode and clicking **Separate Recorded Paint**. A new folder contains editable colors with individual stroke images. It keeps a copy of the layer mask. The original layer is hidden immediately below. Select a child to change its color, paint more coverage, add other channels or add another mask.
+**Edit recorded paint** by selecting a rebuilt paint layer in Object Mode and clicking **Separate Recorded Paint**. A new folder contains individual stroke images and supported brush values. Reimport older projects to include recorded roughness, height and other material marks. A single value stays editable as a constant. Several values can form an image, and a channel with different marks gets separate coverage. A channel-only eraser can remain in the rebuilt image and prevent separation of that layer. It keeps a copy of the layer mask. The original layer is hidden immediately below. Select a child to change its color, paint more coverage, add other channels or add another mask.
 
 An eraser becomes a folder with an inverted mask that clips earlier marks. To turn the eraser off, disable that folder’s mask. Hiding the folder hides all the earlier marks inside it as well. To restore the previous result, hide the Actions folder and reveal the original layer. This replays the recorded instructions, so hand edits made to the original paint pixels stay on the hidden backup. Reimport in v0.7 or later to retain action boundaries. The operation can skip empty marks and split a multicolor action into several rows. Soft edges may blend differently.
 
@@ -125,7 +134,9 @@ An eraser becomes a folder with an inverted mask that clips earlier marks. To tu
 The mask starts with its recorded initial value after unpacking. Use the eye controls to check each step. Separated eraser steps restore the mask’s recorded initial value where they apply. Some original filters become live Levels or inversion. Other effects may be approximated, flattened or skipped. Enable **Before unpacking** to restore the previous base, including any brush edits, with your added masks still applied above that base. Keep a copy of the scene before merging or removing masks.
 
 - Rebuilding reconstructs nested folders, visibility, many scalar and color fills, mask images, UV bitmap fills, selected projected images, polygon fills, brush marks and some 3D paths. It also approximates a subset of material values, mask generators and filters. The info icon flags approximations and omitted inputs. Unsupported layers may be hidden placeholders.
-- **Match Saved Colors** on the rebuilt folder captures the current reconstruction and adds the difference from the saved base color. Use it immediately after rebuilding, before editing. The slider sets how much of that difference to keep. It can retain unwanted detail after hiding or recoloring a source layer. Lower the slider to inspect the raw reconstruction. The operation does not reconstruct any missing strokes or correct other channels.
+- **Match saved channels** captures the difference between the live rebuilt folder and each available saved map. Run it immediately after rebuilding, before editing. For one channel, select it above the stack and use **Match … only**. The capture adds packed floating-point images to the scene. Large batches over 512 MiB must be split or rebuilt at a smaller size.
+- **Saved detail** toggles those corrections together. Use the individual sliders to reduce unwanted traces after editing or hiding a layer. The × removes all corrections. The difference is frozen and cannot recover missing source actions.
+- Use **Add baked lighting** on a folder to apply an adjustable diffuse light and reflection to Base Color. You can rotate the light, change its tilt, adjust exposure or fade the effect. Refresh after changing normal or ambient occlusion mesh maps. Without an object-space normal map it uses the mesh. The effect goes into exported Base Color. Turn it off for an unlit texture. The optional folder color adjustment also affects export.
 - **Pack original layer images** during import keeps supported bitmap inputs, including some masks, brush images and stencils. Select a source row and use **New layer** for an independent copy or **Use as stamp** for projection. The source image size is capped at 4096 px or the import limit, whichever is smaller.
 - Supported UV image fills have **Edit mapping as copy**. For embedded planar color or mask inputs, try **Place at recorded position** to create a new movable box on the active mesh. The original position is approximate and can miss when the mesh is in another coordinate system. On a separately posed avatar, use **Use as stamp** and place it again by hand.
 - **Copy solid values to new fill** reuses exposed constants. **Recover marks as new layer** replays supported strokes and clicks without their effects. Both can be used directly above the saved composite.
@@ -190,8 +201,12 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/quick_test.py
 .\test.ps1 -Script tests/gesture_test.py
 .\test.ps1 -Script tests/tool_test.py
+.\test.ps1 -Script tests/detail_test.py
+.\test.ps1 -Script tests/ink_test.py
+.\test.ps1 -Script tests/modes_test.py
+.\test.ps1 -Script tests/lighting_test.py
 ```
 
-To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. Use `tests/binding_import_test.py` for manual slot matching and color picking on a shifted copy, and `tests/snapshot_import_test.py` to compare eight baked channels across reloads. Use `tests/import_workspace_test.py` for import-time reconstruction and UV diagnostics, and `tests/parity_test.py` to compare saved and rebuilt channels on occupied UVs. No project files are distributed.
+To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. Use `tests/binding_import_test.py` for manual slot matching and color picking on a shifted copy, and `tests/snapshot_import_test.py` to compare eight baked channels across reloads. Use `tests/import_workspace_test.py` for import-time reconstruction and UV diagnostics, and `tests/parity_test.py` to compare saved and rebuilt channels on occupied UVs. Add `-Inputs '--correct'` to the latter to check saved-detail correction. No project files are distributed.
 
 Independent project. See [credits and references](io_scene_spp/CREDITS.txt).
