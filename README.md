@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.7.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.8.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.7.0/substance-blender-0.7.0.zip) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.8.0/substance-blender-0.8.0.zip) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
@@ -26,6 +26,10 @@ When upgrading, keep your old scenes. Reimport an `.spp` in a new scene for all 
 | Separate objects | One object per distinct embedded mesh name. Parts sharing the same material use one texture set. |
 | Active mesh • matching slots | Keep an existing Blender mesh and armature. Exact material names with saved maps receive new object-level materials. Unmatched and uncached slots stay as they were. Check the UV layout beforehand. This option changes material assignments on the active object. |
 
+If names differ, first import the project as a **New mesh**. Select the existing avatar and the desired material slot. In Object Mode, choose **Assign Painter Set to Slot**. Select the source object and set in the dialog. This uses the current UV map without moving geometry, copying the rig or renaming anything. Confirm that both UV layouts match.
+
+The default makes an independent copy of the working images and layers. Saved caches, source images, mesh maps and imported instructions remain shared as reference data. A live projector handle stays on the original object. Turn on **Share edits with the source** only if both objects should use the same material and canvases. Changes then affect all its users, including during painting. Use **Show previous material** or **Show assigned set** to switch versions. Keep the slot order stable when using these comparisons.
+
 Separate objects and matching slots can keep a copy of the original UV geometry per material as a data block outside the scene. **Replay on recorded mesh** uses it to reconstruct marks made with Painter’s original camera, even on a shifted or posed avatar. Turn it off to use the active mesh. This requires matching UVs. The toggle affects the next reconstruction or recovery.
 
 The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection, or increase the cap to retain larger maps. Choose the import size before painting. New layer size controls subsequent paint images and masks. Large projects can block the UI while decoding and packing. If automatic normal orientation looks inverted, import again with the other normal setting.
@@ -45,6 +49,14 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 - Painting targets one material at a time. On a multi-material mesh the panel selects the active slot’s faces. Use **Exit painting** to restore the prior face selection. Linked mesh instances need single-user mesh data for this selection. Always check the canvas name above the brush controls before painting. Use the Mirror switches for symmetrical painting.
 - Masks and paint live in UV space. Overlapping UVs share paint. The current editor expects one 0–1 UV tile. Use the same UV map for display and painting.
 
+### Pick a color on the model
+
+In Object Mode, set **Pick region → Image color**. Use the saved Base Color, the selected layer’s paint image or a loaded Color ID mesh map. The picker samples the underlying image at the clicked UV, before scene lighting or layer adjustments. It cannot sample a solid swatch. To work from the current mixture of layers, bake a snapshot first.
+
+- **Pick to recolor** creates a new masked fill. Change its base color. The Color blend mode keeps the underlying brightness. Choose Normal for a solid replacement, especially on black or white areas. Color ID picks already use Normal.
+- **Add mask**, **Subtract** and **Replace** apply the range to the active layer. Increase **Tolerance** to include more shades. Increase **Feather** for a gentler transition at the edge of the range. Set **Limit** to one face, a UV island or a connected part to protect similar colors elsewhere.
+- The result is a paintable mask image. Pick again after changing the settings. Overlapping UVs still share pixels. A source set to Layer image needs a selected layer with actual color pixels.
+
 ### Paint several channels in one stroke
 
 1. Click **New material brush layer** in Object Mode. Pick a Draw brush. The new layer starts with Base Color and Roughness enabled. Choose the color and roughness on the layer, then add metallic, height or other channels as needed.
@@ -60,6 +72,8 @@ Use **View** to inspect a channel or the selected layer’s stroke coverage thro
 2. Choose **Place color decal**, **Brightness** or **Alpha**. Brightness multiplies intensity by transparency. Alpha uses transparency alone. Use a transparent PNG for a cutout.
 3. Hover over the active material. The outline shows the projected area. Scroll for size, Shift-scroll for rotation, click to place, or press Esc to cancel. Adjust **Depth / width** to reduce projection through thin surfaces.
 4. A decal becomes a new editable image layer. A stencil creates a new transparent layer with a projected mask. Click **Paint** to brush through it. The mask hides out-of-shape pixels non-destructively, so disabling it can reveal paint outside the stencil.
+
+**Use a movable screen stencil** when you want to brush through an image over the view. Enter Texture Paint, select a Draw brush and choose an image under **Brush Tips**. Under **Stencil fixed to the screen**, click **Brightness** or **Alpha**. A new local brush uses the image as a screen-space [Blender texture mask](https://docs.blender.org/manual/en/5.0/sculpt_paint/brush/texture.html). With Blender’s default keymap, hold Alt and drag with the right mouse button to move it. Add Shift to scale or Ctrl to rotate. The panel also has numeric controls, overlay opacity and **Center and fit**. Paint normally. A stencil stays fixed to the view when the mesh moves. Choose **Restore prior brush** or another brush to stop. The local stencil brush can be reused.
 
 **Reposition a stamp** by selecting its layer in Object Mode and choosing **Edit placement**. Move, rotate and scale the projector box with G, R and S. The box’s local Z axis controls depth. **Apply as copy** projects the original image again and keeps the previous layer hidden as a backup. Hand edits to the reprojected image or stencil mask stay in that backup. **Reset box** returns to the last applied position. **Back to mesh** hides the helper without applying it.
 
@@ -132,6 +146,12 @@ Choose **Avatar textures** to write five PNGs together. These are base color wit
 
 Blender’s Cycles CPU baker evaluates the layer mixer on a temporary UV plane. Base color and emission are sRGB PNGs. Scalar outputs and normals use raw values. Height is a 16-bit PNG with zero at mid-gray. Normal maps are OpenGL by default, with an option to flip green for DirectX. Normal and height export separately. The viewport’s height bump is not included in the normal PNG. All channels clip to the PNG range. Export covers a single UV tile without scene lighting.
 
+### Bake a lighter material for further edits
+
+In Object Mode with a layered material, choose **Bake Editable Snapshot**. Pick a size and optional UV padding. Cycles bakes the eight material channels into packed images on a new material in this slot. Add fresh layers above those images. This can reduce the number of image textures the viewport must display at once. Switch back with **Show previous material** to edit the original stack. Later changes to either version stay on that version. Both materials remain in the scene, so saving can take more space.
+
+Height and normal use floating-point images. The other channels use 8-bit images and clip to their displayable range. A snapshot does not include scene lighting, bump in the normal map, or the preview shader. Source reconstruction controls and the imported mesh maps stay with the original material.
+
 ## Develop and test
 
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
@@ -159,8 +179,12 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/paint_history_test.py
 .\test.ps1 -Script tests/material_brush_test.py
 .\test.ps1 -Script tests/blend_test.py
+.\test.ps1 -Script tests/color_pick_test.py
+.\test.ps1 -Script tests/slot_test.py
+.\test.ps1 -Script tests/snapshot_test.py
+.\test.ps1 -Script tests/screen_test.py
 ```
 
-To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. No project files are distributed.
+To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. Use `tests/binding_import_test.py` for manual slot matching and color picking on a shifted copy, and `tests/snapshot_import_test.py` to compare eight baked channels across reloads. No project files are distributed.
 
 Independent project. See [credits and references](io_scene_spp/CREDITS.txt).

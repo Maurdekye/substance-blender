@@ -3,13 +3,14 @@ import bpy
 import numpy as np
 from bpy.props import EnumProperty, IntProperty
 from bpy_extras import view3d_utils as views
-from . import graph, mask_tools, patterns, replay
+from . import graph, mask_tools, patterns, replay, color_pick
 from .projection import fragments
 
 
 KINDS=[("FACE","Face","The clicked polygon"),("ISLAND","UV island","Connected UV edges"),
        ("MESH","Connected part","Triangles sharing edges by position"),
-       ("OBJECT","Object","Active material on this object")]
+       ("OBJECT","Object","Active material on this object"),
+       ("COLOR","Image color","Pick matching image pixels at the clicked UV")]
 
 
 def mask_for_face(obj,face,size,kind):
@@ -61,7 +62,8 @@ class SPP_OT_pick(bpy.types.Operator):
     bl_label="Pick Mask on Model"
     bl_description="Click the active material to add a paintable region mask. Shift-click subtracts"
     bl_options={"UNDO","BLOCKING"}
-    action: EnumProperty(items=[("ADD","Add",""),("SUBTRACT","Subtract",""),("MIX","Replace","")])
+    action: EnumProperty(items=[("ADD","Add",""),("SUBTRACT","Subtract",""),("MIX","Replace",""),
+                               ("NEW","Recolor","Create a fill using the sampled color range")])
 
     @classmethod
     def poll(cls,context):
@@ -76,8 +78,9 @@ class SPP_OT_pick(bpy.types.Operator):
         self.object=context.active_object
         self.slot=self.object.active_material_index
         self.kind=self.object.active_material.spp_pick_mode
-        self.area.header_text_set("Pick a face on "+self.object.active_material.spp_set+
-                                  "   •   Shift subtracts   •   Esc cancels")
+        prompt="Pick a color on " if self.kind=="COLOR" else "Pick a face on "
+        hint="" if self.action=="NEW" else "   •   Shift subtracts"
+        self.area.header_text_set(prompt+self.object.active_material.spp_set+hint+"   •   Esc cancels")
         context.window.cursor_modal_set("EYEDROPPER")
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
@@ -104,11 +107,15 @@ class SPP_OT_pick(bpy.types.Operator):
             ray=views.region_2d_to_vector_3d(self.region,self.view,mouse)
             obj=self.object.evaluated_get(context.evaluated_depsgraph_get())
             inv=obj.matrix_world.inverted()
-            hit,_,_,face=obj.ray_cast(inv@start,inv.to_3x3()@ray)
+            hit,point,_,face=obj.ray_cast(inv@start,inv.to_3x3()@ray)
             if not hit or face<0 or obj.data.polygons[face].material_index!=self.slot:
                 self.report({"WARNING"},"Pick a visible face of the active material")
                 return {"RUNNING_MODAL"}
-            fill(obj,face,self.kind,"SUBTRACT" if event.shift else self.action,self.object.active_material)
+            action="SUBTRACT" if event.shift and self.action!="NEW" else self.action
+            if self.kind=="COLOR":
+                color_pick.fill(obj,self.object.active_material,face,point,action)
+            else:
+                fill(obj,face,self.kind,action,self.object.active_material)
             self.cancel(context)
             return {"FINISHED"}
         except Exception as exc:
@@ -154,6 +161,10 @@ class SPP_OT_transfer(bpy.types.Operator):
 
 def pick_ui(layout,mat):
     layout.prop(mat,"spp_pick_mode",text="Pick region")
+    if mat.spp_pick_mode=="COLOR":
+        color_pick.draw(layout,mat)
+        if not color_pick.source(mat):
+            return
     row=layout.row(align=True)
     row.operator("spp.pick_mask",text="Add mask").action="ADD"
     row.operator("spp.pick_mask",text="Subtract").action="SUBTRACT"

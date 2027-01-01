@@ -37,7 +37,25 @@ def activate(context,brush):
         context.scene.spp_prior_brush=previous
 
 
-def create(context,name,coverage,tip=None):
+def fit(context,brush):
+    if not brush or brush.library or not brush.get("spp_local_tip") or not brush.mask_texture:
+        raise ValueError("Select a local stencil brush")
+    area=context.area
+    if not area or area.type!="VIEW_3D":
+        area=next((a for a in context.screen.areas if a.type=="VIEW_3D"),None)
+    region=next((r for r in area.regions if r.type=="WINDOW"),None) if area else None
+    if not region:
+        raise ValueError("Open a 3D viewport first")
+    w,h=brush.mask_texture.image.size
+    if not min(w,h):
+        raise ValueError("Missing stencil image")
+    scale=.35*min(region.width/w,region.height/h)
+    brush.mask_stencil_pos=(region.width*.5,region.height*.5)
+    brush.mask_stencil_dimension=(max(1,w*scale),max(1,h*scale))
+    brush.mask_texture_slot.angle=0
+
+
+def create(context,name,coverage,tip=None,screen=False):
     base=context.tool_settings.image_paint.brush
     if not base or base.image_brush_type!="DRAW":
         raise ValueError("Choose a Draw brush such as Paint Hard first")
@@ -61,7 +79,12 @@ def create(context,name,coverage,tip=None):
             brush.asset_mark()
         brush.texture=None
         brush.mask_texture=texture
-        brush.mask_texture_slot.mask_map_mode="VIEW_PLANE"
+        brush.mask_texture_slot.mask_map_mode="STENCIL" if screen else "VIEW_PLANE"
+        brush.use_secondary_overlay=screen
+        if screen:
+            brush.use_secondary_overlay_override=False
+            brush.mask_overlay_alpha=45
+            fit(context,brush)
         brush.mask_texture_slot.angle=0
         brush.mask_texture_slot.use_rake=False
         brush.mask_texture_slot.use_random=False
@@ -87,6 +110,9 @@ class SPP_OT_tip(bpy.types.Operator):
     bl_description="Create or select a local Blender brush. New tips use the current Draw brush as a starting point"
     bl_options={"UNDO"}
     mode: EnumProperty(items=[("ALPHA","Stamp transparency",""),("LUMA","Stamp brightness",""),
+                              ("SCREEN_LUMA","On-screen brightness stencil",""),
+                              ("SCREEN_ALPHA","On-screen alpha stencil",""),
+                              ("FIT","Center and fit stencil",""),
                               ("SOURCE","Recorded tip",""),("LOCAL","Existing tip",""),
                               ("RESTORE","Restore previous brush","")])
     index: IntProperty(min=0)
@@ -105,6 +131,8 @@ class SPP_OT_tip(bpy.types.Operator):
                 if bpy.ops.brush.asset_activate(**previous)!={"FINISHED"}:
                     raise ValueError("Select the prior brush in the asset shelf")
                 context.scene.spp_prior_brush=""
+            elif self.mode=="FIT":
+                fit(context,context.tool_settings.image_paint.brush)
             elif self.mode=="LOCAL":
                 activate(context,bpy.data.brushes.get((self.brush_name,None)))
             elif self.mode=="SOURCE":
@@ -115,8 +143,10 @@ class SPP_OT_tip(bpy.types.Operator):
             else:
                 if not mat.spp_stamp:
                     raise ValueError("Choose a stamp image first")
-                data=tips.channel(mat.spp_stamp,self.mode=="ALPHA")
-                create(context,mat.spp_stamp.name,data)
+                data=tips.channel(mat.spp_stamp,self.mode.endswith("ALPHA"))
+                screen=self.mode.startswith("SCREEN_")
+                name=("Stencil • " if screen else "")+mat.spp_stamp.name
+                create(context,name,data,screen=screen)
             return {"FINISHED"}
         except (RuntimeError,ValueError,IndexError,KeyError,TypeError,AttributeError) as exc:
             self.report({"WARNING"},str(exc)[:180])
@@ -157,8 +187,18 @@ class SPP_PT_tips(bpy.types.Panel):
             layout.label(text=brush.name,icon="BRUSH_DATA")
             if brush.get("spp_local_tip"):
                 layout.prop(brush,"spacing")
-                layout.prop(brush.mask_texture_slot,"angle",text="Tip angle")
-                layout.prop(brush.mask_texture_slot,"use_rake",text="Follow stroke")
+                if brush.mask_texture_slot.mask_map_mode=="STENCIL":
+                    box=layout.box()
+                    box.label(text="Screen stencil")
+                    box.prop(brush,"mask_stencil_pos",text="Position")
+                    box.prop(brush,"mask_stencil_dimension",text="Size")
+                    box.prop(brush.mask_texture_slot,"angle",text="Rotation")
+                    box.prop(brush,"use_secondary_overlay",text="Show overlay")
+                    box.prop(brush,"mask_overlay_alpha",text="Overlay opacity",slider=True)
+                    box.operator("spp.brush_tip",text="Center and fit").mode="FIT"
+                else:
+                    layout.prop(brush.mask_texture_slot,"angle",text="Tip angle")
+                    layout.prop(brush.mask_texture_slot,"use_rake",text="Follow stroke")
                 row=layout.row(align=True)
                 row.prop(brush,"use_pressure_size",text="Pressure size",toggle=True)
                 row.prop(brush,"use_pressure_strength",text="Strength",toggle=True)
@@ -172,6 +212,10 @@ class SPP_PT_tips(bpy.types.Panel):
             row=layout.row(align=True)
             row.operator("spp.brush_tip",text="Brightness").mode="LUMA"
             row.operator("spp.brush_tip",text="Alpha").mode="ALPHA"
+            layout.label(text="Stencil fixed to the screen")
+            row=layout.row(align=True)
+            row.operator("spp.brush_tip",text="Brightness").mode="SCREEN_LUMA"
+            row.operator("spp.brush_tip",text="Alpha").mode="SCREEN_ALPHA"
         if mat.spp_source and mat.spp_source_index<len(mat.spp_source):
             row=mat.spp_source[mat.spp_source_index]
             if row.tip_settings:

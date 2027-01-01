@@ -12,8 +12,9 @@ files = ["__init__.py", "archive.py", "document.py", "graph.py", "importer.py",
          "mesh_bake.py", "mesh_maps.py", "projectors.py", "stencils.py",
          "anchors.py", "pick.py", "tips.py", "brush_assets.py", "padding.py",
          "mask_history.py", "fills.py", "selection.py", "paint_history.py", "blending.py",
+         "color_pick.py", "slot_tools.py", "snapshot.py",
          "CREDITS.txt"]
-out = root / "dist" / "substance-blender-0.7.0.zip"
+out = root / "dist" / "substance-blender-0.8.0.zip"
 out.parent.mkdir(exist_ok=True)
 assert set(files)=={p.name for p in package.glob('*.py')}|{'CREDITS.txt'}
 with ZipFile(out, "w") as z:

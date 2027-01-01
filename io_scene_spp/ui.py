@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -325,6 +325,7 @@ class SPP_PT_layers(bpy.types.Panel):
         ob=context.active_object
         if ob and ob.type=="MESH" and len(ob.material_slots)>1:
             layout.template_list("MATERIAL_UL_matslots","spp",ob,"material_slots",ob,"active_material_index",rows=3)
+        slot_tools.draw(layout,context,ob)
         if not m:
             if context.scene.spp_clip.active:
                 layout.operator("spp.clip_strokes",text="Restore prior stencil").mode="OFF"
@@ -438,6 +439,8 @@ class SPP_PT_layers(bpy.types.Panel):
         base=graph.get_image(m,1)
         summary=f"{base.size[0]} px • " if base else ""
         layout.label(text=summary+str(sum(bool(graph.get_image(m,f)) for f in graph.CHANNELS))+" maps")
+        if m.spp_layers and context.mode=="OBJECT":
+            layout.operator("spp.bake_snapshot",icon="RENDER_STILL")
         button(layout,"SAVE","Pack edits now","PACKAGE")
         layout.operator("spp.export_maps",icon="EXPORT")
 
@@ -574,6 +577,7 @@ def menu(self,context):
 
 
 CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+         snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
          channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
@@ -588,6 +592,15 @@ PROPS={
     "spp_source":CollectionProperty(type=SPP_Source),
     "spp_source_index":IntProperty(default=0),
     "spp_pick_mode":EnumProperty(items=pick.KINDS,default="ISLAND"),
+    "spp_pick_source":EnumProperty(name="Image source",items=[
+        ("SAVED","Saved Base Color","Use the project’s base-color cache"),
+        ("LAYER","Layer image","Use this layer’s color image before masks or adjustments"),
+        ("ID","Color ID map","Use the first loaded color ID mesh map")]),
+    "spp_pick_limit":EnumProperty(name="Color region",items=[
+        ("ALL","Entire image","Include all pixels in the first UV tile"),*pick.KINDS[:3]]),
+    "spp_tolerance":FloatProperty(name="Tolerance",default=.06,min=0,max=1.733,soft_max=.5),
+    "spp_feather":FloatProperty(name="Feather",default=.03,min=0,max=1.733,soft_max=.5),
+    "spp_sample":FloatVectorProperty(name="Last sample",subtype="COLOR",size=3,min=0,max=1),
     "spp_show_targets":BoolProperty(name="Try marks on another set"),
     "spp_project_faces":EnumProperty(name="Project onto",items=graph.PROJECT_FACES,default="VISIBLE"),
     "spp_stamp":PointerProperty(name="Projection source",type=bpy.types.Image),
@@ -617,6 +630,7 @@ def register():
         bpy.utils.register_class(cls)
     for name,prop in PROPS.items():
         setattr(bpy.types.Material,name,prop)
+    bpy.types.Object.spp_bindings=CollectionProperty(type=slot_tools.SPP_SlotBinding)
     bpy.types.Text.spp_unassigned=CollectionProperty(type=SPP_Unassigned)
     bpy.types.Text.spp_unassigned_index=IntProperty(min=0)
     bpy.types.Scene.spp_prior_brush=StringProperty(options={"HIDDEN"})
@@ -633,6 +647,7 @@ def unregister():
             stencils.clear(scene)
     del bpy.types.Scene.spp_prior_brush
     del bpy.types.Scene.spp_clip
+    del bpy.types.Object.spp_bindings
     del bpy.types.Text.spp_unassigned_index
     del bpy.types.Text.spp_unassigned
     bpy.types.TOPBAR_MT_file_import.remove(menu)

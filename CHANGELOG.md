@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.8.0
+
+- Paint through a movable screen stencil. Use brightness or transparency, move, rotate or resize the overlay and save the brush with the scene.
+- Assign a set from another object to an avatar slot with a different name. Copy editable images by default or share the source material. Switch between the previous and assigned versions.
+- Click a source color on the model to create a recolor layer or an editable mask. Use a saved base color, layer image or color ID map. Restrict the selection to a face, island or mesh part.
+- Bake eight packed channels into a new material and paint fresh layers above it. The original editable stack remains available on the same slot.
+
 ## 0.7.0
 
 - Recolor recorded paint in separate child layers. Erasers clip the earlier marks with editable folder masks. A hidden original preserves the previous paint pixels.

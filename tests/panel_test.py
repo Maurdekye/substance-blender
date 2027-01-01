@@ -6,7 +6,7 @@ import bpy
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import io_scene_spp as addon
-from io_scene_spp import ui,graph
+from io_scene_spp import ui,graph,slot_tools
 addon.register()
 seen=set()
 links=set()
@@ -44,6 +44,9 @@ class Layout:
     separator=label
 
     def operator(self,name,**kwargs):
+        if "icon" in kwargs:
+            icons=bpy.types.UILayout.bl_rna.functions["operator"].parameters["icon"].enum_items
+            assert kwargs["icon"] in icons.keys(),(name,kwargs["icon"])
         return Button(name)
 
 
@@ -98,9 +101,21 @@ assert bpy.ops.spp.edit(action="MASK")=={"FINISHED"}
 panels()
 assert bpy.ops.spp.brush_tip(mode="ALPHA")=={"FINISHED"}
 panels()
+assert bpy.ops.spp.brush_tip(mode="SCREEN_ALPHA")=={"FINISHED"}
+panels()
 assert bpy.ops.spp.brush_tip(mode="RESTORE")=={"FINISHED"}
 bpy.ops.spp.edit(action="EXIT")
-assert {"spp.unpack_paint","spp.material_strokes","spp.unpack_mask","spp.image_fill","spp.make_mask","spp.brush_tip","spp.project",
+mat.spp_pick_mode="COLOR"
+mat.spp_pick_source="LAYER"
+panels()
+other=bpy.data.materials.new("Extra set")
+graph.initialize(other,{},(.5,.5,.5))
+obj.data.materials[1]=other
+slot_tools.bind(obj,other)
+panels()
+assert bpy.ops.spp.compare_slot()=={"FINISHED"}
+panels()
+assert {"spp.bake_snapshot","spp.bind_set","spp.compare_slot","spp.unpack_paint","spp.material_strokes","spp.unpack_mask","spp.image_fill","spp.make_mask","spp.brush_tip","spp.project",
         "spp.export_maps","spp.bitmap","spp.copy_unassigned"}<=links
 addon.unregister()
 print("PASS sidebar data bindings",len(seen),"properties",len(links),"operators")

@@ -12,6 +12,12 @@ These examples use the Painter sidebar in Blender 5.1. Start in Object Mode, use
 | Change an original layer or mask | Open **Original Painter Stack** and rebuild at 256 or 512 px for a quick check. Rebuild at the intended size before doing detailed work. |
 | Start from a Blender mesh | Select an object with UVs and click **New Painter Material**. This assigns a fresh shader to the current slot. |
 
+## Match an avatar with different slot names
+
+1. Import the project as a new mesh. Keep it in the scene for the moment.
+2. Select the rigged avatar and choose the destination slot in the Painter panel. Click **Assign Painter Set to Slot**. Choose the imported object and its source texture set.
+3. Leave **Share edits with the source** off to keep your paint separate. Check UV placement around eyes, seams and clothing. Compare with **Show previous material** and return using **Show assigned set**. Changing the object’s slot does not replace the shared mesh.
+
 ## Recolor just one part
 
 1. Select the object and choose its material slot. Add a **Fill layer**. Set the base color. Turn on Roughness or Metallic if the finish should change as well.
@@ -19,6 +25,12 @@ These examples use the Painter sidebar in Blender 5.1. Start in Object Mode, use
 3. For hand-drawn coverage, start with a **Black mask** on a fresh fill. Click **Paint mask**. White reveals the fill. Black hides it. When multiple mask images exist, select the one you intend to change and choose **Paint selected mask**.
 4. Use **Preview mask only** to inspect coverage and turn it off to check the material. **Exit painting** restores the prior face selection and any temporary stencil.
 5. Add a second fill, such as a different finish. In **Mask Layers & Filters**, choose **Link another mask** and select the first fill. Paint on the source to update both layers. **Make independent** freezes the link if the second finish needs its own shape.
+
+## Recolor a saved detail when its original layer is unavailable
+
+Choose **Pick region → Image color**. Set **Sample** to **Saved Base Color** and **Limit** to **UV island**. Click **Pick to recolor**, then click the marking on your avatar. Adjust the new layer’s color. Use Normal blending if the original is nearly black. Choose **Preview mask only** and paint its mask to refine a boundary. If you need broader coverage, increase Tolerance and use Replace on the layer.
+
+To select colors from the edited result instead, first use **Bake Editable Snapshot**. The snapshot has a new saved Base Color and seven other packed channels. **Show previous material** returns to the original editable stack.
 
 ## Paint a raised seam
 
@@ -33,6 +45,10 @@ These examples use the Painter sidebar in Blender 5.1. Start in Object Mode, use
 2. Use **First surface** to keep the badge on the visible side. If it reaches a nearby surface outside the sleeve, reduce **Depth / width** before projecting. Check the back of the sleeve and any overlapping UV islands.
 3. For an existing placement, choose **Edit placement**. Move the box with G, rotate with R and scale with S. Use **Apply as copy** to preserve the previous image on a hidden layer. Check the original and revised layers before deleting either.
 4. To paint your own color into the badge shape instead, project an **Alpha** stencil. Click **Paint** and then **Clip strokes to selected mask**. This limits actual brush writes to a snapshot of the mask. Click the clip control again after editing the mask.
+
+## Brush through a movable stencil
+
+Start **Paint strokes** or **Paint mask** and select a Draw brush. In **Brush Tips**, load an image. Under **Stencil fixed to the screen**, choose **Alpha** for transparency or **Brightness** for a black and white design. Use Alt and the right mouse button to drag it over the model. Add Shift to resize or Ctrl to turn it. These are the default key bindings. If the stencil moves out of view, click **Center and fit**. Paint, then choose **Restore prior brush**.
 
 ## Add a fabric texture
 
