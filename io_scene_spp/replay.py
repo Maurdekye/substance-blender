@@ -86,8 +86,12 @@ def recipe(stack,mask):
 
 
 class Target:
-    def __init__(self,obj):
-        co,self.uv=geometry(obj.data,obj.active_material_index)
+    def __init__(self,obj,recorded=False):
+        mat=obj.active_material
+        if recorded and mat and mat.spp_original_pose and mat.spp_recording:
+            co,self.uv=geometry(mat.spp_recording,0)
+        else:
+            co,self.uv=geometry(obj.data,obj.active_material_index)
         if not len(co):
             raise ValueError("No faces for this material")
         self.co=co[:,:,(0,2,1)].astype(float)
@@ -297,7 +301,7 @@ def replay(target,commands,size,initial=None,under=None):
 def recover(obj,row):
     mat=obj.active_material
     size=int(mat.spp_size)
-    target=Target(obj)
+    target=Target(obj,recorded=True)
     name=row.name.split("  [")[0]
     mask=replay(target,row.mask_ops,size,row.initial) if row.mask_ops else None
     paint=replay(target,row.paint_ops,size) if row.paint_ops else None

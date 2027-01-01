@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.2.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.3.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.2.0/substance-blender-0.2.0.zip) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.3.0/substance-blender-0.3.0.zip) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
@@ -16,7 +16,7 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 
 To start on an existing Blender model without an `.spp`, select a UV mesh and use **New Painter Material** in the Painter sidebar. This assigns a new material to the active slot and starts with the old material’s diffuse color. An existing shader network stays on the old material. Save a copy of your scene first.
 
-Upgrading from 0.1? Reimport an `.spp` in a new scene to populate the new source records. Older `.blend` files lack some source information.
+When upgrading, keep your old scenes. Reimport an `.spp` in a new scene for all new source records. Existing 0.2 scenes can load mesh maps for imported sets through the Mesh Maps panel. Only newly placed decals and stencils have a stored projector.
 
 ### Import destinations
 
@@ -25,6 +25,8 @@ Upgrading from 0.1? Reimport an `.spp` in a new scene to populate the new source
 | New mesh | A single triangulated mesh in Painter space, with UV sets, normals and material slots. This mesh has no avatar rig, shape keys or animation. |
 | Separate objects | One object per distinct embedded mesh name. Parts sharing the same material use one texture set. |
 | Active mesh • matching slots | Keep an existing Blender mesh and armature. Exact material names with saved maps receive new object-level materials. Unmatched and uncached slots stay as they were. Check the UV layout beforehand. This option changes material assignments on the active object. |
+
+Separate objects and matching slots can keep a copy of the original UV geometry per material as a data block outside the scene. **Replay on recorded mesh** uses it to reconstruct marks made with Painter’s original camera, even on a shifted or posed avatar. Turn it off to use the active mesh. This requires matching UVs. The toggle affects the next reconstruction or recovery.
 
 The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection, or increase the cap to retain larger maps. Choose the import size before painting. New layer size controls subsequent paint images and masks. Large projects can block the UI while decoding and packing. If automatic normal orientation looks inverted, import again with the other normal setting.
 
@@ -36,7 +38,7 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 - Start with a white or black mask. Paint on it, invert it or disable it. For part-specific coverage, add a layer without a mask, enter Edit Mode, select faces on the active material and use **Mask From Selected Faces**. Return to Object Mode to paint.
 - **Mask Layers & Filters** adds paintable images to the base mask, including UV borders, position, noise, wear, stitches and geometric patterns. Choose how each image combines with the result above it. Extra masks apply from top to bottom. A black base needs Add, Screen or Replace to reveal a new pattern. **Paint selected mask** targets one image. **Merge into base mask** flattens the visible masks before the whole-mask invert switch.
 - Filters such as Levels, Blur, Outline and Grow create a snapshot of the current combined mask in Replace mode. Edit or hide that image, or delete it and generate a new one after changing lower inputs. Generated patterns and filter snapshots are raster images.
-- Painting targets one material at a time. On a multi-material mesh the panel selects the active slot’s faces. Use **Exit painting** to restore the prior face selection. Linked mesh instances need single-user mesh data for this selection. Always check the canvas name above the brush controls before painting.
+- Painting targets one material at a time. On a multi-material mesh the panel selects the active slot’s faces. Use **Exit painting** to restore the prior face selection. Linked mesh instances need single-user mesh data for this selection. Always check the canvas name above the brush controls before painting. Use the Mirror switches for symmetrical painting.
 - Masks and paint live in UV space. Overlapping UVs share paint. The current editor expects one 0–1 UV tile. Use the same UV map for display and painting.
 
 ### Place a decal or paint through a stencil
@@ -46,7 +48,18 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 3. Hover over the active material. The outline shows the projected area. Scroll for size, Shift-scroll for rotation, click to place, or press Esc to cancel. Adjust **Depth / width** to reduce projection through thin surfaces.
 4. A decal becomes a new editable image layer. A stencil creates a new transparent layer with a projected mask. Click **Paint** to brush through it. The mask hides out-of-shape pixels non-destructively, so disabling it can reveal paint outside the stencil.
 
-Projection rasterizes onto UVs at placement time. Reposition by undoing and placing again. It uses the evaluated mesh and a front-facing depth slab. Nearby overlapping faces can also receive the projection. Apply the decal in the intended pose. Quad-view and nonuniform object scale can affect placement.
+**Reposition a stamp** by selecting its layer in Object Mode and choosing **Edit placement**. Move, rotate and scale the projector box with G, R and S. The box’s local Z axis controls depth. **Apply as copy** projects the original image again and keeps the previous layer hidden as a backup. Hand edits to the reprojected image or stencil mask stay in that backup. **Reset box** returns to the last applied position. **Back to mesh** hides the helper without applying it.
+
+**Limit actual brush strokes** by entering Texture Paint on a layer or channel, then choosing **Clip strokes to selected mask**. This freezes the selected mask, including its extra masks and inversion, in Blender’s native stencil. With a stamp selected you can instead clip to brightness or alpha across the UV square. Black blocks paint, white passes it and gray reduces strength. To refresh the stencil after a change, click the clipping button again. Choose **Restore prior stencil** or **Exit painting** in the sidebar when finished. Leaving Texture Paint through another menu can leave the temporary stencil active.
+
+Projection rasterizes onto UVs at placement time. It uses the evaluated mesh and a front-facing depth slab. Nearby overlapping faces can also receive the projection. Apply the decal in the intended pose. Quad-view and nonuniform object scale can affect placement.
+
+### Work with mesh maps
+
+1. To load baked maps from a project, choose a **Mesh map cap** during import or open **Mesh Maps → Read Mesh Maps From .spp** later for the active texture set. The default skips these extra images for speed. The loader recognizes project-embedded color ID, ambient occlusion, curvature, object normals, position, thickness and tangent normals. It leaves previously loaded entries in place.
+2. To make new maps on an existing avatar, choose **Bake Mesh Maps**. Select the maps and resolution. Object normals and position use Painter’s Y-up axes, relative to the object. Curvature is an estimate from neighboring vertices. Occlusion uses hemisphere rays. Thickness measures distance to the next surface along the inward normal. The last two use faces on the evaluated object across its material slots, up to 1024 px. Large meshes can take time. Use separate UV islands with no overlap for unambiguous results.
+3. Select an entry and choose **As mask**. Try Green for vertical position, Convex edges or Concave edges for curvature, or Match color ID for a color region. Adjust threshold, contrast or blur. Existing masks receive another paintable image. With no layer selected, the operator creates a new fill.
+4. **New layer** makes an independent copy. Tangent normals and ambient occlusion go to their respective material channels. Other inputs become color images for inspection and editing. Enable **Multiply AO in preview** to see the AO contribution.
 
 ### What survives from Painter
 
@@ -56,6 +69,7 @@ Projection rasterizes onto UVs at placement time. Reposition by undoing and plac
 - **Match Saved Colors** on the rebuilt folder captures the current reconstruction and adds the difference from the saved base color. Use it immediately after rebuilding, before editing. The slider sets how much of that difference to keep. It can retain unwanted detail after hiding or recoloring a source layer. Lower the slider to inspect the raw reconstruction. The operation does not reconstruct any missing strokes or correct other channels.
 - **Pack original layer images** during import keeps supported bitmap inputs, including some masks, brush images and stencils. Select a source row and use **New layer** for an independent copy or **Use as stamp** for projection. The source image size is capped at 4096 px or the import limit, whichever is smaller.
 - **Copy solid values to new fill** reuses exposed constants. **Recover marks as new layer** replays supported strokes and clicks without their effects. Both can be used directly above the saved composite.
+- Stroke colors are available as swatches when present. Click **+** beside a swatch to create a fill in that color with a black mask and paint the mask white. This lets you redraw a feature if the recorded stroke missed the embedded geometry.
 - Blender’s Text Editor contains a report named **SPP •** followed by the project name. A texture set with no saved maps starts with a fallback color. Rebuild it to see what recorded actions are available.
 
 The importer doesn’t execute compiled Substance graphs. Smart materials, geometry masks, projection warping, brush-tip shapes, pressure, anchors, lighting effects and Painter’s channel blend rules can differ or be omitted. Large stacks, multi-tile projects and other file variants may fail or be incomplete. The original rig, animation and shape keys are absent from a new mesh.
@@ -76,8 +90,11 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/stroke_test.py
 .\test.ps1 -Script tests/mask_test.py
 .\test.ps1 -Script tests/export_test.py
+.\test.ps1 -Script tests/projector_test.py
+.\test.ps1 -Script tests/clip_test.py
+.\test.ps1 -Script tests/mesh_test.py
 ```
 
-To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. No project files are distributed.
+To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. No project files are distributed.
 
 Independent project. See [credits and references](io_scene_spp/CREDITS.txt).

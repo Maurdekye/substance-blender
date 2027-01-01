@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.3.0
+
+- Read project mesh maps at import or on demand for an individual texture set. Bake new position, object normals, curvature, ambient occlusion and thickness maps. Use maps for channel layers and ID, edge, position or intensity masks.
+- Transform placed decals and stencils using a projector box. Apply as a new copy and keep the previous layer hidden.
+- Limit actual strokes with a snapshot of a mask or UV image, then restore the previous stencil. Add mirror controls to the sidebar.
+- Replay marks in the original coordinate system when matching an existing avatar or splitting the mesh into separate objects. Reuse recorded paint colors as masked fills.
+
 ## 0.2.0
 
 - Rebuild editable layers, paint targets, masks and folders from supported source records. Compare the result with the saved composite or capture a base-color correction before editing.

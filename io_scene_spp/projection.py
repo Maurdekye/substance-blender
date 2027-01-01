@@ -152,6 +152,8 @@ def place(obj, mesh, frame, mode):
         out=graph.make_image("Stencil paint",size)
         layer=graph.add_layer(mat,"Stencil • "+image.name,paint=out,mask=mask)
     layer.source=mode
+    from .projectors import remember
+    remember(layer,image,frame)
     return layer
 
 

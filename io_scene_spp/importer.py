@@ -3,12 +3,12 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from . import graph, replay, library, effects
+from . import graph, replay, library, effects, mesh_maps
 from .project import load, open_project, walk, describe
 from .textures import CHANNELS, header, pixels
 
 
-def new_mesh(context, title, parts, materials, report):
+def geometry_data(title, parts, materials, report):
     removed=0
     for p in parts:
         _, keep = np.unique(p.triangles,axis=0,return_index=True)
@@ -17,7 +17,6 @@ def new_mesh(context, title, parts, materials, report):
     if removed:
         report.write(f"\n{title}: omitted {removed} identical duplicate triangles for Blender.")
     mesh = bpy.data.meshes.new(title)
-    obj = bpy.data.objects.new(title,mesh)
     for material in materials:
         mesh.materials.append(material)
     coords = np.concatenate([part.vertices for part in parts])
@@ -36,7 +35,8 @@ def new_mesh(context, title, parts, materials, report):
     mesh.loops.foreach_set("vertex_index",tri.ravel())
     mesh.polygons.add(len(tri))
     mesh.polygons.foreach_set("loop_start",np.arange(0,tri.size,3,dtype=np.int32))
-    indices = np.repeat(np.array([p.material for p in parts],np.int32),[len(p.triangles) for p in parts])
+    slots=[p.material if materials else 0 for p in parts]
+    indices = np.repeat(np.array(slots,np.int32),[len(p.triangles) for p in parts])
     mesh.polygons.foreach_set("material_index",indices)
     mesh.update(calc_edges=True)
     for i in range(max(len(p.uv_sets) for p in parts)):
@@ -49,12 +49,18 @@ def new_mesh(context, title, parts, materials, report):
         mesh.uv_layers[0].active_render = True
     if mesh.validate(verbose=False):
         raise ValueError("Embedded mesh failed validation")
-    if all(p.normals is not None for p in parts):
+    if materials and all(p.normals is not None for p in parts):
         normals = np.concatenate([p.normals for p in parts])[:,(0,2,1)].copy()
         normals[:,1] *= -1
         mesh.polygons.foreach_set("use_smooth",np.ones(len(tri),dtype=np.bool_))
         mesh.normals_split_custom_set_from_vertices(normals.tolist())
     mesh.update()
+    return mesh,indices
+
+
+def new_mesh(context, title, parts, materials, report):
+    mesh,indices=geometry_data(title,parts,materials,report)
+    obj=bpy.data.objects.new(title,mesh)
     context.collection.objects.link(obj)
     obj.active_material_index = max(range(len(materials)), key=lambda i: (
         bool(graph.get_image(materials[i],1)), np.count_nonzero(indices==i)))
@@ -82,6 +88,15 @@ def source_rows(mat, data, bitmaps):
                         row["strength_"+key]=blend["opacity"]
             row.initial = bool(source.get("maskInitial",0))
             row.paint_ops = replay.recipe(source.get("actions"),False)
+            if row.paint_ops:
+                seen=set()
+                for command in json.loads(row.paint_ops):
+                    rgb=command[1]
+                    if rgb and tuple(rgb) not in seen:
+                        seen.add(tuple(rgb))
+                        row.swatches.add().color=rgb[:3]
+                        if len(seen)>=24:
+                            break
             effects.record_mask(row,source.get("maskActions"))
             row.blank = not row.folder and not any(replay.actions(source.get("actions")))
             # Retain solid fill settings for a reusable editable layer.
@@ -130,7 +145,7 @@ def destinations(context, project, target):
     return found
 
 
-def apply(context, path, cap, target, normals, inputs=True):
+def apply(context, path, cap, target, normals, inputs=True, maps=0):
     with open_project(path) as archive:
         project = load(archive)
         dest = destinations(context,project,target)
@@ -151,6 +166,7 @@ def apply(context, path, cap, target, normals, inputs=True):
                          ("DirectX." if directx else "OpenGL."))
             bitmaps=library.Library(archive,cap,report,inputs)
             budget=0
+            map_pixels=0
             for step,(index,slots) in enumerate(dest.items()):
                 wm.progress_update(step)
                 source=project.materials[index]
@@ -162,6 +178,20 @@ def apply(context, path, cap, target, normals, inputs=True):
                 mat.spp_set=name
                 mat.spp_uid=str(source.uid)
                 source_rows(mat,data,bitmaps)
+                mat["spp_dx"]=directx
+                if target in {"MATCH","PARTS"}:
+                    # Keep the original set's UV faces for project-space ray casts.
+                    # This data block has no scene object or material references.
+                    parts=[p for p in project.surfaces if p.material==index]
+                    if parts and any(row.paint_ops or row.masked or row.height_pattern or
+                                     any(r.projection in (4,7) for r in row.inputs) for row in mat.spp_source):
+                        mat.spp_recording=geometry_data("Recorded • "+name,parts,[],report)[0]
+                if maps and "resources" in archive.group(archive.root):
+                    if map_pixels+7*maps*maps<=128_000_000:
+                        resources=archive.group(archive.group(archive.root)["resources"])
+                        map_pixels+=maps*maps*mesh_maps.unpack(archive,resources,data,mat,maps,directx)
+                    else:
+                        report.write(f"\nMesh map memory limit on {name}. Use Read Mesh Maps on that set.")
                 textures={}
                 for flag,addr in project.cache.get(source.uid,{}).items():
                     if flag not in CHANNELS:

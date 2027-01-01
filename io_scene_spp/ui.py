@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -17,7 +17,35 @@ def material(context):
         return obj.active_material
 
 
+class SPP_Swatch(bpy.types.PropertyGroup):
+    color: FloatVectorProperty(name="Recorded color",size=3,subtype="COLOR",min=0,max=1)
+
+
+class SPP_OT_swatch(bpy.types.Operator):
+    bl_idname="spp.source_color"
+    bl_label="Use Recorded Color"
+    bl_description="Make a fill with this stroke color and a black mask. Paint the mask white to reveal it"
+    bl_options={"UNDO"}
+    index: IntProperty(min=0)
+
+    @classmethod
+    def poll(cls,context):
+        return bool(material(context) and context.mode=="OBJECT")
+
+    def execute(self,context):
+        mat=material(context)
+        row=mat.spp_source[mat.spp_source_index]
+        if self.index>=len(row.swatches):
+            return {"CANCELLED"}
+        name=row.name.split("  [")[0]+" • Repaint"
+        image=graph.make_image(name+" • Mask",int(mat.spp_size),0)
+        layer=graph.add_layer(mat,name,mask=image)
+        layer.color=row.swatches[self.index].color
+        return {"FINISHED"}
+
+
 class SPP_Source(bpy.types.PropertyGroup):
+    swatches: CollectionProperty(type=SPP_Swatch)
     inputs: CollectionProperty(type=library.SPP_Input)
     depth: IntProperty()
     folder: BoolProperty()
@@ -48,6 +76,8 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
     size: EnumProperty(name="Maximum map size",items=SIZES+[("8192","8192 px","High memory usage")],default="2048")
     inputs: BoolProperty(name="Pack original layer images",default=True,
                          description="Keep embedded bitmaps, masks and brush images alongside saved maps")
+    maps: EnumProperty(name="Mesh map cap",items=[("0","Skip mesh maps","Load later in the Mesh Maps panel")]+mesh_maps.SIZES,
+                       default="0")
     normals: EnumProperty(name="Normal format",items=[
         ("AUTO","Infer from project","Interpret normalMapSyscoord 0 as DirectX and 1 as OpenGL"),
         ("DX","DirectX","Invert green for Blender"),("GL","OpenGL","Use green as stored")])
@@ -58,7 +88,7 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
 
     def execute(self,context):
         try:
-            obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals,self.inputs)
+            obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals,self.inputs,int(self.maps))
         except Exception as exc:
             traceback.print_exc()
             self.report({"ERROR"},f"Cannot read project: {str(exc)[:230]}")
@@ -72,6 +102,7 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
 
 
 def end_paint(context):
+    stencils.clear(context.scene)
     if context.mode=='PAINT_TEXTURE':
         bpy.ops.object.mode_set(mode="OBJECT")
     obj=context.active_object
@@ -254,12 +285,17 @@ class SPP_PT_layers(bpy.types.Panel):
 
     def draw(self,context):
         layout=self.layout
+        if projectors.find(context.active_object):
+            projectors.draw(layout,context.active_object)
+            return
         layout.operator("import_scene.painter_spp",text="Import .spp",icon="IMPORT")
         m=material(context)
         ob=context.active_object
         if ob and ob.type=="MESH" and len(ob.material_slots)>1:
             layout.template_list("MATERIAL_UL_matslots","spp",ob,"material_slots",ob,"active_material_index",rows=3)
         if not m:
+            if context.scene.spp_clip.active:
+                layout.operator("spp.clip_strokes",text="Restore prior stencil").mode="OFF"
             layout.label(text="Choose a UV mesh or import a project.")
             layout.operator("spp.new_material",icon="MATERIAL")
             return
@@ -275,7 +311,10 @@ class SPP_PT_layers(bpy.types.Panel):
                 layout.prop(prefs if prefs.use_unified_color else settings.brush,"color",text="Brush")
                 layout.prop(prefs if prefs.use_unified_size else settings.brush,"size",text="Radius")
                 layout.prop(prefs if prefs.use_unified_strength else settings.brush,"strength",slider=True)
+            stencils.paint_ui(layout,context,m)
             button(layout,"EXIT","Exit painting","BACK")
+        elif context.scene.spp_clip.active:
+            button(layout,"EXIT","Restore prior stencil","BACK")
         layout.prop(m,"spp_size")
         row=layout.row(align=True)
         button(row,"PAINT","Paint layer","BRUSH_DATA")
@@ -296,6 +335,8 @@ class SPP_PT_layers(bpy.types.Panel):
             box=layout.box()
             if m.spp_preview and not layer.mask:
                 box.prop(m,"spp_preview",text="Turn off mask preview",toggle=True)
+            if layer.stamp:
+                box.operator("spp.projector",text="Edit placement",icon="EMPTY_DATA").action="EDIT"
             box.prop(layer,"opacity",slider=True)
             if layer.note:
                 for note in layer.note.split(" • "):
@@ -403,6 +444,8 @@ class SPP_PT_reference(bpy.types.Panel):
     def draw(self,context):
         m=material(context)
         layout=self.layout
+        if m.spp_recording:
+            layout.prop(m,"spp_original_pose")
         if not any(layer.source=="REBUILD" for layer in m.spp_layers):
             layout.prop(m,"spp_rebuild_size")
             layout.operator("spp.rebuild_stack",icon="FILE_REFRESH")
@@ -420,6 +463,15 @@ class SPP_PT_reference(bpy.types.Panel):
                         op=bar.operator("spp.bitmap",text=label)
                         op.index=idx
                         op.action=action
+            if row.swatches:
+                layout.label(text="Repaint with a recorded color")
+                grid=layout.grid_flow(columns=3,align=True)
+                for i,swatch in enumerate(row.swatches):
+                    bar=grid.row(align=True)
+                    sw=bar.row(align=True)
+                    sw.enabled=False
+                    sw.prop(swatch,"color",text="")
+                    bar.operator("spp.source_color",text="",icon="ADD").index=i
             if row.paint_ops or row.mask_ops:
                 button(layout,"RECOVER","Recover marks as new layer","BRUSH_DATA")
                 layout.label(text="Approximate • omits effects")
@@ -434,11 +486,14 @@ def menu(self,context):
     self.layout.operator("import_scene.painter_spp",text="Substance Painter Project (.spp)")
 
 
-CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Source,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
-         projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
+CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+         stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
          channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
-         SPP_PT_layers,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference)
+         mesh_maps.SPP_MeshMap,mesh_maps.SPP_UL_mesh_maps,mesh_maps.SPP_OT_bake,mesh_maps.SPP_OT_mesh_load,
+         mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference)
 PROPS={
+    "spp_mesh_maps":CollectionProperty(type=mesh_maps.SPP_MeshMap),
+    "spp_mesh_index":IntProperty(min=0),
     "spp_layers":CollectionProperty(type=graph.SPP_Layer),
     "spp_preview":BoolProperty(name="Preview mask only",update=graph.mask_preview),
     "spp_index":IntProperty(default=0,update=graph.mask_preview),
@@ -450,6 +505,9 @@ PROPS={
     "spp_angle":FloatProperty(name="Angle",default=0,subtype="ANGLE"),
     "spp_display_ao":BoolProperty(name="Multiply AO in preview",update=graph.rebuild),
     "spp_ready":BoolProperty(default=False),
+    "spp_recording":PointerProperty(type=bpy.types.Mesh),
+    "spp_original_pose":BoolProperty(name="Replay on recorded mesh",default=True,
+        description="Use the original set geometry when recovering saved marks in a matching UV layout"),
     "spp_set":StringProperty(),
     "spp_uid":StringProperty(),
     "spp_rebuild_size":EnumProperty(name="Rebuild size",items=SIZES,default="512"),
@@ -464,12 +522,17 @@ def register():
         bpy.utils.register_class(cls)
     for name,prop in PROPS.items():
         setattr(bpy.types.Material,name,prop)
+    bpy.types.Scene.spp_clip=PointerProperty(type=stencils.SPP_Clip)
     bpy.types.TOPBAR_MT_file_import.append(menu)
     bpy.app.handlers.save_pre.append(pack_edits)
 
 
 def unregister():
     bpy.app.handlers.save_pre.remove(pack_edits)
+    for scene in bpy.data.scenes:
+        if not scene.library:
+            stencils.clear(scene)
+    del bpy.types.Scene.spp_clip
     bpy.types.TOPBAR_MT_file_import.remove(menu)
     for name in PROPS:
         delattr(bpy.types.Material,name)

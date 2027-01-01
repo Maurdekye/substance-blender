@@ -91,7 +91,7 @@ class SPP_OT_rebuild(bpy.types.Operator):
         wm.progress_begin(0,len(mat.spp_source))
         mat.spp_ready=False
         try:
-            target=replay.Target(obj)
+            target=replay.Target(obj,recorded=True)
             root=mat.spp_layers.add()
             root.name="Rebuilt • "+mat.spp_set
             root.folder=True
