@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.15.0
+
+- Stay in Polygon Fill for repeated edits. Select faces, triangles, islands or connected geometry in 3D or 2D, with linked highlights in Split. Drag a box, quad loop, band or patch. Undo each fill separately.
+- Fill paint images, masks, material strokes, channel coverage and quick masks. The first fill on a uniform layer creates a mask. Adjust opacity, blending, edge smoothing, symmetry and hit testing.
+- Use a working UV map for newly imported sets whose first map has no area and whose alternate has usable coordinates. Keep the original maps. Offer **Fix UVs** for a separate Blender unwrap where needed.
+- Use a private mesh depth pass for live fills and decals in material preview, including when Blender’s viewport depth attachment is empty.
+
 ## 0.14.0
 
 - Drag from the shelf to the model, UV canvas, texture sets and layer rows. Drop a material onto an existing fill to preserve its mask. Drop a brush onto a mask thumbnail to paint it.

@@ -174,6 +174,8 @@ class SPP_OT_asset(bpy.types.Operator):
 
 
 def apply(context,mat,tab,key):
+    from . import region_tool
+    region_tool.stop(context)
     if bpy.ops.spp.shelf_asset(tab=tab,key=key)=={"FINISHED"} and tab.startswith("IMAGE"):
         if workspace.viewport(context):
             bpy.ops.spp.project("INVOKE_DEFAULT",True,mode="DECAL")

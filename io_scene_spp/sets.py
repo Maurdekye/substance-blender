@@ -270,6 +270,7 @@ def draw(layout, obj):
         row.alert = True
         row.label(text="No surface area in UVs", icon="ERROR")
         row.operator("spp.texture_set", text="", icon="FILE_REFRESH").action = "CHECK"
+        layout.operator("spp.generate_uv",text="Prepare paint UVs",icon="UV")
     if not visible(obj, i):
         layout.operator("spp.texture_set", text="Show active set", icon="HIDE_ON").action = "VISIBLE"
 

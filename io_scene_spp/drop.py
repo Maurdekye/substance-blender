@@ -150,6 +150,8 @@ def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
     elif not ((tab == "BRUSH" and key in shapes.TIPS) or (tab == "STENCIL" and key in shapes.STAMPS)):
         raise ValueError("This asset is unavailable")
 
+    from . import region_tool
+    region_tool.stop(ctx)
     if (dest.obj != ctx.active_object or dest.slot != dest.obj.active_material_index or
             not sets.visible(dest.obj,dest.slot)):
         sets.choose(ctx,dest.obj,dest.slot,resume=False)

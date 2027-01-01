@@ -23,6 +23,11 @@ def _project(co,matrix,mirror):
         transform=transform@np.array(mirror).reshape(4,4)
     inverse=np.linalg.inv(transform)
     clip=co@inverse[:3]+inverse[3]
+    return project_clip(clip)
+
+
+def project_clip(clip):
+    """Clip homogeneous mesh triangles, retaining their source indices."""
     near=clip[:,:,3]+clip[:,:,2]
     far=clip[:,:,3]-clip[:,:,2]
     viable=(near.max(1)>=0)&(far.max(1)>=0)

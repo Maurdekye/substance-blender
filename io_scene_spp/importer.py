@@ -261,6 +261,9 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                                                if s.material in created)
             for current in (objects if target in {"NEW","PARTS"} else [obj]):
                 unusable=sets.uv_audit(current)
+                if unusable and target in {"NEW","PARTS"}:
+                    from . import uv_repair
+                    unusable = uv_repair.recover(current,unusable,report)
                 for index in sorted(unusable):
                     if index < len(current.material_slots):
                         report.write("\nNo usable UV area on " + current.name + " • " +

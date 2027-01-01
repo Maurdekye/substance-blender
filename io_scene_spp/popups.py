@@ -79,7 +79,8 @@ def section(layout, ctx, name):
     elif name == "NAME" and layer:
         layout.prop(layer,"name",text="")
     elif name == "COLOR":
-        color(layout,interface.brush_prop(ctx,"color"),"color")
+        from . import region_paint
+        color(layout,region_paint.brush(ctx),"color")
         layout.operator("spp.tool", text="Swap colors    X", icon="ARROW_LEFTRIGHT").action="INVERT"
     elif name == "BASE" and layer:
         color(layout,layer,"color")
@@ -110,8 +111,8 @@ def section(layout, ctx, name):
     elif name == "ASSETS":
         surface.shelf(layout,ctx)
     elif name == "POLYGON":
-        layout.prop(mat,"spp_pick_mode",expand=True)
-        layout.operator("spp.tool",text="Pick on model").action="POLYGON"
+        from . import region_ui
+        region_ui.popup(layout,ctx,mat)
     else:
         layout.label(text="Select a layer first")
 

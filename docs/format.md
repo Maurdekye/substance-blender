@@ -16,7 +16,7 @@ This is a read-only implementation for a subset of Painter projects. No Adobe SD
 
 Painter mesh positions are treated as normalized Y-up coordinates. Node transforms, skinning and original scene units are not reconstructed. Exact repeated triangles with identical vertex order are discarded, and the count is added to the import report. Use an existing Blender avatar if you need its original geometry or armature.
 
-The first stored UV map is used for a new mesh. Matching the cache row index to increasing V yielded lower color differences across most measured UV seams. This supports the orientation but is not a ground-truth comparison with Painter. The automatic normal format interprets `normalMapSyscoord = 0` as DirectX and 1 as OpenGL. Green is flipped for DirectX. Unwritten normals become flat and empty roughness pixels use a neutral fallback. Height drives Blender bump with a small fixed distance. Studio lighting, height scale, color management and material defaults can change the final appearance.
+A new mesh starts with the first stored UV map. As of v0.15, an entirely collapsed set can use another stored layout on a separate working map. The alternative must have finite coordinates in the first tile and nonzero UV area for at least 95% of that set’s triangles. The importer chooses the highest count and retains each original layout. This is a heuristic for missing coordinates. It makes no automatic UV changes to an existing avatar. When no usable alternate is available, **Fix UVs** can create a new layout using Blender's Smart UV Project. That requires a free UV layer. Matching the cache row index to increasing V yielded lower color differences across most measured UV seams. This supports the orientation but is not a ground-truth comparison with Painter. The automatic normal format interprets `normalMapSyscoord = 0` as DirectX and 1 as OpenGL. Green is flipped for DirectX. Unwritten normals become flat and empty roughness pixels use a neutral fallback. Height drives Blender bump with a small fixed distance. Studio lighting, height scale, color management and material defaults can change the final appearance.
 
 The importer records numeric instructions for selected fill and paint actions. Optional replay uses the active mesh’s BVH and UVs. Screen rays use the stored projection and view matrices. UV islands and connected components use shared edges. Rectangle fills use triangle overlap in UV space or a projected view, with clipping at the camera’s near and far planes. Rectangle replay can still include hidden faces. Brush replay samples pressure, brush shapes, spacing, opacity and one mirrored copy where supported. It cannot exactly reproduce Painter’s culling, stroke pressure, brush tips, geometry masks, procedural inputs or layer blending. A successful reconstruction means that marks were recovered, not that a visual match was measured.
 
@@ -24,13 +24,26 @@ For common procedural sources the add-on reads exposed numeric parameters and bu
 
 ## Blender window tests
 
-Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first two drive Blender with simulated events. The third compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
+Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first three drive Blender with simulated events. The fourth compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
 
 ```text
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/drop_gui.py -- --drop-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/region_gui.py -- --region-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Validation for v0.15.0
+
+On six distinct project copies the [region test](../tests/region_import_test.py) exercised 29 texture sets and 270,451 triangles. All 29 produced paintable coverage at 256 px. The test applied a mask per set, compared its pixels to the UV raster and checked the saved color node. It made 261 sample point checks and 202 quad loop picks. The separate [coverage test](../tests/region_test.py) compares the raster with an independent per-triangle implementation. One set with 3,952 triangles had only zeroes on the first UV map. Every triangle had area on a second saved map. The flat saved image cannot establish which layout the artist intended.
+
+The [Polygon Fill window test](../tests/region_gui.py) uses two overlapping surfaces on different UVs. It checks which image pixels change with visibility, center-based selection, X symmetry, loop and patch selection, undo and redo. A viewport pixel changed for the front selection and stayed at its baseline for the rear selection. A separate 1190 × 752 window exercised the unwrap dialog, opacity adjustment, first fill on a uniform layer and brush handoff.
+
+The previous [67-map comparison](#measured-differences) on occupied UVs reproduced all 201 earlier records at 256 px. The added UV layout let the comparison cover one more base color map with 2,241 occupied pixels. It was uniform white. The mean error across the 17 rebuilt color maps is 0.04890. The same 16 maps as before still average 0.05196.
+
+In Blender 5.1.2 for Windows the ZIP passed 48 focused background tests, six project suites and the four window tests above. The window tests use simulated input. Physical tablets, custom keymaps, installation dialogs, other Blender versions and other graphics backends remain unverified.
+
+**Selection limits.** Region picks use only the active object and texture set. The visibility pass tests mesh depth without evaluating transparency or instances. It caps the buffer at about eight million pixels. A CPU fallback uses rays through triangle centers, which can miss partially visible faces. Large modifiers can make the tool slower or unavailable. The mesh limit is two million evaluated triangles and six million corners. The live fill and decal overlays use a separate, cached depth image to support Material Preview with overlays off. The project still uses one UV tile. The native brush, fill and replay rasterizers can differ at subpixel edges. Connectivity uses welded positions, so coincident geometry may join. The fill blend works directly on image values and can differ from layer blending in the shader.
 
 ## Validation for v0.14.0
 

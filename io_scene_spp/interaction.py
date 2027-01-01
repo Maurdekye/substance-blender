@@ -3,6 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
+from . import region_tool, region_ui
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
 from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
@@ -40,6 +41,8 @@ def draw():
         r = context.region
         page = drawkit.Page(r.width, r.height, context.preferences.system.ui_scale, data.get("hover"))
         item = state(context).get("carry")
+        if area=="IMAGE_EDITOR":
+            region_tool.overlay(context)
         shelf_drag.uv(context,item)
         interface.render(page, context, state(context), area)
         cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
@@ -74,6 +77,8 @@ def register():
     if bpy.app.background:
         return
     sheet_render.register()
+    _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
+        region_tool.model_overlay,(),"WINDOW","POST_VIEW")))
     _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
         shelf_drag.model,(),"WINDOW","POST_VIEW")))
     for space in (bpy.types.SpaceView3D,bpy.types.SpaceNodeEditor,bpy.types.SpaceImageEditor):
@@ -129,6 +134,8 @@ def over(context,event):
 
 
 def owner_for(context, prop):
+    if prop in {"region_opacity","region_value"}:
+        return context.window_manager.spp_region
     if prop in {"size","strength","spacing"}:
         if prop == "spacing":
             brush = context.tool_settings.image_paint.brush
@@ -152,7 +159,7 @@ class SPP_OT_scrub(bpy.types.Operator):
         return deck.active(context) and studio.material(context) is not None
 
     def invoke(self, context, event):
-        if self.prop not in {"opacity","rough","metal","size","strength","spacing","finish_density"} | {
+        if self.prop not in {"opacity","rough","metal","size","strength","spacing","finish_density","region_opacity","region_value"} | {
                 "opacity_"+k for k in interface.CHANNELS}:
             return {"CANCELLED"}
         self.subject = interface.subject(context)
@@ -161,9 +168,10 @@ class SPP_OT_scrub(bpy.types.Operator):
                                "finish_density":(.01,6.)}.get(self.prop,(0.,1.))
         self.precise = event.shift
         owner = owner_for(context,self.prop)
-        if not owner or not hasattr(owner,self.prop):
+        self.key = self.prop.removeprefix("region_")
+        if not owner or not hasattr(owner,self.key):
             return {"CANCELLED"}
-        self.initial = self.base = getattr(owner,self.prop)
+        self.initial = self.base = getattr(owner,self.key)
         self.high = max(self.high,self.initial)
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
@@ -177,18 +185,18 @@ class SPP_OT_scrub(bpy.types.Operator):
         if not owner:
             return {"CANCELLED"}
         if event.type in {"ESC","RIGHTMOUSE","WINDOW_DEACTIVATE"}:
-            setattr(owner,self.prop,self.initial)
+            setattr(owner,self.key,self.initial)
             deck.refresh(context)
             return {"CANCELLED"}
         if event.type=="MOUSEMOVE":
             if event.shift != self.precise:
-                self.precise,self.base,self.origin = event.shift, getattr(owner,self.prop),event.mouse_x
+                self.precise,self.base,self.origin = event.shift, getattr(owner,self.key),event.mouse_x
             factor = (event.mouse_x-self.origin)/self.width * (.1 if event.shift else 1.)
             value = min(self.high,max(self.low,self.base+factor*(self.high-self.low)))
             if isinstance(self.initial,int):
                 value = round(value)
-            if getattr(owner,self.prop) != value:
-                setattr(owner,self.prop,value)
+            if getattr(owner,self.key) != value:
+                setattr(owner,self.key,value)
                 deck.refresh(context)
         return {"RUNNING_MODAL"}
 
@@ -288,6 +296,8 @@ def command(context, action, event, hit):
     wm = context.window_manager
     mat = studio.material(context)
     if event.type == "RIGHTMOUSE":
+        if cmd in {"REGION","FILL_KIND","FILL_SHAPE"} or (cmd=="SLIDE" and args[0].startswith("region_")):
+            return bpy.ops.spp.options("INVOKE_DEFAULT",section="POLYGON")
         if cmd == "TOOL" and args[0] == "POLYGON":
             return bpy.ops.spp.options("INVOKE_DEFAULT",section="POLYGON")
         if cmd in {"ROW","TARGET","EYE"}:
@@ -306,7 +316,11 @@ def command(context, action, event, hit):
         if cmd=="TOOL":
             return bpy.ops.spp.options("INVOKE_DEFAULT",section="BRUSH")
         return
-    if cmd == "TAB":
+    if cmd == "REGION":
+        region_ui.command(context,args)
+    elif cmd in {"FILL_KIND","FILL_SHAPE"}:
+        region_ui.command(context,(cmd[5:],args[0]))
+    elif cmd == "TAB":
         data["tab"] = args[0]
     elif cmd == "PAGE":
         key, step, limit = args
@@ -354,6 +368,8 @@ def command(context, action, event, hit):
 def act(context, cmd, args, event, mat, data):
     if cmd == "OPEN":
         bpy.ops.import_scene.painter_spp("INVOKE_DEFAULT",True,open_workspace=True)
+    elif cmd == "REPAIR":
+        bpy.ops.spp.generate_uv("INVOKE_DEFAULT",True,slot=args[0])
     elif cmd == "NEW":
         if not bpy.ops.spp.new_material.poll():
             raise ValueError("Select an editable mesh with a UV map first")
@@ -480,8 +496,16 @@ class SPP_OT_pointer(bpy.types.Operator):
         owned = deck.kind(context.area) in {deck.DOCK,deck.SHELF}
         if event.type == "MOUSEMOVE":
             hover(context,data,hit)
+            region_tool.hover(context,event,owned or hit is not None)
             return {"PASS_THROUGH"}
         if not hit:
+            if not owned and region_tool.active(context) and not (event.alt or event.ctrl or event.oskey):
+                if event.type=="LEFTMOUSE":
+                    bpy.ops.spp.region_drag("INVOKE_DEFAULT",True)
+                    return {"FINISHED"}
+                if event.type=="RIGHTMOUSE" and not event.shift:
+                    bpy.ops.spp.options("INVOKE_DEFAULT",section="POLYGON")
+                    return {"FINISHED"}
             return {"FINISHED"} if owned else {"PASS_THROUGH"}
         tip(context,data,None)
         data["hover"] = None
@@ -557,6 +581,8 @@ def register_inputs():
     for name,st in (("Node Editor","NODE_EDITOR"),("Image","IMAGE_EDITOR"),("3D View","VIEW_3D"),
                     ("Image Paint","EMPTY"),("Object Mode","EMPTY")):
         km = cfg.keymaps.new(name=name,space_type=st,region_type="WINDOW")
+        for key,event,mods in (("ESC","PRESS",{}),("A","PRESS",{"shift":True}),("A","RELEASE",{"any":True})):
+            _items.append((km,km.keymap_items.new("spp.region_key",key,event,head=True,**mods)))
         for key in ("LEFTMOUSE","MIDDLEMOUSE","RIGHTMOUSE","WHEELUPMOUSE","WHEELDOWNMOUSE","MOUSEMOVE"):
             event_type = "ANY" if key=="MOUSEMOVE" else "PRESS"
             item = km.keymap_items.new("spp.pointer",key,event_type,any=True,head=True)
@@ -566,4 +592,4 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)

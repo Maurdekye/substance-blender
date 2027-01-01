@@ -1,9 +1,11 @@
-"""Temporary on-model preview. Use the viewport depth buffer and the chosen material.
+"""Temporary on-model preview. Use a viewport-sized mesh depth pass and the chosen material.
 
 The committed UV rasterizer also tests projector-space occlusion. The live
 overlay is deliberately a guide and does not change the target's shader.
 """
 import numpy as np
+
+from . import region_gpu
 
 
 def shader(flat=False):
@@ -24,32 +26,37 @@ def shader(flat=False):
         info.vertex_in(2,"VEC2","corner")
     info.vertex_out(io)
     info.sampler(0,"FLOAT_2D","decal")
+    if not flat:
+        info.sampler(1,"FLOAT_2D","visibleDepth")
     info.fragment_out(0,"VEC4","outputColor")
     info.vertex_source("""
         void main() {
-            vec4 p = vec4(options.y < -0.5 ? triangleNormal : position, 1.0);
-            tile = options.y < -0.5 ? p.xy : vec2(0.5);
+            bool useUV = (int(options.z) & 3) == 3;
+            vec4 p = vec4(useUV ? triangleNormal : position,1.0);
+            tile = useUV ? p.xy : vec2(0.5);
             projected = vec3(dot(projectU,p),dot(projectV,p),dot(projectW,p));
             vec3 axis = cross(projectU.xyz,projectV.xyz);
             facing = dot(triangleNormal,axis) * sign(dot(axis,projectW.xyz));
             gl_Position = transform * """ + ("vec4(corner,0.0,1.0)" if flat else "vec4(position,1.0)") + """;
-            gl_Position.z -= 0.000012 * gl_Position.w;
         }
     """)
     info.fragment_source("""
         void main() {
+            """ + ("" if flat else region_gpu.DEPTH_TEST.replace("pixelScale","options.xy")) + """
             if (any(greaterThan(abs(projected),vec3(0.5)))) discard;
             if (any(greaterThan(abs(tile-vec2(0.5)),vec2(0.5)))) discard;
-            if (options.x < 0.5 && facing <= 0.0) discard;
+            int flags = int(options.z);
+            int mode = flags & 3;
+            if ((flags & 4) == 0 && facing <= 0.0) discard;
             vec4 texel = texture(decal,projected.xy+vec2(0.5));
             float a = clamp(texel.a,0.0,1.0);
             vec3 c = max(texel.rgb,vec3(0.0));
             // The viewport encodes linear RGB for display. Only the luminance
             // stencil samples the image's original sRGB channel values.
-            if (options.y > 0.5 && options.y < 1.5 && options.z > 0.5)
+            if (mode==1 && (flags & 8)!=0)
                 c = mix(12.92*c,1.055*pow(c,vec3(1.0/2.4))-0.055,greaterThan(c,vec3(0.0031308)));
-            if (options.y > 0.5) {
-                if (options.y < 1.5) a *= dot(c,vec3(0.2126,0.7152,0.0722));
+            if (mode==1 || mode==2) {
+                if (mode==1) a *= dot(c,vec3(0.2126,0.7152,0.0722));
                 c = vec3(0.45,0.96,0.78);
             }
             outputColor = vec4(clamp(c,vec3(0.0),vec3(1.0)),a*options.w);
@@ -75,6 +82,7 @@ class Preview:
     def __init__(self):
         self.batch = self.shader = self.texture = None
         self.disabled = False
+        self.depth = region_gpu.DepthPass()
 
     def prepare(self,mesh,slot,image,uv_source=False,flat=False):
         from gpu_extras.batch import batch_for_shader
@@ -127,10 +135,14 @@ class Preview:
                 return
             gpu.state.blend_set("ALPHA")
             gpu.state.depth_mask_set(False)
-            gpu.state.depth_test_set("NONE" if flat else "LESS_EQUAL")
+            gpu.state.depth_test_set("NONE")
+            if not flat:
+                self.depth.prepare(context)
             sh = self.shader
             sh.bind()
             sh.uniform_sampler("decal",self.texture)
+            if not flat:
+                sh.uniform_sampler("visibleDepth",self.depth.color)
             if flat:
                 from mathutils import Matrix
                 r = context.region
@@ -146,8 +158,14 @@ class Preview:
             center, axes = frame
             for name,axis in zip(("projectU","projectV","projectW"),axes):
                 sh.uniform_float(name,(*axis,-float(axis@center)))
-            sh.uniform_float("options",(float(faces=="BOTH"),float({"UV_DECAL":-1,"DECAL":0,"LUMA":1,"ALPHA":2}[mode]),
-                                       float(isinstance(image,np.ndarray) or image.colorspace_settings.name=="sRGB"),min(1.,gain)))
+            # Keep the push constants within the portable 128-byte budget.
+            flags = {"UV_DECAL":3,"DECAL":0,"LUMA":1,"ALPHA":2}[mode]
+            if faces=="BOTH":
+                flags |= 4
+            if isinstance(image,np.ndarray) or image.colorspace_settings.name=="sRGB":
+                flags |= 8
+            scale = (1.,1.) if flat else self.depth.scale
+            sh.uniform_float("options",(*scale,float(flags),min(1.,gain)))
             self.batch.draw(sh)
         except Exception as exc:
             # Older backends and unsupported images still get the box outline.

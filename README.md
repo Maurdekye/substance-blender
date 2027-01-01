@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.14.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.15.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.14.0/substance-blender-0.14.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.15.0/substance-blender-0.15.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
@@ -14,13 +14,15 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 4. To recolor a detail, choose **Fill** on the Materials shelf and drag a material onto the model. Click the mask icon beside **Layers** to add a black mask. Brush with **Reveal** or **Hide**. To inspect the coverage, Alt-click the mask thumbnail.
 5. Use the save icon above the layer stack to save a new `.blend`. The add-on packs edited images before saving. Keep it enabled for layer controls when you reopen the scene.
 
+**Fill a sleeve.** Select a mask, press **4** and choose **Island**. Click the sleeve in 3D or 2D. Press **X** to hide instead of reveal. Try **Loop** for a stripe around a cuff and **Patch** for a shorter section. Each fill has its own undo step. **1** returns to the brush.
+
 **Add a badge.** Drag a card from **Decals** onto a sleeve. Scroll to resize and Shift-scroll to rotate before releasing. For a flat graphic, drag it to the UV view. Escape cancels. Click **Import** on the shelf to use your own image.
 
 **Paint with both views open.** Press **F1** for a split view. **Stack** shows the combined, unlit layer channel while you edit a mask or paint layer. **Target** shows exactly which image the brush changes. Drag a layer name to rearrange it. Drag the mask thumbnail onto another unmasked layer to copy the mask.
 
 **Want to edit an original layer?** Click **Saved maps** in the stack or **Source** below it. Pick a working resolution and choose **Rebuild Original Layers**. Hide the rebuilt folder to compare with the project’s saved result. A 512 px rebuild is a good first check.
 
-**Already have a Blender mesh?** Select a mesh with UVs, click **Painter** in the top bar, then **Paint selected mesh**. This assigns a fresh material to the active slot. The old shader stays on the previous material. Save a copy of the scene first.
+**Already have a Blender mesh?** Select a mesh, click **Painter** in the top bar, then **Paint selected mesh**. If UVs are missing, choose **Prepare paint UVs** first. This assigns a fresh material to the active slot. The old shader stays on the previous material. Save a copy of the scene first.
 
 The [workspace guide](docs/workspace.md) covers the shelf, 3D and UV views, layer controls, shortcuts and masks. Use **Painter → Classic controls** to open the earlier native panel layout. The **3D Viewport → N → Painter** sidebar is available in ordinary Blender workspaces.
 

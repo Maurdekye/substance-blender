@@ -2,6 +2,7 @@
 import bpy
 import numpy as np
 
+from . import region_tool, region_ui
 from . import deck, finishes, folders, graph, sets, stack_tools, studio, targets, tools, workspace
 from .drawkit import (BG, PANEL, RAISED, FIELD, LINE, SUBTLE, MUTED, INK, ACCENT,
                       ACTIVE, HOVER, ALERT, DARK, rgb, fade, srgb, raw_chip)
@@ -102,7 +103,8 @@ def viewbar(p, context, mat):
     p.rect(0,0,w,44,PANEL)
     p.rect(0,43,w,1,BG)
     settings = context.tool_settings.image_paint
-    painting = bool(mat and context.mode == "PAINT_TEXTURE" and settings.canvas and settings.brush)
+    polygon = mat and region_tool.active(context)
+    painting = bool(not polygon and mat and context.mode == "PAINT_TEXTURE" and settings.canvas and settings.brush)
     if w < 190:
         p.button((10,7,w-20,29),("POP","VIEW"),"View options","split","Views")
         return
@@ -124,6 +126,8 @@ def viewbar(p, context, mat):
         p.button((start,8,width,28), "UV", tip[sheet.next_wire(context)], "polygon",
                  label.get(style,"UVs") if width>32 else "",active=style!="OFF")
         start += width+10
+    elif polygon:
+        start = 13
     elif painting:
         swatch_button(p,(start,9,32,26),("POP","COLOR"),paint_color(context),"Brush color")
         start += 40
@@ -142,14 +146,16 @@ def viewbar(p, context, mat):
     else:
         right -= 40
         p.button((right,7,34,29),("POP","VIEW"),"Switch views","split")
-    if mat and (right-start > 345 or (not painting and right-start > 140)):
+    if mat and (right-start > 345 or (not painting and not polygon and right-start > 140)):
         right -= 144
         name = sheet.channel(mat) if image and sheet.enabled(context) else mat.spp_display_channel
         select(p,right,7,132,("POP","DISPLAY"),"Mask" if mat.spp_preview else
                NAMES.get(name,"Material"),"Preview channel   C   •   Material   M",
                "sphere",mat.spp_preview or mat.spp_display_channel != "LIT",30)
 
-    if image and (both or not painting):
+    if polygon and not (image and both):
+        region_ui.strip(p,context,mat,start,right)
+    elif image and (both or not painting):
         target = context.space_data.image
         label = target.name if target else "Layer stack" if mat and sheet.enabled(context) else "Choose a layer"
         p.text(start,22,label,MUTED,12,right-start-8)
@@ -208,6 +214,9 @@ def uvbar(p, context, state, mat):
 
 def canvas(p, context, state):
     mat = studio.material(context)
+    polygon = mat and region_tool.active(context)
+    if polygon:
+        region_ui.marquee(p,context,polygon)
     viewbar(p,context,mat)
     if not mat or p.h < 172:
         return
@@ -243,7 +252,9 @@ def canvas(p, context, state):
 
     room = p.w-(198 if context.area.type=="IMAGE_EDITOR" else 35)
     if room > 64 and p.h > 250:
-        if mat.spp_preview or mat.spp_display_channel != "LIT":
+        if polygon:
+            region_ui.status(p,context,mat,polygon,room)
+        elif mat.spp_preview or mat.spp_display_channel != "LIT":
             p.button((15,p.h-45,min(152,room),29),("TOOL","MATERIAL"),"Return to material    M",
                      "sphere","Show material" if room>126 else "",bg=PANEL,fg=ACCENT)
         elif context.mode == "PAINT_TEXTURE" and targets.session(context,mat) and graph.selected(mat):
@@ -383,8 +394,9 @@ def texture_sets(p,context,state,obj):
         col = ACCENT if active or landing else INK if on else SUBTLE
         p.icon("box",54,y+14,col,15)
         p.text(70,y+14,name,col,13,w-147)
-        if mat and slot in obj.get("_spp_bad_uv",()):
-            p.text(w-23,y+14,"UVs?",ALERT,11,45,"RIGHT")
+        if slot in obj.get("_spp_bad_uv",()) or not obj.data.uv_layers.active:
+            p.button((w-75,y+2,59,23),("REPAIR",slot),"Prepare a separate paint UV map for this set",
+                     label="Fix UVs",bg=FIELD,fg=ALERT,text_size=11)
         elif mat and mat.spp_ready:
             p.text(w-23,y+14,mat.spp_size,ACCENT if active else SUBTLE,11,45,"RIGHT")
         else:
@@ -537,6 +549,9 @@ def layers(p,ctx,state,mat,top,limit):
 def controls(p, context, mat, layer, top):
     w, h = p.w, p.h-top
     p.rect(0,top,w,h,PANEL)
+    if region_tool.active(context):
+        region_ui.controls(p,context,mat,top)
+        return
     if not layer:
         p.text(17,top+23,"Project",INK,15,w-45)
         p.button((15,top+48,w-30,32),("POP","SOURCE"),"Imported layers and source images",
@@ -665,8 +680,12 @@ def dock(p, context, state):
         p.text(19,y+67,"Open a project or select a UV mesh.",MUTED,13,w-36)
         p.button((18,y+94,w-36,36),"OPEN","Work from an .spp copy","open","Open .spp",accent=True)
         if mesh:
-            p.button((18,y+142,w-36,36),"NEW","Assign a new material to the active slot",
-                     "brush","Paint selected mesh",bg=RAISED)
+            if not obj.data.uv_layers.active or obj.active_material_index in obj.get("_spp_bad_uv",()):
+                p.button((18,y+142,w-36,36),("REPAIR",obj.active_material_index),
+                         "Use another map or unwrap this set for painting","grid","Prepare paint UVs",bg=RAISED)
+            else:
+                p.button((18,y+142,w-36,36),"NEW","Assign a new material to the active slot",
+                         "brush","Paint selected mesh",bg=RAISED)
             if h-y > 240:
                 p.button((18,y+192,w-36,30),("POP","MAPS"),"Assign an imported set to this slot",
                          "layers","Use existing set",bg=PANEL)

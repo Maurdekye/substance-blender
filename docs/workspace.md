@@ -12,7 +12,7 @@ Choose **Painter** in Blender’s top bar or import a trusted project with **Fil
 
 **To edit the original stack**, click the **Saved maps** row or **Source**. Choose a resolution and **Rebuild Original Layers**. This creates an approximate editable folder beneath your edits. Hide it to compare with the saved maps. During import, **Rebuild active set** and **Rebuild this object** can do this automatically for one or more texture sets.
 
-For larger projects, try a 512 px rebuild first. The import dialog offers 256, 512 and 1024 px for reconstruction. The map cap is separate. If the combined stack is too large, the importer keeps saved maps and you can rebuild one set at a time. A set marked **No surface area in UVs** needs usable UVs for painting. Verify the active UV map or correct the layout and use **Check UVs** in the file menu.
+For larger projects, try a 512 px rebuild first. The import dialog offers 256, 512 and 1024 px for reconstruction. The map cap is separate. If the combined stack is too large, the importer keeps saved maps and you can rebuild one set at a time. A set marked **Fix UVs** needs usable UVs for painting. See [Prepare missing UVs](#prepare-missing-uvs).
 
 ## Find the right control
 
@@ -36,6 +36,31 @@ Use **F1** or **Split** to see the model and the flat UV layout together. Paint 
 - **Islands** shows the UV boundaries of the active texture set. Click it to show **Wire**, click again to hide edges, then click **UVs off** to bring back the outlines. Use **F** to fit the model and canvas. The Painter menu offers overlay and wire opacity settings.
 
 A pinned image and quick mask editing use the native target view. Pinning stops automatic image changes. Large stacks, unsupported images or an unavailable graphics shader may also fall back to the native image. The combined preview covers the main UV tile. Its resolution follows the visible area up to 2048 px per axis and may drop for deep stacks. It does not resample the stored images or change the export size. Use **New Painter workspace** if you customized the editors and want the original layout back.
+
+## Fill faces, islands or loops
+
+Select the thumbnail you want to change and press **4** or click the fourth tool on the left. Move over the model or the 2D tile. Mint marks the region to fill, orange marks a hide or erase. In **Split**, both views highlight the same faces. Click for one fill, or drag and release. You can keep filling. **Ctrl+Z** undoes one gesture. **Esc** cancels an unfinished drag or leaves the tool when idle. **1** goes back to the brush.
+
+**Try a stripe.** Choose a fabric in **Materials → Fill**. With that new uniform layer selected, use **4 → Loop**. Point near a quad edge until the preview wraps around a sleeve. Drag across adjacent rows to widen the band. The first fill creates a black mask and reveals the fabric on the selected band. Click **Hide** or press **X** to remove a row. Click the edges button to see the fabric without the grid.
+
+| Selection | Gesture |
+| --- | --- |
+| Box | Click or drag. Choose **Triangle**, **Polygon**, **Mesh** or **Island**. Use **More** for a recorded part, the whole active set on this object, or an individual Blender face. |
+| Loop | The nearest edge controls direction. Click a quad for a complete row. Drag across several rows for a band. Hold Alt during the drag to extend both ways. |
+| Patch | Drag between two quads. Hold Shift to stay in the first row. Hold Alt during the drag to expand around the starting quad. |
+
+- **Touch** includes any face under the box. Click it for **Center**, which requires a face center inside the box. **Visible** tests the front surface in 3D. Click it for **Through**. A single 3D click always starts at the surface. Mesh, island and part picks expand from the hit faces and can wrap behind the model.
+- **Mesh** follows shared spatial edges. **Island** also requires matching UVs. **Polygon** uses the stored source boundary if available. Loops and patches need quads and stop at unsupported junctions. **L** includes matching face centers across the mesh's local X axis in this texture set. Asymmetrical topology and differently split triangles may have no counterpart.
+- Press **A** during a drag to keep the highlighted area and start another selection at the pointer. Contiguous or overlapping selections made in one drag receive one application of opacity. **Shift+A** temporarily switches to Loop. In Box, hold Shift to reverse just this gesture.
+- On a mask or coverage image, use **Reveal**, **Hide** or the grayscale slider. **X** reverses the value. For an instant cutout, begin with **Hide** on a uniform layer without a mask. This creates a white mask and hides the selected region.
+- On a color paint layer, choose a swatch at the top. **X** switches between paint and erase. On an opaque channel map, X selects the secondary color. For several channels at once, select the shared strokes of a material layer. Frozen paint limits and quick masks also constrain fills.
+- Right-click the canvas or choose **More** for blend, opacity, edge smoothing, symmetry and the one-shot mask picker. A fill changes the selected image in the first UV tile, up to 4096 pixels per side. Overlapping UVs share paint. Test the result on a copy if the material uses adjusted, linked or inverted masks.
+
+## Prepare missing UVs
+
+On new imported meshes, the add-on checks sets with no UV area for usable coordinates on another stored UV map. If found, it creates **Painter UV** for painting and rendering. This copies the first map everywhere except those sets. The original maps stay available. Check the import report and compare the layout to the artwork. A usable alternate can still be a layout the artist intended for another purpose.
+
+If a set still shows **Fix UVs**, click it. You can also choose **Prepare paint UVs** on a mesh without a UV map. The dialog offers a saved layout if available. Otherwise, **Generate UVs** runs Blender's Smart UV Project on a temporary copy of that set. This produces a fresh layout for new paint. It cannot restore missing original coordinates or align existing artwork automatically. The other sets keep their active coordinates. Shared mesh data gets a separate copy for the active object. **Ctrl+Z** reverses the operation.
 
 ## Drag an asset from the shelf
 
@@ -99,10 +124,10 @@ Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled
 | 1 / 2 / 3 / 4 / 5 / 6 | Paint, erase, project a decal, polygon fill, smudge, clone |
 | X / P | Swap brush colors or invert grayscale / sample visible color while painting |
 | [ or ] | Decrease or increase size |
-| Right-click | Brush settings while painting |
+| Right-click | Brush settings while painting, fill options in Polygon Fill |
 | Ctrl + right drag | Horizontal size, vertical hardness |
 | Ctrl + left drag | Horizontal flow using Blender strength, vertical tip angle where supported |
-| Shift-click | Draw a line from the previous click on this canvas |
+| Shift-click | Draw a line from the previous click with a brush. In Polygon Fill’s Box mode, reverse the fill. |
 | Ctrl + Shift-click | Constrain the line to 45° increments |
 | L / D | Mirror along X / stabilize strokes |
 | U / I / Y | Edit or use the quick mask / invert / clear |

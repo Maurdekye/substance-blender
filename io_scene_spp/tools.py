@@ -7,7 +7,7 @@ from . import graph, targets, workspace, brush_assets, paint_history
 TOOLS = (("PAINT", "Paint", "BRUSH_DATA", "Draw on the selected paint image, strokes or mask"),
          ("ERASE", "Eraser", "X", "Erase image alpha or paint black on a mask or material stroke"),
          ("PROJECT", "Projection", "IMAGE_PLANE", "Project the chosen image onto the model as a decal"),
-         ("POLYGON", "Polygon fill", "UV_FACESEL", "Pick a face, UV island, part or color for a mask"),
+         ("POLYGON", "Polygon fill", "UV_FACESEL", "Fill faces, UV islands, loops or patches on a paint layer or mask"),
          ("SMEAR", "Smudge", "HAND", "Use Blender's Smear brush"),
          ("CLONE", "Clone", "DUPLICATE", "Use Blender's Clone brush"),
          ("BLUR", "Blur", "MOD_SMOOTH", "Soften paint with Blender's Blur brush"),
@@ -151,6 +151,8 @@ def ensure_canvas(context, mat):
 
 
 def brush_mode(context, mat, action):
+    from . import region_tool
+    region_tool.stop(context)
     ensure_canvas(context, mat)
     settings = context.tool_settings.image_paint
     state = context.scene.spp_paint
@@ -173,6 +175,9 @@ def brush_mode(context, mat, action):
 
 
 def mode(context):
+    from . import region_tool
+    if region_tool.active(context):
+        return "POLYGON"
     settings = context.tool_settings.image_paint
     if context.mode != "PAINT_TEXTURE" or not settings.brush or not settings.canvas:
         return ""
@@ -190,6 +195,22 @@ def command(context, action):
     if action in {"MATERIAL", "CHANNEL", "PREVIOUS", "MESH", "MESH_BACK"}:
         display(context, mat, action)
         return
+    from . import deck, region_tool
+    if action=="POLYGON" and deck.active(context):
+        region_tool.toggle(context)
+        return
+    if action=="INVERT" and region_tool.active(context):
+        s = region_tool.active(context)
+        s.sync(context)
+        opt = context.window_manager.spp_region
+        if s.gray:
+            opt.value = 1.-opt.value
+        else:
+            opt.reverse = not opt.reverse
+            s.reverse = not s.reverse
+        return
+    if action in {"PROJECT","BAKE","EXPORT","STENCIL"}:
+        region_tool.stop(context)
     if action in _NATIVE:
         brush_mode(context, mat, action)
         return
@@ -229,6 +250,9 @@ def command(context, action):
     prefs = settings.unified_paint_settings
     if action == "MIRROR":
         settings.use_symmetry_x = not settings.use_symmetry_x
+        if s:=region_tool.active(context):
+            s.clear()
+            deck.refresh(context)
     elif context.mode != "PAINT_TEXTURE" or not brush:
         raise ValueError("Select a paint target first")
     elif action == "INVERT":

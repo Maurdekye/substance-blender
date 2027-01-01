@@ -55,6 +55,9 @@ def enabled(context):
 
 
 def dispatch(context, action, event):
+    from . import region_tool
+    if action in {"POINT","LINE","SNAP","PROPERTIES"} and region_tool.active(context):
+        return {"PASS_THROUGH"}
     if action in {key for key, *_ in workspace.VIEWS}:
         bpy.ops.spp.workspace(view=action)
         return {"FINISHED"}
