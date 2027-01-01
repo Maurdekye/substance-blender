@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.5.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.6.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.5.0/substance-blender-0.5.0.zip) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.6.0/substance-blender-0.6.0.zip) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
@@ -16,7 +16,7 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 
 To start on an existing Blender model without an `.spp`, select a UV mesh and use **New Painter Material** in the Painter sidebar. This assigns a new material to the active slot and starts with the old material’s diffuse color. An existing shader network stays on the old material. Save a copy of your scene first.
 
-When upgrading, keep your old scenes. Reimport an `.spp` in a new scene for all new source records. Existing 0.2 scenes can load mesh maps for imported sets through the Mesh Maps panel. Only newly placed decals and stencils have a stored projector.
+When upgrading, keep your old scenes. Reimport an `.spp` in a new scene for all new source records. Existing 0.2 scenes can load mesh maps for imported sets through the Mesh Maps panel. Newly placed stamps and supported projected color images rebuilt from the embedded mesh have a stored projector. Reimport and rebuild to unpack original mask actions.
 
 ### Import destinations
 
@@ -39,7 +39,9 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 - In Object Mode, set **Pick region** to Face, UV island, Connected part or Object. Choose **Add mask**, **Subtract** or **Replace** and click a face on the active material. Shift-click subtracts and Esc cancels. Object includes every face of the active material on this mesh. Connected part follows shared edges by position, even across UV seams. A pick creates an editable mask image. It adds a fill if the stack is empty.
 - **Mask Layers & Filters** adds paintable images to the base mask, including UV borders, position, noise, wear, stitches and geometric patterns. Choose how each image combines with the result above it. Extra masks apply from top to bottom. A black base needs Add, Screen or Replace to reveal a new pattern. **Paint selected mask** targets one image. **Merge into base mask** flattens the visible masks before the whole-mask invert switch.
 - **Link another mask** lets two layers share coverage. Select the destination layer in **Mask Layers & Filters**, then choose a masked source on this material. A link initially multiplies the destination mask by the combined source mask, including inversion. Hiding the source layer keeps the link active. Choose **Go to source** to paint the original or **Make independent** to freeze a copy. Removing the source freezes dependent links. Cycles are rejected.
-- Filters such as Levels, Blur, Outline and Grow create a snapshot of the current combined mask in Replace mode. Edit or hide that image, or delete it and generate a new one after changing lower inputs. Generated patterns and filter snapshots are raster images.
+- **Add live Levels** acts on the combined result of the steps above it in the mask list. Change the input black and white points, gamma and output range. Edits to earlier inputs feed through to the result. **Make Levels paintable** turns that adjustment into an image at the current settings.
+- **Add filter** creates a snapshot of the preceding mask steps, including for the separate Levels snapshot option. Use **Edit settings as copy** to change a pattern or recalculate a filter after editing its inputs. The previous step is hidden and a new image takes its place. To revert, turn off the copy and reveal the previous step. Generated base masks have **Edit base pattern as copy**, which keeps the earlier base as a hidden Replace step.
+- **Unpack Original Mask** is available on supported masks in newly rebuilt layers and folders. See [editing the original stack](#what-survives-from-painter) below.
 - Painting targets one material at a time. On a multi-material mesh the panel selects the active slot’s faces. Use **Exit painting** to restore the prior face selection. Linked mesh instances need single-user mesh data for this selection. Always check the canvas name above the brush controls before painting. Use the Mirror switches for symmetrical painting.
 - Masks and paint live in UV space. Overlapping UVs share paint. The current editor expects one 0–1 UV tile. Use the same UV map for display and painting.
 
@@ -54,7 +56,18 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 
 **Limit actual brush strokes** by entering Texture Paint on a layer or channel, then choosing **Clip strokes to selected mask**. This freezes the selected mask, including its extra masks and inversion, in Blender’s native stencil. With a stamp selected you can instead clip to brightness or alpha across the UV square. Black blocks paint, white passes it and gray reduces strength. To refresh the stencil after a change, click the clipping button again. Choose **Restore prior stencil** or **Exit painting** in the sidebar when finished. Leaving Texture Paint through another menu can leave the temporary stencil active.
 
-Projection rasterizes onto UVs at placement time. It uses the evaluated mesh and a front-facing depth slab. Nearby overlapping faces can also receive the projection. Apply the decal in the intended pose. Quad-view and nonuniform object scale can affect placement.
+**Project onto** controls which surfaces receive the stamp. **First surface** checks for blockers between each eligible point and the front of the projector box, including faces assigned to other material slots on this mesh. **Front-facing** lets the stamp through to all faces pointing toward the projector. **Both sides** also includes back faces. A separate object cannot block a decal. Avoid overlapping UVs, which share pixels even if only one surface is painted.
+
+Projection rasterizes onto UVs at placement time using the evaluated mesh. First-surface checks can take longer on large stamps. Apply the decal in the intended pose. Quad-view and nonuniform object scale can affect placement.
+
+### Tile a texture or import a channel
+
+1. In **Decals & Stencils**, choose a loaded image or load one from disk. In Object Mode, choose **Image fill layer**. Pick a destination channel, or choose **Mask on a new fill**.
+2. **UV** follows the mesh UVs. Use the U and V tile counts, offsets and rotation to position the texture around the center of the UV tile. Turn off Repeat on either axis for a single placement on that axis. **Triplanar** blends three object-space projections based on triangle normals. It uses the active material’s base geometry and writes an image in the UV layout. Use UV mapping for tangent-space normals.
+3. To reuse a packed texture, choose the source component. For example, read the green channel of an occlusion/roughness/metallic map into Roughness, then use red for Ambient Occlusion and blue for Metallic on separate layers. Invert smoothness to obtain roughness. For height, mid-gray represents zero.
+4. Use **Edit mapping as copy** to project again from the source. The previous layer is hidden with its hand edits intact. The new image uses **New layer size**. Changes to a fill’s source image or the shape of the object are applied on the next projection.
+
+A regular image fill can carry one mapped destination channel. Paint other channels as usual. Generated pixels outside the image area are empty. Inspect opacity separately when working with images that use their alpha for packed data.
 
 ### Paint with a custom brush tip
 
@@ -76,13 +89,20 @@ The new brush inherits the active Draw brush’s falloff and paint settings. Rec
 
 **Original Painter Stack** lists the source rows. To edit the stack, switch to Object Mode, choose the rebuild size, then click **Rebuild Original Layers** for the active material. The result appears in a folder below any edits. Hide the folder to compare with the saved maps. The reference list and source images stay separate from the editable copies.
 
+On a mesh with multiple imported materials, **Rebuild missing sets** uses the active set’s requested resolution for each missing stack, skips existing rebuilds and returns to the current material slot. **Hide rebuilds** and **Show rebuilds** switch all the rebuilt folders on that object. The controls affect other objects sharing those materials as well.
+
+**Edit an original mask** by selecting its rebuilt row, then opening **Mask Layers & Filters** in Object Mode. Choose **Unpack Original Mask** for consecutive paint operations grouped together. When available, **Separate … paint actions** creates independent paint, eraser and polygon-fill steps instead. A single action can contain many pen strokes. Choose one unpacking mode per mask. The finer option can produce hundreds of images and take considerable time. Try a 256 px rebuild first.
+
+The mask starts with its recorded initial value after unpacking. Use the eye controls to check each step. Separated eraser steps restore the mask’s recorded initial value where they apply. Some original filters become live Levels or inversion. Other effects may be approximated, flattened or skipped. Enable **Before unpacking** to restore the previous base, including any brush edits, with your added masks still applied above that base. Keep a copy of the scene before merging or removing masks.
+
 - Rebuilding reconstructs nested folders, visibility, many scalar and color fills, mask images, UV bitmap fills, selected projected images, polygon fills, brush marks and some 3D paths. It also approximates a subset of material values, mask generators and filters. The info icon flags approximations and omitted inputs. Unsupported layers may be hidden placeholders.
 - **Match Saved Colors** on the rebuilt folder captures the current reconstruction and adds the difference from the saved base color. Use it immediately after rebuilding, before editing. The slider sets how much of that difference to keep. It can retain unwanted detail after hiding or recoloring a source layer. Lower the slider to inspect the raw reconstruction. The operation does not reconstruct any missing strokes or correct other channels.
 - **Pack original layer images** during import keeps supported bitmap inputs, including some masks, brush images and stencils. Select a source row and use **New layer** for an independent copy or **Use as stamp** for projection. The source image size is capped at 4096 px or the import limit, whichever is smaller.
+- Supported UV image fills have **Edit mapping as copy**. For embedded planar color or mask inputs, try **Place at recorded position** to create a new movable box on the active mesh. The original position is approximate and can miss when the mesh is in another coordinate system. On a separately posed avatar, use **Use as stamp** and place it again by hand.
 - **Copy solid values to new fill** reuses exposed constants. **Recover marks as new layer** replays supported strokes and clicks without their effects. Both can be used directly above the saved composite.
 - Use **Try marks on another set** on a recorded paint row to replay it on a different Painter material on the same object. A successful copy switches to that slot. No hits leaves the source active. Check the result closely. An intersection alone cannot tell whether a mark belongs there.
 - Import with **Read unassigned sets** to list stacks with no corresponding material in the embedded scene. Open **Unassigned Texture Sets** and use **Copy Set as Hidden Folder** to try a stack on the active material without replacing any slots. Check that the UVs make sense before enabling it. The original geometry or cached maps may be unavailable.
-- Some saved mask anchors and grayscale Levels filters contribute snapshots to the rebuilt masks. Edit the resulting images directly or create a live mask link in Blender.
+- Saved anchors contribute snapshots to some rebuilt masks. You can create a live link in Blender. Supported grayscale Levels filters become adjustable when unpacked.
 - Recovered marks use pressure and flow where recorded, with approximate spacing, soft round, cone, rectangular and embedded image tips. Symmetry in the UV view uses the 3D reflection matrix to look for a matching surface. Unmatched points are skipped.
 - Stroke colors are available as swatches when present. Click **+** beside a swatch to create a fill in that color with a black mask and paint the mask white. This lets you redraw a feature if the recorded stroke missed the embedded geometry.
 - Blender’s Text Editor contains a report named **SPP •** followed by the project name. A texture set with no saved maps starts with a fallback color. Rebuild it to see what recorded actions are available.
@@ -117,8 +137,13 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/transfer_test.py
 .\test.ps1 -Script tests/tip_test.py
 .\test.ps1 -Script tests/padding_test.py
+.\test.ps1 -Script tests/history_test.py
+.\test.ps1 -Script tests/batch_test.py
+.\test.ps1 -Script tests/fill_test.py
+.\test.ps1 -Script tests/shadow_test.py
+.\test.ps1 -Script tests/panel_test.py
 ```
 
-To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. No project files are distributed.
+To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. No project files are distributed.
 
 Independent project. See [credits and references](io_scene_spp/CREDITS.txt).

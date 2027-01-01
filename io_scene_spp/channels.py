@@ -19,7 +19,7 @@ def duplicate_image(image):
                             floating=image.is_float,alpha=True)
 
 
-def duplicate(mat,replace_projection=None):
+def duplicate(mat,replace_projection=None,replace_images=None):
     """Clone a whole branch, including independent images and mask layers."""
     layers=mat.spp_layers
     i=mat.spp_index
@@ -43,16 +43,20 @@ def duplicate(mat,replace_projection=None):
                     value=remap.get(value,"")
                 if key=="projector":
                     continue
-                if replace_projection is not None and key==("paint" if src.source=="DECAL" else "mask"):
+                if replace_images and k==i and key in replace_images:
+                    value=replace_images[key]
+                elif replace_projection is not None and key==("paint" if src.source=="DECAL" else "mask"):
                     color=key=="paint"
                     value=graph.packed(src.name+" • Projected",replace_projection,color=color,alpha=color)
-                elif prop.type=="POINTER" and key!="stamp":
+                elif prop.type=="POINTER" and key not in {"stamp","fill_image"}:
                     value=duplicate_image(value)
                 setattr(dst,key,value)
             dst.name=src.name+(" copy" if k==i else "")
             for item in src.masks:
                 new=dst.masks.add()
                 new.name=item.name
+                for key in ("recipe","live","use_alpha","black","white","gamma","floor","ceiling"):
+                    setattr(new,key,getattr(item,key))
                 new.anchor=remap.get(item.anchor,item.anchor)
                 new.blend=item.blend
                 new.visible=item.visible

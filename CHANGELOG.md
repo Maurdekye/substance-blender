@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.6.0
+
+- Unpack supported original mask actions as editable steps. Choose grouped or individual paint actions. An optional hidden step preserves the previous base image.
+- Add live Levels with input and output ranges and gamma. Turn the result into a paint canvas as needed. Reopen mask generator and filter settings to create revised copies while keeping earlier images.
+- Rebuild missing stacks on a multi-material mesh and compare all rebuilt folders with the saved maps. Existing stacks and their edits stay intact.
+- Create image fills for color, PBR channels and masks using UV mapping or triplanar projection. Revise mapping as a copy. Reuse supported embedded image mapping and movable projectors.
+- Optionally block decals and stencils at the first surface of the active mesh, including blockers in other slots.
+- Update the edited mask branch independently for common mask operations. Reimport to use source action boundaries on new rebuilds.
+
 ## 0.5.0
 
 - Create reusable local Blender Draw brushes from stamp brightness, transparency or recorded project tips. Restore the prior brush or select a saved tip in the file.

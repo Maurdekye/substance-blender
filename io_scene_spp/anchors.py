@@ -114,7 +114,7 @@ class SPP_OT_anchor(bpy.types.Operator):
                 item.anchor=key(src)
                 layer.mask_index=len(layer.masks)-1
                 layer.show_links=False
-                graph.build(mat)
+                graph.rebuild_mask(layer)
             else:
                 item=layer.masks[layer.mask_index]
                 if self.action=="GO":

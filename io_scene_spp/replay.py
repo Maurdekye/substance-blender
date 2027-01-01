@@ -286,12 +286,12 @@ def draw_round(out,point,radius,color,opacity):
     region+=strength*(color-region)
 
 
-def replay(target,commands,size,initial=None,under=None,inputs=()):
+def replay(target,commands,size,initial=None,under=None,inputs=(),stroke_only=False):
     """Recover painted marks as editable pixels. Legacy records use circles. Supports one symmetry copy."""
     mask=initial is not None
     bg=np.array([initial]*3+[1] if mask else [0,0,0,0],dtype=np.float32)
     out=np.empty((size,size,4),np.float32)
-    out[:]=bg
+    out[:]=0 if stroke_only else bg
     if under is not None:
         out[:,:,:3]=under[:,:,None]
     hits=0
@@ -350,9 +350,9 @@ def replay(target,commands,size,initial=None,under=None,inputs=()):
                         draw_round(out,center,radius,color,opacity)
                     last=pt
                     hits+=1
-    if not hits or (under is None and not np.any(out!=bg)):
+    if not hits or (not stroke_only and under is None and not np.any(out!=bg)):
         return None
-    if styled and not mask:
+    if stroke_only or (styled and not mask):
         # Paint images store straight alpha. Keep a soft edge from darkening twice.
         alpha=out[:,:,3:4]
         np.divide(out[:,:,:3],alpha,out=out[:,:,:3],where=alpha>0)

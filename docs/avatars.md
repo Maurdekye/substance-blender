@@ -1,0 +1,46 @@
+# Avatar painting in Blender
+
+These examples use the Painter sidebar in Blender 5.1. Start in Object Mode, use Material Preview, and save to a new `.blend`. The add-on reads a trusted copy of the project locally. For installation and a feature reference see the [main guide](../README.md).
+
+## Choose the right starting point
+
+| Goal | Start here |
+| --- | --- |
+| Keep the existing rig and shape keys | Select the avatar body, then import with **Active mesh • matching slots**. The UV layout must match the project. Only exact material names with cached maps are replaced. |
+| Inspect the mesh inside the project | Import as **New mesh**. Use **Separate objects** for selectable parts divided by stored mesh name. |
+| Keep the saved color while adding details | Leave rebuilt folders hidden. Create a new paint or fill layer over the saved maps. |
+| Change an original layer or mask | Open **Original Painter Stack** and rebuild at 256 or 512 px for a quick check. Rebuild at the intended size before doing detailed work. |
+| Start from a Blender mesh | Select an object with UVs and click **New Painter Material**. This assigns a fresh shader to the current slot. |
+
+## Recolor just one part
+
+1. Select the object and choose its material slot. Add a **Fill layer**. Set the base color. Turn on Roughness or Metallic if the finish should change as well.
+2. For a whole piece, set **Pick region** to **Connected part**. Click **Add mask** and click the piece. To stop at a UV seam, choose **UV island** instead. Use **Subtract** to remove a region.
+3. For hand-drawn coverage, start with a **Black mask** on a fresh fill. Click **Paint mask**. White reveals the fill. Black hides it. When multiple mask images exist, select the one you intend to change and choose **Paint selected mask**.
+4. Use **Preview mask only** to inspect coverage and turn it off to check the material. **Exit painting** restores the prior face selection and any temporary stencil.
+5. Add a second fill, such as a different finish. In **Mask Layers & Filters**, choose **Link another mask** and select the first fill. Paint on the source to update both layers. **Make independent** freezes the link if the second finish needs its own shape.
+
+## Put a badge on a sleeve
+
+1. In **Decals & Stencils**, choose a transparent PNG. Select **Place color decal**, move over the sleeve and scroll to set size. Shift-scroll rotates. Click once to project.
+2. Use **First surface** to keep the badge on the visible side. If it reaches a nearby surface outside the sleeve, reduce **Depth / width** before projecting. Check the back of the sleeve and any overlapping UV islands.
+3. For an existing placement, choose **Edit placement**. Move the box with G, rotate with R and scale with S. Use **Apply as copy** to preserve the previous image on a hidden layer. Check the original and revised layers before deleting either.
+4. To paint your own color into the badge shape instead, project an **Alpha** stencil. Click **Paint** and then **Clip strokes to selected mask**. This limits actual brush writes to a snapshot of the mask. Click the clip control again after editing the mask.
+
+## Add a fabric texture
+
+Load the image in **Decals & Stencils** and choose **Image fill layer**. Select Base Color for a print or select Roughness for surface variation. Increase Tiles U and V to repeat a fine weave. Try Triplanar on complex folds with visible UV seams. This uses the mesh before modifiers and bakes to the existing UVs. **Edit mapping as copy** lets you revise the scale and orientation. Your original brush edits stay in the hidden layer.
+
+## Rework imported details
+
+1. Reimport using the current add-on and keep original layer images enabled. In **Original Painter Stack**, click **Rebuild Original Layers**. The new folder starts below your own edits.
+2. Hide and show the rebuilt folder to check what differs. If you want a closer starting color, use **Match Saved Colors** immediately after rebuilding. Some original details can remain visible through later edits while correction is high.
+3. Select a masked child layer or folder. In **Mask Layers & Filters**, choose **Unpack Original Mask** for a compact list or separate the recorded paint actions when needed. The list applies from top to bottom. The tighter split can be slow and can exceed viewport shader limits.
+4. Toggle a step to find what it contributes. Use **Edit settings as copy** on a pattern or filter. Use **Add live Levels** to change contrast without flattening earlier inputs. Turn on **Before unpacking** to compare the previous base.
+5. To reuse a recorded brush, start Texture Paint with a Draw brush. Select a recorded source row under **Original Painter Stack**, then choose an available tip under **Brush Tips**. Your new brush is stored locally in the scene. Select it again from **Brushes in this file**.
+
+## Save and export
+
+Use **File → Save As** for the editable project. Reopen it with the add-on enabled for layer controls. Use **Export Texture Maps → Avatar textures** for base color with opacity, metallic with smoothness, normal, ambient occlusion and emission. Select **All Painter materials on object** for multiple slots. Try 8 px of padding to reduce color bleed at UV seams. Check normal orientation in the destination shader.
+
+The editor works on a single UV tile. An import without cached maps may start as a solid color. In that case, inspect the original stack and try rebuilding. Some effects, geometry and brush marks may not be recoverable. Keep the original `.spp` as the source of record.

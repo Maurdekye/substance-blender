@@ -108,6 +108,7 @@ def record_mask(row,stack):
     # Interleave paint and effects in file order. Keep stroke records once,
     # also usable by the independent Recover marks operator.
     commands=[]
+    boundaries=[]
     plan=[]
     for act in replay.actions(stack):
         cls=act["_class"]
@@ -117,6 +118,8 @@ def record_mask(row,stack):
             instruction=replay.recipe({"items":[act]},True)
             if instruction:
                 commands.extend(json.loads(instruction))
+                label={"DataActionPaint":"Paint","DataActionEraser":"Eraser","DataActionDecal":"Polygon fill"}[cls]
+                boundaries.append((len(commands),label))
                 if plan and plan[-1][0]=="stroke":
                     plan[-1][1]=len(commands)
                 else:
@@ -161,6 +164,7 @@ def record_mask(row,stack):
         plan.append([kind,data,blend.get("opacity",1),blend.get("blendingMode",0)])
     encode=lambda v:json.dumps(v,separators=(",",":")) if v else ""
     row.mask_ops=encode(commands)
+    row.mask_breaks=encode(boundaries)
     row.mask_plan=encode(plan)
 
 
@@ -173,15 +177,17 @@ def capture_anchors(rows,target,size):
             render_mask(row,target,size,[])
 
 
-def render_mask(row,target,size,notes):
+def render_mask(row,target,size,notes,capture=None,instructions=None):
     base=np.full((size,size),float(row.initial),np.float32)
     commands=json.loads(row.mask_ops or "[]")
-    plan=json.loads(row.mask_plan or "[]")
+    plan=instructions if instructions is not None else json.loads(row.mask_plan or "[]")
     if not plan and commands:
         plan=[["stroke",len(commands),1,0]]
     start=0
     applied=False
     for kind,data,opacity,mode in plan:
+        original=data.copy() if capture and isinstance(data,dict) else data
+        fragment=None
         if kind=="anchor":
             if (len(target.anchors)+1)*size*size<=32_000_000:
                 target.anchors[data]=base.copy()
@@ -195,11 +201,15 @@ def render_mask(row,target,size,notes):
             value=low+(high-low)*np.power(value,1/max(.01,gamma))
             notes.append("Levels approximation")
         elif kind=="stroke":
-            px=replay.replay(target,commands[start:data],size,row.initial,base,row.inputs)
+            px=replay.replay(target,commands[start:data],size,row.initial,
+                             None if capture else base,row.inputs,stroke_only=bool(capture))
             start=data
             if px is None:
                 continue
             value=px[:,:,0].copy()
+            if capture:
+                fragment=px
+                value=base+px[:,:,3]*(value-base)
         elif kind=="uniform":
             value=data
         elif kind=="image" and data<len(row.inputs) and row.inputs[data].image:
@@ -230,6 +240,8 @@ def render_mask(row,target,size,notes):
         else:
             notes.append("Mask input omitted")
             continue
+        if capture:
+            capture(kind,original,fragment if fragment is not None else value,opacity,mode)
         # Mode numbers are not publicly specified. Use conservative equivalents
         # for common mask combinations and flag them in the layer notes.
         if mode not in (0,1,25):

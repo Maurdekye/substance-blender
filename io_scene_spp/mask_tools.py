@@ -1,8 +1,9 @@
 """Additional editable paint targets and generated masks for a layer or folder."""
+import json
 import bpy
 import numpy as np
-from bpy.props import EnumProperty, FloatProperty, IntProperty
-from . import graph, projection, patterns, replay, anchors
+from bpy.props import EnumProperty, FloatProperty, IntProperty, BoolProperty
+from . import graph, projection, patterns, replay, anchors, mask_history
 
 
 GENERATORS=(("WHITE","White"),("BLACK","Black"),("BORDER","UV borders"),
@@ -18,7 +19,16 @@ LABELS=dict(GENERATORS+FILTERS)
 MESH={"X","Y","Z","BORDER","WEAR","STITCH"}
 
 
-def coverage(layer,parents=None):
+RECIPE_FIELDS=("kind","scale","scale_y","angle","radius","width","seed","balance","contrast",
+               "offset_x","offset_y","invert_source")
+
+
+def adjust(a,item):
+    t=np.clip((a-item.black)/max(1e-5,item.white-item.black),0,1)
+    return item.floor+(item.ceiling-item.floor)*np.power(t,1/item.gamma)
+
+
+def coverage(layer,parents=None,stop=None):
     """Combined mask before whole-mask invert and enable switches."""
     if parents is None:
         parents=set()
@@ -27,11 +37,21 @@ def coverage(layer,parents=None):
     parents=parents|{layer.as_pointer()}
     luma=np.array([.2126,.7152,.0722],np.float32)
     result=projection.rgba(layer.mask)[:,:,:3]@luma
-    for item in layer.masks:
-        if not ((item.image or item.anchor) and item.visible and item.opacity):
+    for idx,item in enumerate(layer.masks):
+        if idx==stop:
+            break
+        if not ((item.live or item.image or item.anchor) and item.visible and item.opacity):
             continue
-        b=(anchors.value(layer,item,parents) if item.anchor else
-           projection.rgba(item.image)[:,:,:3]@luma)
+        amount=item.opacity
+        if item.live:
+            b=adjust(result,item)
+        elif item.anchor:
+            b=anchors.value(layer,item,parents)
+        else:
+            rgba=projection.rgba(item.image)
+            b=rgba[:,:,:3]@luma
+            if item.use_alpha:
+                amount=amount*rgba[:,:,3]
         if item.invert:
             b=1-b
         if b.shape!=result.shape:
@@ -54,12 +74,13 @@ def coverage(layer,parents=None):
             value=abs(a-b)
         else:
             value=b
-        result=np.clip(a+item.opacity*(value-a),0,1)
+        result=np.clip(a+amount*(value-a),0,1)
     return result
 
 
 def add_mask(mat,layer,image,name,mode):
     if not layer.mask:
+        layer.mask_recipe=""
         layer.mask=image
         return
     mat.spp_ready=False
@@ -71,7 +92,7 @@ def add_mask(mat,layer,image,name,mode):
         layer.mask_index=len(layer.masks)-1
     finally:
         mat.spp_ready=True
-    graph.build(mat)
+    graph.rebuild_mask(layer)
 
 
 def current(context):
@@ -87,6 +108,11 @@ class SPP_OT_mask_make(bpy.types.Operator):
     bl_options={"REGISTER","UNDO"}
 
     kind: EnumProperty(name="Pattern or filter",items=[(k,n,"") for k,n in LABELS.items()],default="BORDER")
+    target: EnumProperty(items=[("NEW","New",""),("BASE","Base",""),("ITEM","Selected","")],
+                         default="NEW",options={"HIDDEN"})
+    offset_x: FloatProperty(name="Offset U",soft_min=-1,soft_max=1)
+    offset_y: FloatProperty(name="Offset V",soft_min=-1,soft_max=1)
+    invert_source: BoolProperty(name="Invert pattern")
     scale: FloatProperty(name="Repeat X",min=.01,max=2048,soft_max=64,default=8)
     scale_y: FloatProperty(name="Repeat Y",min=.01,max=2048,soft_max=64,default=8)
     angle: FloatProperty(name="Rotation",subtype="ANGLE")
@@ -103,6 +129,8 @@ class SPP_OT_mask_make(bpy.types.Operator):
 
     def draw(self,context):
         layout=self.layout
+        if self.target!="NEW":
+            layout.label(text="Previous image kept as a hidden step")
         layout.prop(self,"kind")
         if self.kind in dict(FILTERS):
             layout.label(text="Uses a copy of the combined mask")
@@ -116,6 +144,8 @@ class SPP_OT_mask_make(bpy.types.Operator):
             layout.prop(self,"scale")
             layout.prop(self,"scale_y")
             layout.prop(self,"angle")
+            layout.prop(self,"offset_x")
+            layout.prop(self,"offset_y")
             if self.kind in {"DOTS","TILES","STRIPES","STAR"}:
                 layout.prop(self,"width")
             if self.kind in {"NOISE","FOLDS"}:
@@ -123,10 +153,25 @@ class SPP_OT_mask_make(bpy.types.Operator):
         if self.kind=="LEVELS" or self.kind not in dict(FILTERS):
             layout.prop(self,"balance")
             layout.prop(self,"contrast")
-        if current(context).mask and self.kind not in dict(FILTERS):
+        if self.kind not in dict(FILTERS):
+            layout.prop(self,"invert_source")
+        if self.target!="BASE" and current(context).mask and self.kind not in dict(FILTERS):
             layout.prop(self,"blend")
 
     def invoke(self,context,event):
+        if self.target!="NEW":
+            layer=current(context)
+            if self.target=="BASE":
+                data=layer.mask_recipe
+            else:
+                item=layer.masks[layer.mask_index]
+                data=item.recipe
+                self.blend=item.blend
+            if not data:
+                return {"CANCELLED"}
+            for k,v in json.loads(data).items():
+                if k in RECIPE_FIELDS:
+                    setattr(self,k,v)
         return context.window_manager.invoke_props_dialog(self,width=320)
 
     def execute(self,context):
@@ -141,19 +186,64 @@ class SPP_OT_mask_make(bpy.types.Operator):
             if self.kind in dict(FILTERS):
                 if not layer.mask:
                     raise ValueError("Add a mask before filtering")
-                a=patterns.filtered(coverage(layer),self.kind,self.radius,self.balance,self.contrast)
+                if self.target=="BASE":
+                    raise ValueError("Filters need an earlier step. Use Add filter")
+                stop=layer.mask_index if self.target=="ITEM" else None
+                a=patterns.filtered(coverage(layer,stop=stop),self.kind,self.radius,self.balance,self.contrast)
                 mode="MIX"
             else:
                 if self.kind in {"WHITE","BLACK"}:
                     a=np.full((size,size),float(self.kind=="WHITE"),np.float32)
                 else:
-                    target=replay.Target(context.object) if self.kind in MESH else None
+                    target=(replay.Target(context.object,recorded=self.target!="NEW" and layer.original_index>=0
+                                          and not layer.original_uid) if self.kind in MESH else None)
                     a=patterns.pattern(self.kind,size,target,scale=(self.scale,self.scale_y),
-                        angle=self.angle,seed=self.seed,width=self.radius/size if self.kind in {"BORDER","WEAR","STITCH"} else self.width)
+                        offset=(self.offset_x,self.offset_y),angle=self.angle,seed=self.seed,
+                        width=self.radius/size if self.kind in {"BORDER","WEAR","STITCH"} else self.width)
                 a=patterns.levels(a,self.balance,self.contrast)
+                if self.invert_source:
+                    a=1-a
             name=LABELS[self.kind]
+            record=json.dumps({k:getattr(self,k) for k in RECIPE_FIELDS})
+            if self.target=="ITEM" and (layer.mask_index>=len(layer.masks) or not layer.masks[layer.mask_index].recipe):
+                raise ValueError("Select a generated mask first")
             im=graph.packed(layer.name+" • "+name,patterns.mask_pixels(a))
-            add_mask(mat,layer,im,name,mode)
+            if self.target=="NEW":
+                base=not layer.mask
+                add_mask(mat,layer,im,name,mode)
+                if base:
+                    layer.mask_recipe=record
+                else:
+                    layer.masks[layer.mask_index].recipe=record
+            else:
+                mat.spp_ready=False
+                try:
+                    index=layer.mask_index
+                    item=layer.masks.add()
+                    if self.target=="BASE":
+                        item.name="Earlier base"
+                        item.image=layer.mask
+                        item.recipe=layer.mask_recipe
+                        item.visible=False
+                        item.blend="MIX"
+                        layer.masks.move(len(layer.masks)-1,0)
+                        layer.mask_index=0
+                        layer.mask_recipe=record
+                        layer.mask=im
+                    else:
+                        old=layer.masks[index]
+                        item.name=name
+                        item.image=im
+                        item.recipe=record
+                        item.blend=mode
+                        item.opacity=old.opacity
+                        item.invert=old.invert
+                        old.visible=False
+                        layer.masks.move(len(layer.masks)-1,index+1)
+                        layer.mask_index=index+1
+                finally:
+                    mat.spp_ready=True
+                graph.rebuild_mask(layer)
             return {"FINISHED"}
         except (ValueError,RuntimeError) as exc:
             self.report({"ERROR"},str(exc)[:200])
@@ -166,7 +256,8 @@ class SPP_OT_mask_edit(bpy.types.Operator):
     bl_options={"UNDO"}
     action: EnumProperty(items=[(k,n,"") for k,n in (("DELETE","Remove selected mask"),
                          ("UP","Apply earlier"),("DOWN","Apply later"),("PAINT","Paint selected mask"),
-                         ("MERGE","Combine all into base"),("REMOVE","Remove all masks"))])
+                         ("MERGE","Combine all into base"),("REMOVE","Remove all masks"),
+                         ("LEVELS","Add live Levels"),("FREEZE","Make Levels paintable"))])
 
     @classmethod
     def poll(cls,context):
@@ -178,7 +269,20 @@ class SPP_OT_mask_edit(bpy.types.Operator):
         mat=layer.id_data
         items=layer.masks
         i=layer.mask_index
+        if self.action=="LEVELS":
+            mat.spp_ready=False
+            try:
+                item=items.add()
+                item.name="Levels"
+                item.live=True
+                item.blend="MIX"
+                layer.mask_index=len(items)-1
+            finally:
+                mat.spp_ready=True
+            graph.rebuild_mask(layer)
+            return {"FINISHED"}
         if self.action=="REMOVE":
+            layer.mask_recipe=""
             anchors.release(layer)
             items.clear()
             layer.mask_index=0
@@ -186,7 +290,23 @@ class SPP_OT_mask_edit(bpy.types.Operator):
             return {"FINISHED"}
         if i>=len(items):
             return {"CANCELLED"}
+        if self.action=="FREEZE":
+            item=items[i]
+            if not item.live:
+                return {"CANCELLED"}
+            a=adjust(coverage(layer,stop=i),item)
+            mat.spp_ready=False
+            try:
+                item.image=graph.packed(layer.name+" • Levels",patterns.mask_pixels(a))
+                item.live=False
+            finally:
+                mat.spp_ready=True
+            graph.rebuild_mask(layer)
+            return {"FINISHED"}
         if self.action=="PAINT":
+            if items[i].live:
+                self.report({"WARNING"},"Make the filter paintable first")
+                return {"CANCELLED"}
             if items[i].anchor:
                 self.report({"WARNING"},"Make this mask independent or paint its source")
                 return {"CANCELLED"}
@@ -201,6 +321,7 @@ class SPP_OT_mask_edit(bpy.types.Operator):
             image=graph.packed(layer.name+" • Merged",patterns.mask_pixels(coverage(layer)))
             items.clear()
             layer.mask_index=0
+            layer.mask_recipe=""
             layer.mask=image
             return {"FINISHED"}
         if self.action=="DELETE":
@@ -210,7 +331,7 @@ class SPP_OT_mask_edit(bpy.types.Operator):
             j=max(0,min(i+(-1 if self.action=="UP" else 1),len(items)-1))
             items.move(i,j)
             layer.mask_index=j
-        graph.build(mat)
+        graph.rebuild_mask(layer)
         return {"FINISHED"}
 
 
@@ -243,7 +364,11 @@ class SPP_PT_masks(bpy.types.Panel):
         if not layer.mask:
             return
         row.operator("spp.make_mask",text="Add filter",icon="MODIFIER").kind="BLUR"
+        layout.operator("spp.mask_item",text="Add live Levels",icon="MODIFIER").action="LEVELS"
+        mask_history.draw(layout,layer)
         layout.label(text="Base • "+layer.mask.name)
+        if layer.mask_recipe:
+            layout.operator("spp.make_mask",text="Edit base pattern as copy").target="BASE"
         if layer.masks:
             layout.label(text="Masks apply from top to bottom")
             row=layout.row()
@@ -257,11 +382,19 @@ class SPP_PT_masks(bpy.types.Panel):
                 row.prop(item,"blend",text="")
                 row.prop(item,"invert")
                 layout.prop(item,"opacity",slider=True)
-                if item.anchor:
+                if item.live:
+                    for name in ("black","white","gamma","floor","ceiling"):
+                        layout.prop(item,name,slider=True)
+                    layout.operator("spp.mask_item",text="Make Levels paintable").action="FREEZE"
+                elif item.anchor:
                     bar=layout.row(align=True)
                     bar.operator("spp.mask_link",text="Go to source").action="GO"
                     bar.operator("spp.mask_link",text="Make independent").action="FREEZE"
                 else:
+                    if item.recipe:
+                        layout.operator("spp.make_mask",text="Edit settings as copy").target="ITEM"
+                    if item.image and item.image.depth in {32,64,128}:
+                        layout.prop(item,"use_alpha")
                     layout.operator("spp.mask_item",text="Paint selected mask",icon="BRUSH_DATA").action="PAINT"
             layout.operator("spp.mask_item",text="Merge into base mask").action="MERGE"
         layout.operator("spp.mask_item",text="Remove all masks",icon="X").action="REMOVE"

@@ -13,6 +13,40 @@ def remember(layer,image,frame):
     layer.placement=(*center,*np.asarray(axes).ravel())
 
 
+def source_frame(ref):
+    """Express the same approximate source box as library.project_pixels in Blender axes."""
+    from mathutils import Euler
+    painter_to_blender=np.array([[1,0,0],[0,0,-1],[0,1,0]],dtype=float)
+    rotation=np.asarray(Euler(ref.euler,"XYZ").to_matrix())
+    scale=np.maximum(np.asarray(ref.span),1e-6)*2
+    if ref.projection==7:
+        scale[2]*=max(.001,ref.depth)
+    center=painter_to_blender@np.asarray(ref.center)
+    axes=(painter_to_blender@rotation).T/scale[:,None]
+    return center,axes
+
+
+def from_input(layer,ref):
+    layer.source="LUMA" if ref.role=="Mask" else "DECAL"
+    layer.project_faces="BOTH"
+    layer.project_gain=ref.opacity
+    remember(layer,ref.image,source_frame(ref))
+
+
+def place_recorded(context,ref,name):
+    obj=context.object
+    mat=obj.active_material
+    evaluated=obj.evaluated_get(context.evaluated_depsgraph_get())
+    mask=ref.role=="Mask"
+    pixels=projection.rasterize(evaluated.data,obj.active_material_index,int(mat.spp_size),
+                                projection.rgba(ref.image),source_frame(ref),
+                                "LUMA" if mask else "DECAL","BOTH",ref.opacity)
+    image=graph.packed(name+" • Projected",pixels,color=not mask,alpha=not mask)
+    layer=graph.add_layer(mat,name,mask=image) if mask else graph.add_layer(mat,name,paint=image)
+    from_input(layer,ref)
+    return layer
+
+
 def stored(layer):
     values=np.array(layer.placement)
     return values[:3],values[3:].reshape(3,3)
@@ -85,7 +119,8 @@ def apply(context,handle,obj,slot,mat,index):
     size=original.size[0] if original else int(mat.spp_size)
     if not size or size>4096:
         raise ValueError("Choose a stamp up to 4096 px")
-    data=projection.rasterize(evaluated.data,slot,size,projection.rgba(layer.stamp),frame,layer.source)
+    data=projection.rasterize(evaluated.data,slot,size,projection.rgba(layer.stamp),frame,layer.source,
+                              layer.project_faces,layer.project_gain)
     mat.spp_index=index
     channels.duplicate(mat,replace_projection=data)
     layer,old=mat.spp_layers[index],mat.spp_layers[index+1]
@@ -149,6 +184,8 @@ def draw(layout,handle):
     layout.prop(handle,"location")
     layout.prop(handle,"rotation_euler")
     layout.prop(handle,"scale")
+    layout.prop(layer,"project_faces")
+    layout.prop(layer,"project_gain",slider=True)
     layout.label(text="Apply hides the old layer as a backup")
     layout.operator("spp.projector",text="Apply as copy",icon="CHECKMARK").action="APPLY"
     row=layout.row(align=True)

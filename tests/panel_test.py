@@ -1,0 +1,102 @@
+"""Validate controls against registered Blender properties without a graphical install."""
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+import bpy
+root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root))
+import io_scene_spp as addon
+from io_scene_spp import ui,graph
+addon.register()
+seen=set()
+links=set()
+
+
+class Button:
+    def __init__(self,name):
+        a,b=name.split(".")
+        self.__dict__["rna"]=getattr(getattr(bpy.ops,a),b).get_rna_type()
+        links.add(name)
+
+    def __setattr__(self,k,v):
+        prop=self.rna.properties[k]
+        if prop.type=="ENUM" and prop.enum_items:
+            assert v in prop.enum_items.keys(),(self.rna.identifier,k,v)
+
+
+class Layout:
+    def row(self,**kwargs):
+        return self
+
+    box=column=grid_flow=row
+
+    def prop(self,target,name,**kwargs):
+        assert name in target.bl_rna.properties,(target,name)
+        seen.add((target.bl_rna.identifier,name))
+
+    def template_list(self,kind,key,target,items,selected,index,**kwargs):
+        self.prop(target,items)
+        self.prop(selected,index)
+
+    def label(self,**kwargs):
+        pass
+
+    separator=label
+
+    def operator(self,name,**kwargs):
+        return Button(name)
+
+
+def panels():
+    for cls in ui.CLASSES:
+        if not issubclass(cls,bpy.types.Panel):
+            continue
+        if "poll" not in cls.__dict__ or cls.poll(bpy.context):
+            cls.draw(SimpleNamespace(layout=Layout()),bpy.context)
+
+
+obj=bpy.context.active_object
+panels()
+mat=bpy.data.materials.new("Test")
+obj.data.materials.clear()
+obj.data.materials.append(mat)
+obj.data.materials.append(bpy.data.materials.new("Other"))
+graph.initialize(mat,{},(.2,.3,.4))
+mat.spp_size="256"
+source=mat.spp_source.add()
+source.name="Source"
+source.tip_settings='[{"kind":"ROUND","hard":0.5,"spacing":0.25}]'
+source.swatches.add().color=(0,1,0)
+source.mask_plan='[["uniform",0.5,1,0]]'
+source.mask_ops="[]"
+mat.spp_stamp=graph.make_image("Stamp",256,1)
+ref=source.inputs.add()
+ref.role="Color"
+ref.projection=7
+ref.image=mat.spp_stamp
+mat.spp_report=bpy.data.texts.new("Report")
+spare=mat.spp_report.spp_unassigned.add()
+spare.name="Detached"
+spare.spp_source.add().name="Example"
+assert bpy.ops.spp.edit(action="FILL")=={"FINISHED"}
+layer=graph.selected(mat)
+layer.show_controls=True
+layer.adjust=True
+layer.original_index=0
+for key,*_ in graph.CHANNEL_INFO:
+    setattr(layer,"use_"+key,True)
+assert bpy.ops.spp.make_mask(kind="BORDER")=={"FINISHED"}
+assert bpy.ops.spp.make_mask(kind="NOISE")=={"FINISHED"}
+panels()
+assert bpy.ops.spp.mask_item(action="LEVELS")=={"FINISHED"}
+panels()
+assert bpy.ops.spp.edit(action="MASK")=={"FINISHED"}
+panels()
+assert bpy.ops.spp.brush_tip(mode="ALPHA")=={"FINISHED"}
+panels()
+assert bpy.ops.spp.brush_tip(mode="RESTORE")=={"FINISHED"}
+bpy.ops.spp.edit(action="EXIT")
+assert {"spp.unpack_mask","spp.image_fill","spp.make_mask","spp.brush_tip","spp.project",
+        "spp.export_maps","spp.bitmap","spp.copy_unassigned"}<=links
+addon.unregister()
+print("PASS sidebar data bindings",len(seen),"properties",len(links),"operators")

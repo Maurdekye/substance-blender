@@ -1,4 +1,5 @@
 """Shader graph for a Painter snapshot plus non-destructive Blender layers."""
+import re
 import bpy
 import numpy as np
 from bpy.props import (BoolProperty, FloatProperty, FloatVectorProperty,
@@ -33,7 +34,15 @@ def selected(mat):
 def refresh(layer, context):
     mat = layer.id_data
     if mat.spp_ready:
-        update(mat)
+        # Avoid writing every node of a large stack for a single slider drag.
+        path=layer.path_from_id()
+        match=re.fullmatch(r"spp_layers\[(\d+)\](?:\.masks\[(\d+)\])?",path)
+        if not match:
+            update(mat)
+        elif match[2] is not None:
+            update_step(mat.node_tree.nodes,f"SPP {match[1]} item {match[2]} ",layer)
+        else:
+            update(mat,int(match[1]),include_steps=False)
 
 
 def rebuild(layer, context):
@@ -48,6 +57,14 @@ MASK_MODES=[(k,n,"") for k,n in (("MIX","Replace"),("MULTIPLY","Multiply"),
 
 
 class SPP_Mask(bpy.types.PropertyGroup):
+    live: BoolProperty(name="Live levels",update=rebuild)
+    use_alpha: BoolProperty(name="Use image alpha",update=rebuild)
+    black: FloatProperty(name="Input black",min=0,max=1,default=0,update=refresh)
+    white: FloatProperty(name="Input white",min=0,max=1,default=1,update=refresh)
+    gamma: FloatProperty(name="Gamma",min=.01,max=20,soft_min=.1,soft_max=4,default=1,update=refresh)
+    floor: FloatProperty(name="Output black",min=0,max=1,default=0,update=refresh)
+    ceiling: FloatProperty(name="Output white",min=0,max=1,default=1,update=refresh)
+    recipe: StringProperty(options={"HIDDEN"})
     anchor: StringProperty()
     image: PointerProperty(type=bpy.types.Image,update=rebuild)
     visible: BoolProperty(name="Visible",default=True,update=refresh)
@@ -56,8 +73,17 @@ class SPP_Mask(bpy.types.PropertyGroup):
     invert: BoolProperty(name="Invert",update=refresh)
 
 
+PROJECT_FACES=[("VISIBLE","First surface","Block hidden pixels using all faces of this mesh in the projector box"),
+               ("FRONT","Front-facing","All front-facing surfaces in the box"),
+               ("BOTH","Both sides","Include back-facing and overlapping surfaces")]
+
+
 class SPP_Layer(bpy.types.PropertyGroup):
     anchor_id: StringProperty()
+    original_index: IntProperty(default=-1)
+    unpacked: BoolProperty(default=False)
+    original_uid: StringProperty()
+    mask_recipe: StringProperty(options={"HIDDEN"})
     show_links: BoolProperty(name="Link another mask")
     masks: CollectionProperty(type=SPP_Mask)
     mask_index: IntProperty(min=0)
@@ -77,6 +103,10 @@ class SPP_Layer(bpy.types.PropertyGroup):
     stamp: PointerProperty(type=bpy.types.Image)
     projector: PointerProperty(type=bpy.types.Object)
     placement: FloatVectorProperty(size=12)
+    fill_image: PointerProperty(type=bpy.types.Image)
+    fill_settings: StringProperty(options={"HIDDEN"})
+    project_faces: EnumProperty(name="Project onto",items=PROJECT_FACES,default="FRONT")
+    project_gain: FloatProperty(name="Image opacity",default=1,min=0,max=1)
     match: FloatProperty(name="Saved color correction",default=1,min=0,max=1,update=refresh)
     adjust: BoolProperty(name="Adjust color",default=False,update=rebuild)
     hue: FloatProperty(name="Hue",default=.5,min=0,max=1,update=refresh)
@@ -185,6 +215,75 @@ def as_rgba(value):
     return (*value,1)
 
 
+def wire_masks(layer,p,x,mask,add,link,pending):
+    result=mask.outputs["Color"]
+    for j,item in enumerate(layer.masks):
+        if not (item.image or item.anchor or item.live):
+            continue
+        prefix=p+f"item {j} "
+        y=1400+420*j
+        inv=add("Invert",prefix+"invert",x+210,y)
+        if item.live:
+            levels=add("MapRange",prefix+"levels",x-520,y)
+            levels.clamp=True
+            link(result,levels.inputs[0])
+            curve=add("Math",prefix+"gamma",x-290,y)
+            curve.operation="POWER"
+            link(levels.outputs[0],curve.inputs[0])
+            ramp=add("Math",prefix+"output",x-65,y)
+            ramp.operation="MULTIPLY_ADD"
+            link(curve.outputs[0],ramp.inputs[0])
+            link(ramp.outputs[0],inv.inputs["Color"])
+        elif item.anchor:
+            pending.append((item,inv.inputs["Color"]))
+        else:
+            raw=add("TexImage",prefix+"image",x-60,y,item.name)
+            raw.image=item.image
+            link(raw.outputs["Color"],inv.inputs["Color"])
+        combine=add("MixRGB",prefix+"mix",x+410,y,item.name)
+        combine.use_clamp=True
+        if item.image and item.use_alpha and not (item.anchor or item.live):
+            alpha=add("Math",prefix+"alpha",x+200,y+195)
+            alpha.operation="MULTIPLY"
+            link(raw.outputs["Alpha"],alpha.inputs[0])
+            link(alpha.outputs[0],combine.inputs[0])
+        link(result,combine.inputs[1])
+        link(inv.outputs[0],combine.inputs[2])
+        result=combine.outputs[0]
+    return result
+
+
+def rebuild_mask(layer):
+    """Replace one mask branch, retaining other layers and links to its output."""
+    mat=layer.id_data
+    i=next(i for i,it in enumerate(mat.spp_layers) if it==layer)
+    tree=mat.node_tree
+    p=f"SPP {i} "
+    mask=tree.nodes.get(p+"mask")
+    invert=tree.nodes.get(p+"invert")
+    if not mask or not invert or not layer.mask:
+        build(mat)
+        return
+    for old in list(tree.nodes):
+        if old.name.startswith(p+"item ") and old.get("spp_mixer"):
+            tree.nodes.remove(old)
+
+    def add(kind,key,x,y,label=""):
+        n=node(tree,kind,key,x,y,label)
+        n["spp_mixer"]=True
+        n.select=False
+        return n
+
+    mask.image=layer.mask
+    pending=[]
+    source=wire_masks(layer,p,-1000-620*i,mask,add,tree.links.new,pending)
+    tree.links.new(source,invert.inputs["Color"])
+    if pending:
+        from . import anchors
+        anchors.sockets(tree,pending,mat)
+    update(mat,i)
+
+
 def build(mat):
     """Rebuild the owned mixer only. Source textures and output nodes persist."""
     tree = mat.node_tree
@@ -245,24 +344,7 @@ def build(mat):
         if layer.mask:
             mask = add("TexImage",p+"mask",x-60,970,"Mask • "+layer.name)
             mask.image = layer.mask
-            result=mask.outputs["Color"]
-            for j,item in enumerate(layer.masks):
-                if not (item.image or item.anchor):
-                    continue
-                prefix=p+f"item {j} "
-                y=1400+420*j
-                inv=add("Invert",prefix+"invert",x+210,y)
-                if item.anchor:
-                    pending.append((item,inv.inputs["Color"]))
-                else:
-                    raw=add("TexImage",prefix+"image",x-60,y,item.name)
-                    raw.image=item.image
-                    link(raw.outputs["Color"],inv.inputs["Color"])
-                combine=add("MixRGB",prefix+"mix",x+410,y,item.name)
-                combine.use_clamp=True
-                link(result,combine.inputs[1])
-                link(inv.outputs[0],combine.inputs[2])
-                result=combine.outputs[0]
+            result=wire_masks(layer,p,x,mask,add,link,pending)
             invert = add("Invert",p+"invert",x+240,970)
             link(result,invert.inputs["Color"])
             use = add("MixRGB",p+"use",x+240,760)
@@ -376,9 +458,32 @@ def mask_preview(mat,context):
     tree.links.new(surface.outputs[0],out.inputs["Surface"])
 
 
-def update(mat):
+def update_step(nodes,prefix,item):
+    mix=nodes.get(prefix+"mix")
+    if mix:
+        nodes[prefix+"invert"].inputs[0].default_value=float(item.invert)
+        if mix.blend_type!=item.blend:
+            mix.blend_type=item.blend
+        strength=item.opacity if item.visible else 0.
+        if prefix+"alpha" in nodes:
+            nodes[prefix+"alpha"].inputs[1].default_value=strength
+        else:
+            mix.inputs[0].default_value=strength
+        if prefix+"levels" in nodes:
+            levels=nodes[prefix+"levels"]
+            levels.inputs[1].default_value=item.black
+            levels.inputs[2].default_value=max(item.white,item.black+1e-5)
+            nodes[prefix+"gamma"].inputs[1].default_value=1/item.gamma
+            ramp=nodes[prefix+"output"]
+            ramp.inputs[1].default_value=item.ceiling-item.floor
+            ramp.inputs[2].default_value=item.floor
+
+
+def update(mat,index=None,include_steps=True):
     nodes = mat.node_tree.nodes
     for i,layer in enumerate(mat.spp_layers):
+        if index is not None and index!=i:
+            continue
         p = f"SPP {i} "
         if p+"opacity" not in nodes:
             continue
@@ -386,13 +491,10 @@ def update(mat):
         if p+"invert" in nodes:
             nodes[p+"invert"].inputs[0].default_value = float(layer.invert)
             nodes[p+"use"].inputs[0].default_value = float(layer.use_mask)
-            for j,item in enumerate(layer.masks):
-                prefix=p+f"item {j} "
-                mix=nodes.get(prefix+"mix")
-                if mix:
-                    nodes[prefix+"invert"].inputs[0].default_value=float(item.invert)
-                    mix.blend_type=item.blend
-                    mix.inputs[0].default_value=item.opacity if item.visible else 0
+            if include_steps:
+                for j,item in enumerate(layer.masks):
+                    prefix=p+f"item {j} "
+                    update_step(nodes,prefix,item)
         correction=nodes.get(p+"correction")
         if correction:
             correction.inputs[0].default_value=layer.match

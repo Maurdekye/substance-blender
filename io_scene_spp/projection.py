@@ -78,9 +78,35 @@ def fragments(uv,size):
             yield j+start,i+lo[0],np.stack((a[j,i],b[j,i],c[j,i]),axis=1)
 
 
-def rasterize(mesh, index, size, src=None, frame=None, mode="SELECTION"):
+class Occlusion:
+    """Visibility along the projector axis within its slab, across all slots."""
+    def __init__(self,mesh,axes):
+        from mathutils.bvhtree import BVHTree
+        mesh.calc_loop_triangles()
+        xyz=np.empty((len(mesh.vertices),3),np.float32)
+        mesh.vertices.foreach_get("co",xyz.ravel())
+        indices=np.empty((len(mesh.loop_triangles),3),np.int32)
+        mesh.loop_triangles.foreach_get("vertices",indices.ravel())
+        self.tree=BVHTree.FromPolygons(xyz.tolist(),indices.tolist(),all_triangles=True)
+        forward=Vector(np.linalg.inv(axes)[:,2])
+        self.depth=forward.length
+        self.axis=forward.normalized()
+        self.bias=max(self.depth*1e-5,1e-7,float(np.max(np.abs(xyz)))*5e-7)
+        self.offset=self.axis*self.bias
+
+    def visible(self,points,z):
+        distances=(.5-z)*self.depth-self.bias
+        result=np.ones(len(points),bool)
+        cast=self.tree.ray_cast
+        for i,(p,d) in enumerate(zip(points,distances)):
+            if d>0 and cast(Vector(p)+self.offset,self.axis,float(d))[2] is not None:
+                result[i]=False
+        return result
+
+
+def rasterize(mesh, index, size, src=None, frame=None, mode="SELECTION",faces="FRONT",gain=1.):
     """Frame maps object coordinates to projector u, v, signed depth.
-    Keep front faces in a finite slab so an image does not cross the avatar.
+    Limit projection to a depth slab with optional front-surface occlusion.
     """
     positions,uv=geometry(mesh,index,mode=="SELECTION")
     if not len(uv):
@@ -90,10 +116,12 @@ def rasterize(mesh, index, size, src=None, frame=None, mode="SELECTION"):
         proj=(positions-center)@axes.T
         proj[:,:,:2]+=0.5
         face_normals=np.cross(positions[:,1]-positions[:,0],positions[:,2]-positions[:,0])
-        visible=((face_normals @ axes[2])>0)
+        visible=(np.ones(len(uv),bool) if faces=="BOTH" else (face_normals@axes[2])>0)
         visible &= np.all(proj.max(1)>[0,0,-.5],axis=1)
         visible &= np.all(proj.min(1)<[1,1,.5],axis=1)
         uv,proj=uv[visible],proj[visible]
+        positions=positions[visible]
+        guard=Occlusion(mesh,axes) if faces=="VISIBLE" else None
     output=np.zeros((size,size,4),np.float32)
     if mode!="DECAL":
         output[:,:,3]=1
@@ -108,7 +136,12 @@ def rasterize(mesh, index, size, src=None, frame=None, mode="SELECTION"):
             ok=(np.abs(local[:,2])<=.5)&(local[:,:2]>=0).all(1)&(local[:,:2]<=1).all(1)
             if not ok.any():
                 continue
+            if guard:
+                ok[ok]=guard.visible(weights[ok]@positions[k],local[ok,2])
+                if not ok.any():
+                    continue
             sampled=sample(src,local[ok,:2])
+            sampled[:,3]*=gain
             y,x=y[ok],x[ok]
             if mode=="DECAL":
                 output[y,x]=sampled
@@ -143,7 +176,7 @@ def place(obj, mesh, frame, mode):
     if image is None:
         raise ValueError("Load a decal or stencil first")
     size=int(mat.spp_size)
-    data=rasterize(mesh,obj.active_material_index,size,rgba(image),frame,mode)
+    data=rasterize(mesh,obj.active_material_index,size,rgba(image),frame,mode,mat.spp_project_faces)
     if mode=="DECAL":
         out=graph.packed("Decal • "+image.name,data,color=True,alpha=True)
         layer=graph.add_layer(mat,"Decal • "+image.name,paint=out)
@@ -152,6 +185,7 @@ def place(obj, mesh, frame, mode):
         out=graph.make_image("Stencil paint",size)
         layer=graph.add_layer(mat,"Stencil • "+image.name,paint=out,mask=mask)
     layer.source=mode
+    layer.project_faces=mat.spp_project_faces
     from .projectors import remember
     remember(layer,image,frame)
     return layer

@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -58,6 +58,7 @@ class SPP_Source(bpy.types.PropertyGroup):
     initial: BoolProperty()
     tip_settings: StringProperty(options={'HIDDEN'})
     paint_ops: StringProperty(options={'HIDDEN'})
+    mask_breaks: StringProperty(options={'HIDDEN'})
     mask_ops: StringProperty(options={'HIDDEN'})
     mask_plan: StringProperty(options={'HIDDEN'})
     blank: BoolProperty()
@@ -359,6 +360,8 @@ class SPP_PT_layers(bpy.types.Panel):
             box.label(text=layer.name,icon="FILE_FOLDER" if layer.folder else "BRUSH_DATA")
             if m.spp_preview and not layer.mask:
                 box.prop(m,"spp_preview",text="Turn off mask preview",toggle=True)
+            if layer.fill_image and layer.fill_settings:
+                box.operator("spp.image_fill",text="Edit mapping as copy",icon="IMAGE_DATA").edit=True
             if layer.stamp:
                 box.operator("spp.projector",text="Edit placement",icon="EMPTY_DATA").action="EDIT"
             box.prop(layer,"opacity",slider=True)
@@ -442,9 +445,11 @@ class SPP_PT_stamps(bpy.types.Panel):
         if not m.spp_stamp:
             layout.label(text="Choose an image to project")
             return
+        layout.operator("spp.image_fill",text="Image fill layer",icon="TEXTURE").edit=False
         layout.prop(m,"spp_width",slider=True)
         layout.prop(m,"spp_angle")
         layout.prop(m,"spp_depth")
+        layout.prop(m,"spp_project_faces")
         if context.mode!="OBJECT":
             layout.label(text="Return to Object Mode to place")
         layout.operator("spp.project",text="Place color decal",icon="IMAGE_DATA").mode="DECAL"
@@ -478,6 +483,7 @@ class SPP_PT_reference(bpy.types.Panel):
             layout.prop(m,"spp_rebuild_size")
             layout.operator("spp.rebuild_stack",icon="FILE_REFRESH")
             layout.label(text="Approximation • compare with saved maps")
+        rebuild.batch_ui(layout,context.object)
         layout.label(text="Source layers")
         layout.template_list("SPP_UL_source","",m,"spp_source",m,"spp_source_index",rows=7)
         if m.spp_source:
@@ -491,6 +497,10 @@ class SPP_PT_reference(bpy.types.Panel):
                         op=bar.operator("spp.bitmap",text=label)
                         op.index=idx
                         op.action=action
+                    if ref.projection in (4,7) and ref.role in {"Color","Mask"}:
+                        op=box.operator("spp.bitmap",text="Place at recorded position")
+                        op.index=idx
+                        op.action="PROJECTED"
             if row.swatches:
                 layout.label(text="Repaint with a recorded color")
                 grid=layout.grid_flow(columns=3,align=True)
@@ -545,8 +555,8 @@ def menu(self,context):
     self.layout.operator("import_scene.painter_spp",text="Substance Painter Project (.spp)")
 
 
-CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
-         brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
+CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+         fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
          channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
          mesh_maps.SPP_MeshMap,mesh_maps.SPP_UL_mesh_maps,mesh_maps.SPP_OT_bake,mesh_maps.SPP_OT_mesh_load,
          mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned)
@@ -560,6 +570,7 @@ PROPS={
     "spp_source_index":IntProperty(default=0),
     "spp_pick_mode":EnumProperty(items=pick.KINDS,default="ISLAND"),
     "spp_show_targets":BoolProperty(name="Try marks on another set"),
+    "spp_project_faces":EnumProperty(name="Project onto",items=graph.PROJECT_FACES,default="VISIBLE"),
     "spp_stamp":PointerProperty(name="Projection source",type=bpy.types.Image),
     "spp_width":FloatProperty(name="Width / model",default=.15,min=.001,max=2,subtype="FACTOR"),
     "spp_depth":FloatProperty(name="Depth / width",default=.4,min=.001,max=4),

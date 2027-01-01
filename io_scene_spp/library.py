@@ -183,7 +183,19 @@ class SPP_OT_bitmap(bpy.types.Operator):
         ref=row.inputs[self.index]
         if not ref.image:
             return {"CANCELLED"}
-        if self.action=="STAMP":
+        if self.action=="PROJECTED":
+            from . import projectors
+            try:
+                if ref.projection not in (4,7) or ref.role not in {"Color","Mask"}:
+                    raise ValueError("Choose a saved planar image or mask")
+                layer=projectors.place_recorded(context,ref,row.name.split("  [")[0])
+                if ref.role=="Mask" and row.fill:
+                    replay.apply_values(mat,row,layer)
+                self.report({"INFO"},"Approximate source placement. Use Edit placement to move it.")
+            except (ValueError,RuntimeError) as exc:
+                self.report({"WARNING"},str(exc)[:170])
+                return {"CANCELLED"}
+        elif self.action=="STAMP":
             mat.spp_stamp=ref.image
             self.report({"INFO"},"Image selected in Decals & Stencils")
         else:
@@ -194,7 +206,10 @@ class SPP_OT_bitmap(bpy.types.Operator):
                 if row.fill:
                     replay.apply_values(mat,row,layer)
             else:
-                graph.add_layer(mat,name,paint=image)
+                layer=graph.add_layer(mat,name,paint=image)
+            if ref.projection==0 and ref.role in {"Color","Mask"}:
+                from . import fills
+                fills.original(layer,ref)
             if ref.projection!=0:
                 self.report({"INFO"},"Copied original pixels without the source projection.")
         return {"FINISHED"}

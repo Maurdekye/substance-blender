@@ -36,11 +36,16 @@ def convert_row(mat,target,row,size):
             pixels=library.project_pixels(color,target,size)
             if pixels[:,:,3].any():
                 layer.paint=graph.packed(layer.name+" • Decal",pixels,color=True,alpha=True)
+                if not (mat.spp_recording and mat.spp_original_pose):
+                    from . import projectors
+                    projectors.from_input(layer,color)
                 notes.append("Approximate projection")
             else:
                 notes.append("Projection missed")
         elif color:
+            from . import fills
             layer.paint=library.copy_pixels(color,layer.name+" • Color",size)
+            fills.original(layer,color)
         elif row.blank:
             layer.paint=graph.make_image(layer.name+" • Blank",size)
         elif row.paint_ops:
@@ -82,6 +87,97 @@ class SPP_OT_rebuild(bpy.types.Operator):
         return build_rows(self,context,context.active_object.active_material.spp_source)
 
 
+def sets_on_object(obj):
+    seen=set()
+    for slot,entry in enumerate(obj.material_slots):
+        mat=entry.material
+        if mat and mat.spp_ready and mat.spp_source and mat not in seen:
+            seen.add(mat)
+            root=next((l for l in mat.spp_layers if l.source=="REBUILD"),None)
+            yield slot,mat,root
+
+
+class SPP_OT_all_sets(bpy.types.Operator):
+    bl_idname="spp.all_stacks"
+    bl_label="Original Stacks on This Object"
+    bl_description="Rebuild missing stacks or compare existing stacks with the saved maps on this object"
+    bl_options={"UNDO"}
+    mode: bpy.props.EnumProperty(items=[("REBUILD","Rebuild missing stacks",""),
+                                       ("SHOW","Show rebuilt folders",""),
+                                       ("HIDE","Hide rebuilt folders","")])
+
+    @classmethod
+    def poll(cls,context):
+        ob=context.active_object
+        return bool(context.mode=="OBJECT" and ob and ob.type=="MESH" and
+                    ob.active_material and ob.active_material.spp_ready)
+
+    def invoke(self,context,event):
+        if self.mode=="REBUILD":
+            obj=context.active_object
+            count=sum(1 for _,_,root in sets_on_object(obj) if not root)
+            size=obj.active_material.spp_rebuild_size
+            return context.window_manager.invoke_confirm(self,event,
+                        title=f"Rebuild {count} texture sets at {size} px?",
+                        message="Existing rebuilt folders stay intact. Large stacks can take time.",
+                        confirm_text="Rebuild missing sets")
+        return self.execute(context)
+
+    def execute(self,context):
+        obj=context.active_object
+        start=obj.active_material_index
+        size=obj.active_material.spp_rebuild_size
+        jobs=list(sets_on_object(obj))
+        if self.mode!="REBUILD":
+            count=0
+            for _,_,root in jobs:
+                if root:
+                    root.visible=self.mode=="SHOW"
+                    count+=1
+            self.report({"INFO"},f"Updated {count} rebuilt folders")
+            return {"FINISHED"}
+        todo=[(slot,mat) for slot,mat,root in jobs if not root]
+        if not todo:
+            self.report({"INFO"},"All available stacks have been rebuilt")
+            return {"CANCELLED"}
+        cost=sum(len(mat.spp_source) for _,mat in todo)*int(size)**2
+        if cost>180_000_000:
+            self.report({"WARNING"},"Choose a smaller size for this batch or rebuild sets individually")
+            return {"CANCELLED"}
+        count=0
+        try:
+            for slot,mat in todo:
+                obj.active_material_index=slot
+                prev=mat.spp_rebuild_size
+                mat.spp_rebuild_size=size
+                if build_rows(self,context,mat.spp_source,batch=True)=={"FINISHED"}:
+                    count+=1
+                else:
+                    mat.spp_rebuild_size=prev
+        finally:
+            obj.active_material_index=start
+        self.report({"INFO"} if count==len(todo) else {"WARNING"},
+                    f"Rebuilt {count} of {len(todo)} missing texture sets. Check the individual layers.")
+        return {"FINISHED"} if count else {"CANCELLED"}
+
+
+def batch_ui(layout,obj):
+    jobs=list(sets_on_object(obj))
+    if len(jobs)<2:
+        return
+    box=layout.box()
+    found=sum(1 for _,_,root in jobs if root)
+    box.label(text=f"This object • {found} / {len(jobs)} stacks rebuilt")
+    if found<len(jobs):
+        if any(root and m==obj.active_material for _,m,root in jobs):
+            box.prop(obj.active_material,"spp_rebuild_size")
+        box.operator("spp.all_stacks",text="Rebuild missing sets",icon="FILE_REFRESH").mode="REBUILD"
+    if found:
+        bar=box.row(align=True)
+        bar.operator("spp.all_stacks",text="Hide rebuilds").mode="HIDE"
+        bar.operator("spp.all_stacks",text="Show rebuilds").mode="SHOW"
+
+
 class SPP_OT_unassigned(bpy.types.Operator):
     bl_idname="spp.copy_unassigned"
     bl_label="Copy Set as Hidden Folder"
@@ -102,12 +198,12 @@ class SPP_OT_unassigned(bpy.types.Operator):
         return build_rows(self,context,item.spp_source,item.name)
 
 
-def build_rows(self,context,rows,spare=""):
+def build_rows(self,context,rows,spare="",batch=False):
     obj=context.active_object
     mat=obj.active_material
     size=int(mat.spp_rebuild_size)
     if len(rows)>500 or len(rows)*size*size>180_000_000:
-        self.report({"ERROR"},"Set too large to reconstruct at this resolution")
+        self.report({"WARNING"} if batch else {"ERROR"},"Set too large to reconstruct at this resolution")
         return {"CANCELLED"}
     previous=len(mat.spp_layers)
     selected=mat.spp_index
@@ -130,6 +226,10 @@ def build_rows(self,context,rows,spare=""):
         for i,row in enumerate(rows):
             wm.progress_update(i)
             layer=convert_row(mat,target,row,size)
+            layer.original_index=i
+            if spare:
+                report=mat.spp_report
+                layer.original_uid=report.spp_unassigned[report.spp_unassigned_index].uid
             partial+=bool(layer.note)
         if spare:
             for i in range(1+len(rows)):
@@ -153,7 +253,7 @@ def build_rows(self,context,rows,spare=""):
         for image in set(bpy.data.images)-before:
             bpy.data.images.remove(image)
         graph.build(mat)
-        self.report({"ERROR"},str(exc)[:200])
+        self.report({"WARNING"} if batch else {"ERROR"},str(exc)[:200])
         return {"CANCELLED"}
     finally:
         mat.spp_ready=True
