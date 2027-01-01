@@ -1,0 +1,193 @@
+from pathlib import Path
+import bpy
+import numpy as np
+
+from . import graph, replay
+from .project import load, open_project, walk, describe
+from .textures import CHANNELS, header, pixels
+
+
+def new_mesh(context, title, parts, materials, report):
+    removed=0
+    for p in parts:
+        _, keep = np.unique(p.triangles,axis=0,return_index=True)
+        removed+=len(p.triangles)-len(keep)
+        p.triangles=p.triangles[np.sort(keep)]
+    if removed:
+        report.write(f"\n{title}: omitted {removed} identical duplicate triangles for Blender.")
+    mesh = bpy.data.meshes.new(title)
+    obj = bpy.data.objects.new(title,mesh)
+    for material in materials:
+        mesh.materials.append(material)
+    coords = np.concatenate([part.vertices for part in parts])
+    # Convert Y up to Blender Z up with a proper rotation.
+    coords = coords[:,(0,2,1)].copy()
+    coords[:,1] *= -1
+    triangles = []
+    offset = 0
+    for part in parts:
+        triangles.append(part.triangles + offset)
+        offset += len(part.vertices)
+    tri = np.concatenate(triangles).astype(np.int32)
+    mesh.vertices.add(len(coords))
+    mesh.vertices.foreach_set("co",coords.ravel())
+    mesh.loops.add(tri.size)
+    mesh.loops.foreach_set("vertex_index",tri.ravel())
+    mesh.polygons.add(len(tri))
+    mesh.polygons.foreach_set("loop_start",np.arange(0,tri.size,3,dtype=np.int32))
+    indices = np.repeat(np.array([p.material for p in parts],np.int32),[len(p.triangles) for p in parts])
+    mesh.polygons.foreach_set("material_index",indices)
+    mesh.update(calc_edges=True)
+    for i in range(max(len(p.uv_sets) for p in parts)):
+        uv = np.concatenate([p.uv_sets[i] if i<len(p.uv_sets) else
+                             np.zeros((len(p.vertices),2),np.float32) for p in parts])
+        layer = mesh.uv_layers.new(name="UVMap" if not i else f"UVMap.{i:03d}")
+        layer.uv.foreach_set("vector",uv[tri].ravel())
+    if mesh.uv_layers:
+        mesh.uv_layers.active_index = 0
+        mesh.uv_layers[0].active_render = True
+    if mesh.validate(verbose=False):
+        raise ValueError("Embedded mesh failed validation")
+    if all(p.normals is not None for p in parts):
+        normals = np.concatenate([p.normals for p in parts])[:,(0,2,1)].copy()
+        normals[:,1] *= -1
+        mesh.polygons.foreach_set("use_smooth",np.ones(len(tri),dtype=np.bool_))
+        mesh.normals_split_custom_set_from_vertices(normals.tolist())
+    mesh.update()
+    context.collection.objects.link(obj)
+    obj.active_material_index = max(range(len(materials)), key=lambda i: (
+        bool(graph.get_image(materials[i],1)), np.count_nonzero(indices==i)))
+    return obj
+
+
+def source_rows(mat, data):
+    for stack in data["stacks"]:
+        for depth, source in walk(stack["stack"]["items"]):
+            row = mat.spp_source.add()
+            row.name = describe(source)
+            row.depth = depth
+            row.folder = "subStack" in source
+            row.enabled = source["enabled"]
+            row.masked = bool(source.get("maskActions"))
+            row.initial = bool(source.get("maskInitial",0))
+            row.paint_ops = replay.recipe(source.get("actions"),False)
+            row.mask_ops = replay.recipe(source.get("maskActions"),True)
+            # Retain solid fill settings for a reusable editable layer.
+            for action in source["actions"]["items"]:
+                if action["_class"]!="DataActionFill" or not action["enabled"]:
+                    continue
+                for value in action["sources"]:
+                    if value["_class"]!="DataSourceUniform":
+                        continue
+                    for key,_,flag,default,_ in graph.CHANNEL_INFO:
+                        if value["channelTypes"]==flag and action["channelTypes"] & flag:
+                            row[key] = list(value["color"]) if isinstance(default,tuple) else value["color"][0]
+                            row.fill = True
+
+
+def destinations(context, project, target):
+    if target in {"NEW","PARTS"}:
+        return {i:[] for i in range(len(project.materials))}
+    obj=context.active_object
+    if not obj or obj.type!="MESH" or not obj.data.uv_layers or not obj.material_slots:
+        raise ValueError("Select an avatar mesh with UVs and existing material slots")
+    found={}
+    for i,m in enumerate(project.materials):
+        names={m.name,project.sets[m.uid]["sceneMaterialName"]}
+        slots=[s for s in obj.material_slots if s.material and s.material.name in names]
+        if slots and project.cache.get(m.uid):
+            found[i]=slots
+    if not found:
+        raise ValueError("No exact slot names with saved images. Import as a new mesh to inspect names.")
+    if len({slot.as_pointer() for slots in found.values() for slot in slots})!=sum(map(len,found.values())):
+        raise ValueError("Ambiguous material names")
+    return found
+
+
+def apply(context, path, cap, target, normals):
+    with open_project(path) as archive:
+        project = load(archive)
+        dest = destinations(context,project,target)
+        title = Path(path).stem
+        directx = (project.normal==0 if normals=="AUTO" else normals=="DX")
+        wm = context.window_manager
+        wm.progress_begin(0,len(dest))
+        created = []
+        changed = []
+        missing = []
+        count = 0
+        owners = [bpy.data.objects,bpy.data.meshes,bpy.data.materials,bpy.data.images,bpy.data.texts]
+        before = [set(kind) for kind in owners]
+        try:
+            report = bpy.data.texts.new("SPP • "+title)
+            report.write(project.report())
+            report.write(f"\n\nImport cap {cap} px. Treated source normals as "+
+                         ("DirectX." if directx else "OpenGL."))
+            budget=0
+            for step,(index,slots) in enumerate(dest.items()):
+                wm.progress_update(step)
+                source=project.materials[index]
+                data=project.sets[source.uid]
+                name=data["sceneMaterialName"] or source.name
+                mat=bpy.data.materials.new(name)
+                created.append(mat)
+                mat.spp_report=report
+                mat.spp_set=name
+                mat.spp_uid=str(source.uid)
+                source_rows(mat,data)
+                textures={}
+                for flag,addr in project.cache.get(source.uid,{}).items():
+                    if flag not in CHANNELS:
+                        continue
+                    blob=archive.dataset(addr)
+                    meta,_=header(blob)
+                    budget+=min(meta["width"],cap)*min(meta["height"],cap)
+                    if budget>600_000_000:
+                        raise ValueError("Large texture set. Choose a smaller import size.")
+                    tex=graph.convert(name+" • "+CHANNELS[flag],flag,pixels(blob),cap,directx)
+                    textures[flag]=tex
+                    count+=1
+                if not textures:
+                    missing.append(name)
+                graph.initialize(mat,textures,source.diffuse)
+                if 1 in textures:
+                    mat.spp_size=str(min(4096,max(256,2**(max(textures[1].size).bit_length()-1))))
+            if target in {"NEW","PARTS"}:
+                if target=="PARTS":
+                    by_name={}
+                    for part in project.surfaces:
+                        by_name.setdefault(part.name or title,[]).append(part)
+                    objects=[]
+                    for name,parts in by_name.items():
+                        used=sorted({p.material for p in parts})
+                        remap={value:i for i,value in enumerate(used)}
+                        for p in parts:
+                            p.material=remap[p.material]
+                        objects.append(new_mesh(context,name,parts,[created[i] for i in used],report))
+                else:
+                    objects=[new_mesh(context,title,project.surfaces,created,report)]
+                obj=max(objects,key=lambda item:len(item.data.polygons))
+                for old in context.selected_objects:
+                    old.select_set(False)
+                context.view_layer.objects.active=obj
+                obj.select_set(True)
+            else:
+                obj=context.active_object
+                for mat,slots in zip(created,dest.values()):
+                    for slot in slots:
+                        changed.append((slot,slot.link,slot.material))
+                        slot.link='OBJECT'
+                        slot.material=mat
+                obj.active_material_index=next(i for i,s in enumerate(obj.material_slots)
+                                               if s.material in created)
+            return obj,len(created),count,missing
+        except Exception:
+            for slot,link,old in reversed(changed):
+                slot.material=old
+                slot.link=link
+            for kind,known in zip(owners,before):
+                for item in set(kind)-known:
+                    kind.remove(item,do_unlink=True)
+            raise
+        finally:
+            wm.progress_end()

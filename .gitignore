@@ -1,0 +1,20 @@
+# Include only the package, docs and portable tests. Local art never belongs in git.
+/*
+!/.gitignore
+!/README.md
+!/CHANGELOG.md
+!/io_scene_spp/
+!/docs/
+!/tests/
+!/test.ps1
+!/package.py
+__pycache__/
+*.spp
+*.blend*
+*.zip
+*.png
+*.jpg
+*.exr
+/tests/brush_probe.py
+/tests/check_image.py
+/tests/blender_test.py

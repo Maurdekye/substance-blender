@@ -1,0 +1,37 @@
+This independent Blender add-on uses the name Substance 3D Painter to
+identify the input file type. It is not affiliated with or endorsed by Adobe.
+It does not include Painter, Adobe assets, user projects or a Substance engine.
+
+Format references
+https://support.hdfgroup.org/documentation/hdf5/latest/_f_m_t4.html
+https://github.com/Aalzard/subcraft/blob/2f235b5029882f3802634aa6f246f6ba7ac1326e/docs/spp-research.md
+https://github.com/Aalzard/subcraft/blob/2f235b5029882f3802634aa6f246f6ba7ac1326e/crates/mesh/src/spp/assbin.rs
+https://github.com/alla2001/material-painter/blob/master/docs/substance-painter-import.md
+
+The following upstream notice applies to the SubCraft reference material.
+
+Copyright (c) Aalzard and the SubCraft contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

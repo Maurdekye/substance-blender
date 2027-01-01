@@ -1,0 +1,24 @@
+"""Build an installable legacy add-on ZIP from a strict file list."""
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from hashlib import sha256
+
+root = Path(__file__).resolve().parent
+package = root / "io_scene_spp"
+files = ["__init__.py", "archive.py", "document.py", "graph.py", "importer.py",
+         "project.py", "projection.py", "replay.py", "scene.py", "textures.py",
+         "ui.py", "CREDITS.txt"]
+out = root / "dist" / "substance-blender-0.1.0.zip"
+out.parent.mkdir(exist_ok=True)
+with ZipFile(out, "w") as z:
+    for name in files:
+        data = (package / name).read_bytes()
+        if name.endswith(".py"):
+            compile(data, name, "exec")
+        entry = ZipInfo("io_scene_spp/" + name)
+        entry.external_attr = 0o100644 << 16
+        z.writestr(entry, data, compress_type=ZIP_DEFLATED)
+with ZipFile(out) as z:
+    assert z.testzip() is None
+    assert len(z.namelist()) == len(files)
+print(out.name, sha256(out.read_bytes()).hexdigest())
