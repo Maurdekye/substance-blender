@@ -63,6 +63,14 @@ To select colors from the edited result instead, first use **Bake Editable Snaps
 2. Brush black across the sections to flatten. The seam color and roughness remain. Switch **View** back to **Material** to inspect the result. For corrections, click **Height strokes** and brush white.
 3. If the folder contains **Baked lighting**, switch it off briefly. Highlights already present in Base Color may otherwise obscure the change in relief.
 
+## Add a name or number
+
+1. Click **Decals → Text** and type a name or number. For two lines, type `SKY\n07`. Choose a color and a resolution.
+2. Leave **Start placing now** on. Position the lettering over the chest or sleeve and confirm. The result is a separate decal layer.
+3. To make another number in the same style, right-click the text image on the shelf. The old version stays available. To brush the letters through a mask, create the lettering as a **Stencil**.
+
+For fur, eye makeup, freckles and other fine details, search **Brushes** for `avatar`. Try a stroke on the test pad first. Open the [brush guide](brushes.md) for pressure settings and imported presets.
+
 ## Put a badge on a sleeve
 
 1. On the **Decals** shelf, choose **Import** for a transparent PNG or use a built-in patch. Drag the card onto the sleeve. Check the texture set name in the preview. Scroll to set size and Shift-scroll to rotate, then release to project. For a flat placement, press F1 and drop the card over the sleeve’s UV island instead.

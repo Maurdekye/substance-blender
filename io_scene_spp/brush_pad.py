@@ -8,6 +8,9 @@ import numpy as np
 from . import shapes
 
 
+SIDE = 96
+
+
 class Sample(NamedTuple):
     tip: str
     bitmap: bytes
@@ -30,6 +33,8 @@ class Sample(NamedTuple):
 def plane(tip,bitmap):
     if tip in shapes.TIPS:
         return shapes.tip(tip,*shapes.grid(128))
+    if bitmap and len(bitmap)==SIDE*SIDE:
+        return np.frombuffer(bitmap,dtype=np.uint8).reshape(SIDE,SIDE).astype("f")/255
     if bitmap and len(bitmap)==16*16*4:
         return np.frombuffer(bitmap,dtype=np.uint8).reshape(16,16,4)[:,:,0].astype("f")/255
     return np.ones((4,4),dtype="f")

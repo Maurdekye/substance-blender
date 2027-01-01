@@ -10,6 +10,51 @@ TIPS = {"ROUND":("Round",.08,False,False), "SOFT":("Airbrush",.08,False,False),
         "SPRAY":("Spray",.22,False,True), "DASH":("Stitch",.62,True,False),
         "DOUBLE":("Twin stitch",.62,True,False), "LACE":("Cross stitch",.66,True,False),
         "RIVET":("Rivets",.89,False,False), "TRACK":("Track",.72,True,False)}
+# Additional original tips. Parameters are local recipes, independent of any external shelf.
+RECIPES = {
+    "FLUFF":("Short fur",.18,True,False,"fur_plume",{"number":22},"avatar coat hair animal"),
+    "FUR":("Fine fur",.11,True,False,"fur_plume",{"number":47,"length":.96},"avatar hair strands"),
+    "LOCKS":("Hair clumps",.14,True,False,"fur_plume",{"number":8,"width":.077},"avatar hair locks"),
+    "LASH":("Eyelashes",.72,True,False,"lashes",{},"avatar eye makeup hair"),
+    "FRECKLE":("Freckles",.54,False,True,"dots_sparse",{"number":40,"size":.125},"avatar face skin nose"),
+    "PAWS":("Paw trail",1.03,True,False,"paw_print",{},"avatar animal"),
+    "STUD":("Pearls",.85,False,False,"pearl",{},"accessory bead shiny jewelry"),
+    "BUTTON":("Button",1.3,True,False,"button",{},"fashion shirt sewing"),
+    "EYELET":("Eyelet",.95,False,False,"tightening_cord_eyelet",{},"grommet metal strap"),
+    "ZIP":("Zipper",.9,True,False,"zipper",{},"fashion seam jacket fabric"),
+    "SEAM":("Puckered seam",.81,True,False,"seam_puckering",{},"fashion edge stitched thread"),
+    "OVERLOCK":("Overlock",.44,True,False,"line_dashed_diagonal",{"line_scale_x":.57},"thread sewing stitch"),
+    "BRAID":("Braid",.78,True,False,"braid",{},"plait rope trim hair thread cord"),
+    "SCALLOP":("Scallop",.82,True,False,"scallop",{},"lace edging trim sewing"),
+    "BANDAGE":("Bandage",.6,True,False,"bandage",{},"cloth tape strip fabric"),
+    "RIP":("Torn edge",.49,True,False,"fabric_tear",{},"cloth fabric distressed tear rip"),
+    "WASH":("Watercolor",.14,False,True,"watercolor",{},"watercolour art wet traditional"),
+    "DRY":("Dry brush",.14,True,False,"gouache_paint",{},"paint bristles hair"),
+    "HATCH":("Hatching",.24,False,False,"hatched_01",{"number":80},"cross hatch sketch drawing"),
+    "STREAK":("Scratch",.41,False,False,"scratches",{"number":30,"size_y":.43},"wear cuts metal"),
+    "SPONGE":("Sponge",.26,False,True,"sponge_01",{},"paint dirt porous patina"),
+    "INK_SPOT":("Ink drops",.69,False,True,"ink_splatter",{},"splash splatter grime dirt"),
+    "GLITTER":("Glitter",.48,False,True,"glitter",{"number":340,"size":.072},"sparkle cosmetic spray"),
+    "SOIL":("Grunge",.23,False,True,"grunge_01",{"hardness":.21},"wear grime dirt rock sand"),
+    "LEAVES":("Leaves",.71,True,False,"autumn_leaf",{},"leaf natural floral foliage vine"),
+    "BLOSSOM":("Blossom",.88,False,True,"petal_star",{},"flower floral rose plant"),
+    "FISSURE":("Cracks",.67,False,True,"crack",{},"grunge broken fracture glass"),
+    "RIFLE":("Impact",1.14,False,True,"bullet_impact",{},"metal damage cracks"),
+    "MESH":("Diamond grip",.35,False,False,"grip",{},"rubber net pattern"),
+    "TREAD":("Tyre",.92,True,False,"tire2",{},"tire wheel track shoe sole rubber"),
+    "SCREW":("Screws",1.17,False,False,"nail",{},"fastener metal hard surface hardware"),
+    "ARC":("Weld bead",.65,True,False,"welding",{},"welding seam metal"),
+}
+TIPS.update({key:value[:4] for key,value in RECIPES.items()})
+
+
+def keywords(key):
+    return RECIPES[key][-1] if key in RECIPES else {
+        "DASH":"fabric seam sewing thread", "DOUBLE":"fabric seam sewing thread",
+        "LACE":"fabric seam sewing thread", "BROOM":"hair paint dry", "SOFT":"spray soft",
+        "ROUND":"hard basic", "INK":"pen nib writing"}.get(key,"")
+
+
 STAMPS = {"PAW":"Paw", "HEART":"Heart", "STAR":"Star", "BOLT":"Bolt",
           "PETAL":"Flower", "MOON":"Crescent", "ROSE":"Compass", "WAVE":"Waves",
           "STRIPE":"Stripes", "GRID":"Checker", "HONEY":"Honeycomb", "DOTS":"Halftone"}
@@ -30,6 +75,13 @@ def segment(x,y,u,v,a,b):
 
 
 def tip(key, x, y):
+    if key in RECIPES:
+        from . import preset_shapes
+        *_,shape,params,keywords = RECIPES[key]
+        x,y = np.broadcast_arrays(x,y)
+        mask = preset_shapes.render(shape,params,x,y)
+        return mask.T[::-1] if shape in {"zipper","seam_puckering","line_dashed_diagonal","bandage",
+            "fabric_tear","gouache_paint","autumn_leaf","tire2","welding"} else mask
     radius = np.hypot(x,y)
     clip = lambda k: np.clip(k,0.,1.)
     if key=="ROUND":

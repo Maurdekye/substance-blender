@@ -2,11 +2,13 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.20.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
+**Experimental v0.21.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
 
-**New in 0.20** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
+**New in 0.21** · Search 44 built-in brushes, [import local .sppr presets](docs/brushes.md) and turn a name or number into a decal, stencil or brush.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.20.0/substance-blender-0.20.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+**Project export** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
+
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.21.0/substance-blender-0.21.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 **Upgrading from 0.18 or earlier?** Save any current edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original project into a new scene to pick up the corrected opacity and folder data. Previously saved scenes retain their packed images.
 
@@ -54,6 +56,7 @@ Only a subset of project encodings has been tested. Try a copy of your project f
 ## Guides
 
 - [Painter workspace](docs/workspace.md) covers the interface, shelf and shortcuts.
+- [Brushes and lettering](docs/brushes.md) covers importing a shelf, finding a tip, text and preset limitations.
 - [Avatar walkthrough](docs/avatars.md) covers recoloring, seams, stencils, badges and texture export.
 - [Tools and project reference](docs/reference.md) covers import options, mask history, channel painting, brush tips, mesh maps, [original stack recovery](docs/reference.md#what-survives-from-painter) and export.
 - [Release notes](CHANGELOG.md) list changes by version.

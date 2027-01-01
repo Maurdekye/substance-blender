@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.21.0
+
+- Filter the Brushes shelf by name or origin. Choose from 44 original tips including fur, lashes, freckles, braids, stitching and hardware.
+- Import .sppr files in a batch, or drop them onto a view. Supported draw and smudge presets become local, packed Blender assets. Procedural shapes, surface brushes and ribbon stamps are approximations. Particle simulation and material presets are skipped.
+- Create lettering on the Brushes, Decals or Stencils shelf. Right-click a text asset for a new version. Blender 5.3 shows a live preview in the dialog.
+- Read embedded grayscale brush bitmaps in two additional layouts. Test actual 3D and UV strokes, text entry, shelf search, preset selection, duplicate imports and saved assets.
+
 ## 0.20.0
 
 - Add experimental **Export ▾ → Painter project (.spp)** for imported projects. Existing files are never replaced. Keep your original and a working Blender scene. Painter application compatibility remains unverified.

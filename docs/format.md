@@ -36,12 +36,22 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.20.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.21.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/brush_gui.py -- --brush-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/stencil_gui.py -- --stencil-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Brush preset files
+
+The tool preset reader tries numbered preset documents in descending order, then the unnumbered document. It requires a complete `DataToolPreset` record. It handles tagged and class-table encodings. Resource links are resolved against embedded data only. Embedded 16-bit grayscale tips include a v1 numeric format with value 4 and a v2 named format. The byte order of the older samples was inferred from spatial continuity.
+
+An offline corpus of 275 tool presets produced 254 local brushes. The 250 draw tools and four smudge tools include 11 embedded bitmap tips. Six text ribbons use Blender lettering. The remaining 21 files describe 19 particle effects and two fills. No Painter program, commercial brush library, example project or generated asset from those files is included.
+
+[Preset tests](../tests/preset_test.py) check selection, pressure switches, color and mask images, duplicate import, a smudge tool and saved assets. [Window tests](../tests/preset_gui.py) paint in the UV and 3D views. [Lettering tests](../tests/letter_test.py) check alpha, color, multiline alignment, stencils and reopening. These tests cover Blender behavior. Appearance and dynamics can differ from Painter. See [known limitations](brushes.md#what-transfers).
 
 ## Project copies
 

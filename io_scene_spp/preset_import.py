@@ -1,0 +1,282 @@
+"""Local .sppr brush assets. No preset, library link or executable is bundled."""
+import base64
+from collections import Counter
+import json
+import math
+from pathlib import Path
+import struct
+
+import bpy
+from bpy.props import BoolProperty, CollectionProperty, EnumProperty, StringProperty
+from bpy_extras.io_utils import ImportHelper
+import numpy as np
+
+from . import graph, patterns, preset_read, tip_stack
+from .brush_pad import SIDE
+
+CATEGORIES = [("ALL","All","Show all brushes"),("STARTER","Built-in","Included tips"),
+              ("IMPORTED","Imported","Painter tool presets"),("SAVED","Saved","Your local brushes")]
+MAX_FILES = 512
+PIXEL_BUDGET = 32*1024*1024
+PROBLEMS = (OSError, ValueError, KeyError, TypeError, IndexError, RuntimeError,
+            AttributeError, OverflowError, struct.error)
+
+
+def name_for(value):
+    text = "".join("-" if c in "/\\" else c for c in value if c.isprintable()).strip()
+    return "Painter • "+(text.encode("utf8")[:48].decode("utf8","ignore") or "Brush")
+
+
+def label(spec):
+    if spec.shape=="DataSourceText":
+        return "Text stamp"
+    if spec.kind=="RIBBON":
+        return "Ribbon stamp"
+    if spec.kind=="SURFACE":
+        return "Surface stamp"
+    if spec.tool=="SMEAR":
+        return "Smudge"
+    return "Bitmap" if spec.bitmap is not None else "Procedural tip"
+
+
+def configure(brush,spec):
+    """Convert spacing to percent of diameter and brush size to an initial pixel radius."""
+    cfg = spec.settings
+    brush.image_brush_type = spec.tool
+    brush.stroke_method = "SPACE"
+    brush.size = min(2000,max(1,round(cfg["width"]*500)))
+    brush.spacing = min(1000,max(1,round(cfg["spacing"]*100)))
+    brush.strength = cfg["opacity"]*cfg["flow"]
+    brush.use_pressure_size = cfg["pressure_size"] and cfg["min_size"]<1.
+    brush.use_pressure_strength = cfg["pressure_flow"] and cfg["min_flow"]<1.
+    brush.use_accumulate = cfg["flow"]<1. and cfg["opacity"]>=.9999
+    brush.curve_distance_falloff_preset = "CONSTANT"
+    brush.jitter_unit = "BRUSH"
+    brush.jitter = cfg["scatter"]
+    slot = brush.mask_texture_slot
+    slot.mask_map_mode = "VIEW_PLANE"
+    slot.angle = cfg["rotation"]%math.tau
+    slot.use_rake = cfg["follow"]
+    # Blender's rake turns the vertical tip axis into the stroke direction.
+    # Ribbon input runs along X. Keep discrete text stamps upright and legible.
+    if spec.kind=="RIBBON":
+        if spec.shape=="DataSourceText":
+            slot.use_rake = False
+            brush.spacing = 105
+        else:
+            slot.angle = (cfg["rotation"]+math.pi*.5)%math.tau
+    slot.use_random = cfg["angle_jitter"]>.0001
+    slot.random_angle = min(math.tau,cfg["angle_jitter"]*2.)
+    brush.use_secondary_overlay = False
+    brush["spp_preset_kind"] = label(spec)
+    brush["spp_preset_config"] = json.dumps(cfg,sort_keys=True)
+    brush["spp_preset_tip"] = spec.shape[:80]
+    brush["spp_preset_material"] = spec.material[:80]
+    brush["spp_preset_bitmap"] = spec.bitmap is not None
+
+
+def thumbnail(pixels):
+    """Box sample an alpha for the shelf so the GPU never loads the full tip on scroll."""
+    h,w = pixels.shape
+    n = SIDE*4
+    y = np.minimum(h-1,((np.arange(n)+.5)*h/n).astype(int))
+    x = np.minimum(w-1,((np.arange(n)+.5)*w/n).astype(int))
+    thumb = pixels[y[:,None],x].reshape(SIDE,4,SIDE,4).mean((1,3))
+    return base64.b64encode(np.rint(thumb.clip(0,1)*255).astype(np.uint8)).decode("ascii")
+
+
+def preview(brush):
+    raw = brush.get("spp_preset_preview") if brush else None
+    if isinstance(raw,str) and len(raw)==SIDE*SIDE*4//3:
+        try:
+            data = base64.b64decode(raw,validate=True)
+            if len(data)==SIDE*SIDE:
+                return data
+        except ValueError:
+            pass
+    return b""
+
+
+def create(spec,side,key):
+    pixels = spec.tip(side)
+    if (pixels.ndim!=2 or min(pixels.shape)<1 or max(pixels.shape)>side or
+            not np.isfinite(pixels).all() or float(np.max(pixels))<.002):
+        raise ValueError("Invalid or empty brush tip")
+    name = name_for(spec.name)
+    image = graph.packed(name,patterns.mask_pixels(pixels))
+    tex = brush = None
+    try:
+        tex = bpy.data.textures.new(name,type="IMAGE")
+        tex.image = image
+        tex.extension = "CLIP"
+        tex.use_alpha = False
+        brush = bpy.data.brushes.new(name,mode="TEXTURE_PAINT")
+        brush.mask_texture = tex
+        configure(brush,spec)
+        brush["spp_preset_preview"] = thumbnail(pixels)
+        brush["spp_local_tip"] = True
+        brush[tip_stack.CUSTOM] = True
+        if spec.shape=="DataSourceText":
+            brush["spp_lettering"] = json.dumps(spec.parameters,ensure_ascii=False)
+        if key:
+            brush["spp_preset_id"] = key
+        brush.asset_mark()
+        brush.asset_data.description = label(spec)+" • local Painter preset"
+        brush.use_fake_user = True
+        return brush
+    except Exception:
+        if brush:
+            bpy.data.brushes.remove(brush)
+        if tex:
+            bpy.data.textures.remove(tex)
+        bpy.data.images.remove(image)
+        raise
+
+
+def load(paths,side):
+    if not paths or len(paths)>MAX_FILES:
+        raise ValueError(f"Choose 1–{MAX_FILES} brush files")
+    if side not in (128,256,512,1024):
+        raise ValueError("Unknown brush resolution")
+    known = {b["spp_preset_id"]:b for b in bpy.data.brushes
+             if not b.library and b.asset_data and b.get("spp_preset_id") and
+             not b.get(tip_stack.WORKING) and not tip_stack.screen(b) and
+             tip_stack.ERASING not in b and b.mask_texture and b.mask_texture.type=="IMAGE"
+             and b.mask_texture.image}
+    found,issues = [],Counter()
+    added = 0
+    for path in paths:
+        try:
+            spec = preset_read.read(path,side)
+            key = f"{spec.token}-{side}"
+            if key not in known:
+                if (added+1)*side*side>PIXEL_BUDGET:
+                    raise ValueError("Import remaining files in another batch or choose smaller tips")
+                known[key] = create(spec,side,key)
+                added += 1
+            found.append(known[key])
+        except PROBLEMS as exc:
+            reason = (str(exc)[:96] if isinstance(exc,ValueError) else "Unreadable preset")
+            issues[reason or "Unreadable preset"] += 1
+            print("Painter brush •",Path(path).name,"•",str(exc)[:180])
+    return found,added,issues
+
+
+def refresh(self,context):
+    if not context or not context.window or not context.screen:
+        return
+    from . import deck, interaction
+    interaction.state(context)["shelf_BRUSH"] = 0
+    deck.refresh(context)
+
+
+def show(context,first):
+    from . import interaction
+    wm = context.window_manager
+    wm.spp_brush_search = ""
+    wm.spp_brush_category = "IMPORTED"
+    if context.window and context.screen:
+        from . import palette
+        state = interaction.state(context)
+        state["tab"] = "BRUSH"
+        refresh(None,context)
+        entries = palette.entries(context,state,"BRUSH")
+        state["shelf_BRUSH"] = next((i for i,row in enumerate(entries)
+            if row[2]==("ASSET","LOCAL",first.name)),0)
+
+
+class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
+    bl_idname = "import_scene.painter_brushes"
+    bl_label = "Import Painter Brushes"
+    bl_description = "Add local .sppr brushes to the Brushes shelf. Procedural tips are approximations"
+    bl_options = {"UNDO"}
+    filename_ext = ".sppr"
+    filter_glob: StringProperty(default="*.sppr",options={"HIDDEN"})
+    files: CollectionProperty(type=bpy.types.OperatorFileListElement,options={"HIDDEN","SKIP_SAVE"})
+    directory: StringProperty(subtype="DIR_PATH",options={"HIDDEN","SKIP_SAVE"})
+    side: EnumProperty(name="Maximum tip size",default="256",
+                       items=[(str(n),str(n)+" px","Maximum side length") for n in (128,256,512,1024)])
+    activate: BoolProperty(default=True,name="Select a single brush after import",
+                           description="With an active Painter material, start painting with this preset")
+
+    def draw(self,context):
+        layout = self.layout
+        layout.prop(self,"side")
+        layout.prop(self,"activate")
+        layout.label(text="Saved inside this .blend",icon="PACKAGE")
+        layout.label(text="Procedural tips are approximate",icon="INFO")
+
+    def invoke(self,context,event):
+        if self.files or (self.filepath and self.properties.is_property_set("filepath")):
+            return self.execute(context)
+        return ImportHelper.invoke(self,context,event)
+
+    def execute(self,context):
+        from . import palette, studio
+        if self.files and self.directory:
+            folder = Path(bpy.path.abspath(self.directory))
+            paths = [folder/f.name for f in self.files if f.name and Path(f.name).name==f.name]
+        else:
+            paths = [Path(bpy.path.abspath(self.filepath))] if self.filepath else []
+        try:
+            items,added,issues = load(paths,int(self.side))
+        except (ValueError,MemoryError) as exc:
+            self.report({"ERROR"},str(exc) or "Try fewer files or smaller tips")
+            return {"CANCELLED"}
+        parts = [f"{added} imported"]
+        if len(items)>added:
+            parts.append(f"{len(items)-added} already on shelf")
+        if issues:
+            parts.append(f"{sum(issues.values())} skipped")
+            parts.extend(f"{k} ({n})" for k,n in issues.most_common(3))
+        if not items:
+            self.report({"WARNING"}," • ".join(parts))
+            return {"CANCELLED"}
+        show(context,items[0])
+        mat = studio.material(context)
+        if self.activate and len(items)==1 and mat and context.mode in {"OBJECT","PAINT_TEXTURE"}:
+            try:
+                palette.select_brush(context,mat,"LOCAL",items[0].name)
+            except PROBLEMS as exc:
+                parts.append("Choose from Brushes • "+str(exc)[:95])
+        self.report({"WARNING"} if issues else {"INFO"}," • ".join(parts))
+        return {"FINISHED"}
+
+
+class SPP_FH_preset(bpy.types.FileHandler):
+    bl_idname = "SPP_FH_preset"
+    bl_label = "Painter Brushes"
+    bl_import_operator = "import_scene.painter_brushes"
+    bl_file_extensions = ".sppr"
+
+    @classmethod
+    def poll_drop(cls,context):
+        from . import deck
+        return bool(context.area and (context.area.type in {"VIEW_3D","IMAGE_EDITOR"}
+                    or context.area.type=="NODE_EDITOR" and deck.active(context)))
+
+
+class SPP_OT_brush_filter(bpy.types.Operator):
+    bl_idname = "spp.brush_filter"
+    bl_label = "Find a brush"
+    bl_options = {"INTERNAL"}
+
+    def invoke(self,context,event):
+        return context.window_manager.invoke_popup(self,width=310)
+
+    def draw(self,context):
+        wm = context.window_manager
+        layout = self.layout
+        field = layout.row()
+        field.activate_init = True
+        field.prop(wm,"spp_brush_search",text="",icon="VIEWZOOM",placeholder="Search brushes")
+        layout.row(align=True).prop(wm,"spp_brush_category",expand=True)
+        layout.separator()
+        layout.operator_context = "INVOKE_DEFAULT"
+        layout.operator("import_scene.painter_brushes",text="Import brushes (.sppr)",icon="FILE_FOLDER")
+
+    def execute(self,context):
+        return {"FINISHED"}
+
+
+CLASSES = (SPP_OT_preset_import,SPP_FH_preset,SPP_OT_brush_filter)

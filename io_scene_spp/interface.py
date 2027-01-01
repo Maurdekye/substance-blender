@@ -792,6 +792,45 @@ def dock(p, context, state):
         p.button((9+j*cell,footer+6,cell-2,27),("POP",key),label+" settings",icon,label,size=15)
 
 
+def brush_header(p,context,x):
+    """Keep the most useful actions on narrow shelves. Right-click Brushes to search."""
+    wm = context.window_manager
+    active = wm.spp_brush_category!="ALL" or bool(wm.spp_brush_search.strip())
+    actions = [(("PRESET_IMPORT",),"Import Painter brushes (.sppr)","open","Import",90)]
+    if brush_panel.eligible(context):
+        actions.append((("BR_OP","SAVE"),"Save your tip and stroke settings","save","Save brush",108))
+    actions.append((("LETTERING","BRUSH"),"Make a text brush","type","Text",73))
+    actions.append((("POP","BRUSH"),"More brush controls","adjust","Settings",96))
+    cursor = p.w-14
+    room = cursor-x
+    if room<37:
+        return
+    search = room>=82 or active
+    remaining = room-(42 if search else 0)
+    detailed = remaining>=sum(a[-1]+8 for a in actions)
+    for action,tip,icon,label,width in actions:
+        width = width if detailed else 33
+        if remaining<width:
+            break
+        cursor -= width
+        p.button((cursor,6,width,29),action,tip,icon,label if detailed else "",bg=RAISED,size=15)
+        cursor -= 8
+        remaining -= width+8
+    if not search:
+        return
+    title = wm.spp_brush_search or {"ALL":"All brushes","SAVED":"Saved",
+        "IMPORTED":"Imported","STARTER":"Built-in"}[wm.spp_brush_category]
+    width = min(190,cursor-x-3)
+    if active and width>=126:
+        cursor -= 28
+        p.button((cursor,6,27,29),("BRUSH_CLEAR",),"Show all brushes","close",size=14)
+        width -= 28
+    if width>=85:
+        select(p,cursor-width,6,width,("BRUSH_FILTER",),title,"Find a brush","search",active,29)
+    elif width>=30:
+        p.button((cursor-31,6,31,29),("BRUSH_FILTER",),"Find a brush","search",active=active,bg=FIELD)
+
+
 def shelf(p, context, state):
     from . import palette
     w,h = p.w,p.h
@@ -827,18 +866,25 @@ def shelf(p, context, state):
     elif tab=="MASK":
         from . import smart_ui
         smart_ui.header(p,context,x)
-    elif tab=="BRUSH" and w-x>116 and brush_panel.eligible(context):
-        p.button((w-124,6,107,29),("BR_OP","SAVE"),"Save your tip and stroke settings",
-                 "save","Save brush",bg=RAISED,size=15)
+    elif tab=="BRUSH":
+        brush_header(p,context,x)
     elif tab != "BRUSH" and w-x > 116:
         p.button((w-124,6,107,29),("LOAD",tab),"Load an image from disk","open","Import",bg=RAISED)
-    if tab == "IMAGE" and w-x > 535:
-        p.text(x+12,20,"Drag a decal to the model or UVs",MUTED,12,w-x-270)
-    if tab not in {"SURFACE","MASK"} and w-x > 250:
+    if tab == "IMAGE" and w-x > 615:
+        p.text(x+12,20,"Drag a decal to the model or UVs",MUTED,12,w-x-350)
+    if tab in {"IMAGE","STENCIL"} and w-x>327:
+        p.button((w-325,6,71,29),("LETTERING",tab),"Create lettering","type","Text",bg=RAISED,size=15)
+    if tab not in {"SURFACE","MASK","BRUSH"} and w-x > 250:
         p.button((w-245,6,111,29),("POP","STAMPS" if tab!="BRUSH" else "BRUSH"),
                  "More asset controls","adjust","Settings",bg=RAISED)
     entries = palette.entries(context,state,tab)
     if not entries:
+        if tab=="BRUSH":
+            p.text(21,66,"No matching brushes",MUTED,13,w-36)
+            p.button((18,84,min(w*.45,128),26),("BRUSH_CLEAR",),"Show all brushes",label="All brushes",bg=RAISED)
+            p.button((min(w*.45,128)+28,84,min(w*.4,132),26),("PRESET_IMPORT",),"Import Painter brushes",
+                     "open","Import",bg=RAISED)
+            return
         p.text(21,77,"No matching assets",MUTED,13,w-36)
         p.button((18,93,min(w-36,180),26),("POP","FILTER") if tab=="SURFACE" else ("LOAD",tab),
                  "Asset options",label="Filter" if tab=="SURFACE" else "Import image",bg=RAISED)

@@ -325,8 +325,16 @@ def command(context, action, event, hit):
         if cmd=="TUNE":
             which = "BASE" if mat and mat.spp_target=="MASK" else "ITEM"
             return bpy.ops.spp.make_mask("INVOKE_DEFAULT",True,target=which,select_result=True)
+        if cmd=="ASSET" and args[0] in {"LOCAL","STENCIL_FILE","IMAGE_FILE"} and mat:
+            from . import letters
+            source = (bpy.data.brushes.get((args[1],None)) if args[0]=="LOCAL" else palette.user_image(mat,args[1]))
+            if letters.values(source):
+                kind = {"LOCAL":"BRUSH","STENCIL_FILE":"STENCIL","IMAGE_FILE":"IMAGE"}[args[0]]
+                return bpy.ops.spp.lettering("INVOKE_DEFAULT",True,use=kind,source=source.name)
         if cmd=="ASSET" and args[0]=="MASK":
             return bpy.ops.spp.smart_options("INVOKE_DEFAULT",key=args[1])
+        if cmd=="TAB" and args[0]=="BRUSH":
+            return bpy.ops.spp.brush_filter("INVOKE_DEFAULT")
         if cmd=="TAB" and args[0]=="MASK":
             return bpy.ops.wm.call_menu(name="SPP_MT_smart")
         if cmd=="EFFECT":
@@ -367,6 +375,15 @@ def command(context, action, event, hit):
         region_ui.command(context,(cmd[5:],args[0]))
     elif cmd == "TAB":
         data["tab"] = args[0]
+    elif cmd=="LETTERING":
+        bpy.ops.spp.lettering("INVOKE_DEFAULT",True,use=args[0])
+    elif cmd=="PRESET_IMPORT":
+        bpy.ops.import_scene.painter_brushes("INVOKE_DEFAULT",True)
+    elif cmd=="BRUSH_FILTER":
+        bpy.ops.spp.brush_filter("INVOKE_DEFAULT")
+    elif cmd=="BRUSH_CLEAR":
+        wm.spp_brush_search = ""
+        wm.spp_brush_category = "ALL"
     elif cmd=="SMART_SAVE":
         bpy.ops.spp.smart_save("INVOKE_DEFAULT",True)
     elif cmd=="SMART_IMPORT":
@@ -623,9 +640,10 @@ class SPP_OT_pointer(bpy.types.Operator):
             elif hit.action and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
                 if drag.begin(self,context,event,hit) or shelf_drag.begin(self,context,event,hit):
                     return {"RUNNING_MODAL"}
-                if hit.action[0]=="MENU" and event.type=="LEFTMOUSE" and event.value=="PRESS":
-                    # A menu near the top of the window can land under the
-                    # pointer. Avoid activating its first row on button-up.
+                if (hit.action[0] in {"MENU","PRESET_IMPORT","BRUSH_FILTER","LETTERING"} and
+                        event.type=="LEFTMOUSE" and event.value=="PRESS"):
+                    # Menus and dialogs at either edge may land under the pointer.
+                    # Avoid triggering the first row or the confirm button on release.
                     self.menu_action = hit.action
                     context.window_manager.modal_handler_add(self)
                     return {"RUNNING_MODAL"}

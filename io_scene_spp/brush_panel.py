@@ -90,9 +90,12 @@ def sample(ctx,b,path):
     tag = tip_stack.tag(b)
     bitmap = b""
     if base and base.mask_texture and base.mask_texture.type=="IMAGE":
-        key = drawkit.raw_chip(base.mask_texture.image)
-        if key:
-            bitmap = key[1]
+        from . import preset_import
+        bitmap = preset_import.preview(base)
+        if not bitmap:
+            key = drawkit.raw_chip(base.mask_texture.image)
+            if key:
+                bitmap = key[1]
     color = tuple(max(0.,min(1.,x)) for x in interface.paint_color(ctx)[:3])
     return brush_pad.Sample(tag,bitmap,gestures.size_parent(prefs).size,
         gestures.flow(prefs),b.spacing,controls.hardness(b),

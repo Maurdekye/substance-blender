@@ -1,7 +1,7 @@
 import traceback
 import bpy
 
-from . import unified, spp_export
+from . import unified, spp_export, preset_import, letters
 from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProperty, FloatVectorProperty,
                        IntProperty, PointerProperty, StringProperty)
 from bpy_extras.io_utils import ImportHelper
@@ -614,6 +614,7 @@ class SPP_PT_stamps(bpy.types.Panel):
         row=layout.row(align=True)
         row.prop(m,"spp_stamp",text="")
         row.operator("spp.load_image",text="",icon="FILE_FOLDER")
+        row.operator("spp.lettering",text="",icon="FONT_DATA").use="IMAGE"
         if not m.spp_stamp:
             layout.label(text="Choose an image to project")
             return
@@ -737,9 +738,10 @@ class SPP_FH_project(bpy.types.FileHandler):
 
 def menu(self,context):
     self.layout.operator("import_scene.painter_spp",text="Substance Painter Project (.spp)")
+    self.layout.operator("import_scene.painter_brushes",text="Painter Brushes (.sppr)")
 
 
-CLASSES=(smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
@@ -805,6 +807,10 @@ def register():
     bpy.types.WindowManager.spp_keys=BoolProperty(name="Painter shortcuts",options={"SKIP_SAVE"},
         get=shortcuts.get_keys,set=shortcuts.set_keys,
         description="Use Painter-style shortcuts in this workspace. Includes 1–6 tools, C, M, X, F1–F6 and Alt navigation")
+    bpy.types.WindowManager.spp_brush_search=StringProperty(name="Search brushes",options={"SKIP_SAVE","TEXTEDIT_UPDATE"},
+        update=preset_import.refresh,maxlen=100)
+    bpy.types.WindowManager.spp_brush_category=EnumProperty(name="Brush source",items=preset_import.CATEGORIES,
+        options={"SKIP_SAVE"},update=preset_import.refresh)
     bpy.types.WindowManager.spp_asset_type=EnumProperty(items=[
         ("STAMPS","Images","Decals and stencils"), ("SURFACE","Materials","Local material presets"),
         ("TIPS","Tips","Brush shapes")],name="Assets",options={"SKIP_SAVE"})
@@ -877,6 +883,8 @@ def unregister():
     del bpy.types.Object.spp_bindings
     del bpy.types.Object.spp_set_index
     del bpy.types.Object.spp_show_sets
+    del bpy.types.WindowManager.spp_brush_category
+    del bpy.types.WindowManager.spp_brush_search
     del bpy.types.WindowManager.spp_asset_type
     del bpy.types.WindowManager.spp_finish_mode
     del bpy.types.WindowManager.spp_finish_category

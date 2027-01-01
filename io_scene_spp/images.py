@@ -94,13 +94,19 @@ def decode(data, cap):
     meta, p = properties(data)
     h,w = meta["height"],meta["width"]
     fmt = meta["format"]
+    # Older brush resources use a numeric grayscale code and omit ICC size.
+    legacy = meta["version"]=="v1" and fmt==4
+    if legacy:
+        fmt = "LUM16"
+    if fmt not in FORMATS:
+        raise ValueError("Unknown Painter image format")
     typ,channels = FORMATS[fmt]
     pitch = w*channels*np.dtype(typ).itemsize
-    if not (meta["version"]=="v2" and 0<min(w,h)<=max(w,h)<=8192 and
+    if not ((legacy or meta["version"]=="v2") and 0<min(w,h)<=max(w,h)<=8192 and
             pitch==meta["pitch"] and pitch*h==meta["dataSizeRaw"] and
             pitch*h<=256*1024*1024 and 1<=cap<=8192):
         raise ValueError("Unsupported resource layout")
-    end = len(data)-meta["ICCdataSize"]
+    end = len(data)-meta.get("ICCdataSize",0)
     if end<=p:
         raise ValueError("Invalid image profile size")
     if meta["compression"]=="lz4" and meta["dataSizeLZ4"]==end-p:

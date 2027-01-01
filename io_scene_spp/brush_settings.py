@@ -324,6 +324,8 @@ class SPP_OT_brush_save(bpy.types.Operator):
             palette.select_brush(ctx,ctx.active_object.active_material,"LOCAL",b.name)
             state = interaction.state(ctx)
             state["tab"] = "BRUSH"
+            ctx.window_manager.spp_brush_search = ""
+            ctx.window_manager.spp_brush_category = "ALL"
             entries = palette.entries(ctx,state,"BRUSH")
             state["shelf_BRUSH"] = next((i for i,row in enumerate(entries)
                 if row[2]==("ASSET","LOCAL",b.name)),0)

@@ -31,26 +31,53 @@ def entries(context, state, tab):
         if tip_stack.screen(brush):
             brush = tip_stack.plain(brush)
             selected = brush.get("_spp_asset","") if brush else ""
-        result = [(label,("tip",k),("ASSET","BRUSH",k),selected==k,label+" brush")
-                  for k,(label,*_) in shapes.TIPS.items()]
+        tokens = wm.spp_brush_search.casefold().split()
+        source = wm.spp_brush_category
+        result = []
+        if source in {"ALL","STARTER"}:
+            result = [(label,("tip",k),("ASSET","BRUSH",k),selected==k,label+" brush")
+                      for k,(label,*_) in shapes.TIPS.items()
+                      if all(t in (label+" "+k+" "+shapes.keywords(k)).casefold() for t in tokens)]
+        if source=="STARTER":
+            return result
+        saved, imported = [],[]
         for item in bpy.data.brushes:
-            if (item.get("spp_local_tip") and not item.library and not item.get("_spp_asset")
-                    and not item.get(tip_stack.WORKING) and not tip_stack.screen(item)):
+            if (not item.get("spp_local_tip") or item.library or item.get("_spp_asset")
+                    or item.get(tip_stack.WORKING) or tip_stack.ERASING in item or tip_stack.screen(item)):
+                continue
+            preset = item.get("spp_preset_id")
+            if source=="SAVED" and preset or source=="IMPORTED" and not preset:
+                continue
+            name = item.name.removeprefix("Painter • ")
+            tip = item.get("spp_preset_tip","")
+            kind = item.get("spp_preset_kind","")
+            material = item.get("spp_preset_material","")
+            if not all(t in f"{name} {tip} {kind} {material}".casefold() for t in tokens):
+                continue
+            if "spp_preset_preview" in item:
+                chip = ("preset",(item.name,item.session_uid))
+            else:
                 tex = item.mask_texture
                 chip = raw_chip(tex.image) if tex and tex.type=="IMAGE" else None
                 if item.get(tip_stack.SHAPE) in shapes.TIPS:
                     chip = ("tip",item[tip_stack.SHAPE])
                 elif item.get(tip_stack.CUSTOM) and not chip:
                     chip = ("tip","ROUND")
-                result.insert(0,(item.name.removeprefix("Painter • "),chip,
-                               ("ASSET","LOCAL",item.name),brush==item,item.name))
-        return result
+            info = name
+            if "spp_lettering" in item:
+                info += " • right-click for a new version"
+            elif kind:
+                info += " • "+kind+(" • approximated" if not item.get("spp_preset_bitmap") else "")
+            (imported if preset else saved).append((name,chip,("ASSET","LOCAL",item.name),brush==item,info))
+        return saved[::-1]+result+imported
     result = []
     if mat:
         for image in sources(mat):
             key = str(image.session_uid)
             desc = "Project " if tab=="IMAGE" else "Stencil • "
             name = image.name
+            if "spp_lettering" in image:
+                desc = "Right-click for a new version • "
             checked = bool(brush and tip_stack.screen(brush) and brush.get(tip_stack.IMAGE)==image)
             result.append((name,raw_chip(image),("ASSET",tab+"_FILE",key),
                            current==image if tab=="IMAGE" else checked,desc+name))
@@ -89,7 +116,15 @@ def preview(tag,data):
         out = shapes.patch(data,112)
         out[:,:,:3] *= out[:,:,3:]
         return out
-    if tag=="shape":
+    if tag=="preset":
+        from . import preset_import
+        name,uid = data
+        brush = bpy.data.brushes.get((name,None))
+        plane = preset_import.preview(brush) if brush and brush.session_uid==uid else None
+        side = preset_import.SIDE
+        alpha = (np.frombuffer(plane,np.uint8).reshape(side,side).astype("f")/255.
+                 if plane else np.zeros((side,side),"f"))
+    elif tag=="shape":
         alpha = shapes.pattern(data,112)
     elif tag=="tip":
         x,y = shapes.grid(112)
@@ -125,7 +160,9 @@ def patch(key,pixels=None):
 
 def select_brush(context,mat,tab,key,*,stencil=None,retain=True):
     erasing = deck.active(context) and tools.mode(context)=="ERASE"
-    tools.brush_mode(context,mat,"PAINT")
+    local = bpy.data.brushes.get((key,None)) if tab=="LOCAL" else None
+    smear = local and local.image_brush_type=="SMEAR"
+    tools.brush_mode(context,mat,"SMEAR" if smear else "PAINT")
     muted = context.scene.spp_paint.muted_brush
     tools.restore_stencil(context.scene)
     paint = context.tool_settings.image_paint
@@ -137,7 +174,7 @@ def select_brush(context,mat,tab,key,*,stencil=None,retain=True):
     if was_screen:
         tip_stack.sync(previous)
     if tab=="LOCAL":
-        brush = bpy.data.brushes.get((key,None))
+        brush = local
         brush_assets.activate(context,brush)
         if brush.get(tip_stack.CUSTOM):
             prefs = paint.unified_paint_settings
@@ -182,6 +219,9 @@ def select_brush(context,mat,tab,key,*,stencil=None,retain=True):
                     brush.curve_distance_falloff_preset = "CONSTANT"
                 if "spp_hardness" in brush:
                     del brush["spp_hardness"]
+    if smear:
+        data.eraser = False
+        return
     if screen and previous_tip and not previous_tip.texture:
         tip_stack.mount(brush,previous_tip)
     elif (retain and not screen and was_screen and deck.active(context)

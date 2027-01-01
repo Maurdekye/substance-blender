@@ -144,7 +144,12 @@ class SPP_OT_tip(bpy.types.Operator):
             elif self.mode=="FIT":
                 fit(context,context.tool_settings.image_paint.brush)
             elif self.mode=="LOCAL":
-                activate(context,bpy.data.brushes.get((self.brush_name,None)))
+                brush = bpy.data.brushes.get((self.brush_name,None))
+                if brush and brush.get("spp_preset_id"):
+                    from . import palette
+                    palette.select_brush(context,mat,"LOCAL",self.brush_name)
+                else:
+                    activate(context,brush)
             elif self.mode=="SOURCE":
                 row=mat.spp_source[mat.spp_source_index]
                 tip=json.loads(row.tip_settings)[self.index]
@@ -218,6 +223,7 @@ class SPP_PT_tips(bpy.types.Panel):
                 row.prop(brush,"use_pressure_strength",text="Strength",toggle=True)
         if context.scene.spp_prior_brush:
             layout.operator("spp.brush_tip",text="Restore prior brush").mode="RESTORE"
+        layout.operator("import_scene.painter_brushes",text="Import brushes (.sppr)",icon="FILE_FOLDER")
         layout.label(text="New brush from a stamp")
         bar=layout.row(align=True)
         bar.prop(mat,"spp_stamp",text="")
@@ -240,7 +246,13 @@ class SPP_PT_tips(bpy.types.Panel):
         local=[b for b in bpy.data.brushes if not b.library and b.get("spp_local_tip") and b.asset_data and not b.get("_spp_working_tip")]
         if local:
             layout.label(text="Brushes in this file")
-            for b in local:
+            if len(local)>16:
+                layout.prop(context.window_manager,"spp_brush_search",text="",icon="VIEWZOOM")
+                query=context.window_manager.spp_brush_search.casefold().strip()
+                local=[b for b in local if query in b.name.casefold()]
+                if len(local)>16:
+                    layout.label(text=f"Showing 16 of {len(local)} • type to filter")
+            for b in local[:16]:
                 op=layout.operator("spp.brush_tip",text=b.name,depress=b==brush)
                 op.mode="LOCAL"
                 op.brush_name=b.name

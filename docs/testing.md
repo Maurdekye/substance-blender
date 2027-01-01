@@ -3,6 +3,8 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/preset_test.py
+.\test.ps1 -Script tests/letter_test.py
 .\test.ps1 -Script tests/project_write_test.py
 .\test.ps1 -Script tests/action_test.py
 .\test.ps1 -Script tests/stencil_view_test.py
@@ -70,6 +72,18 @@ To check a folder of .spp copies, run `.\test.ps1 -Script tests/compat_test.py -
 To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. Use `tests/binding_import_test.py` for manual slot matching and color picking on a shifted copy, and `tests/snapshot_import_test.py` to compare eight baked channels across reloads. Use `tests/import_workspace_test.py` for import-time reconstruction and UV diagnostics, and `tests/parity_test.py` to compare saved and rebuilt channels on occupied UVs. Add `-Inputs '--correct'` to the latter to check saved-detail correction. Use `tests/surface_import_test.py` to check supported tiled materials and `tests/polygon_import_test.py` for restored faces, UVs and part IDs. Use `tests/pattern_import_test.py` to measure preview, regeneration and occupied UV changes on 1024 px masks. Use `tests/smart_import_test.py` to apply seam and fade presets and count visible pixels per set. Use `tests/region_import_test.py` to check region selection, quad connectivity, first-tile coverage and mask writes on each set. No project files are distributed.
 
 For interactive studio and preview checks, see [Blender window tests](format.md#blender-window-tests).
+
+## Test a brush library
+
+The preset and lettering tests run on original synthetic files. To include real brush files, supply a folder of local copies with `.\test.ps1 -Script tests/preset_test.py -Inputs 'samples/brushes'`. This checks import, repeat import, saved settings and packed images after reloading the scene. The folder can contain up to 512 files at the default 256 px.
+
+To test actual paint marks, run the following in a disposable Blender process. Leave the window alone during input simulation. Replace the folder argument with your own path.
+
+```text
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_batch_gui.py -- --preset-batch-test --brush-folder=samples/brushes
+```
+
+The test activates each readable preset on a sphere. Draw brushes use a 108 px radius and must leave a mark in each view. Smudge tools must change a colored checkerboard. The test logs unsupported files separately. These are functional checks. They do not compare strokes to the Painter application.
 
 ## Project round trips
 

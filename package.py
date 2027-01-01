@@ -13,6 +13,7 @@ files = ["__init__.py", "activation.py", "unified.py", "archive.py", "archive_wr
          "library.py", "mask_tools.py", "mask_stack.py", "effect_ui.py", "patterns.py", "rebuild.py", "ui.py",
          "pattern_edit.py", "pattern_panel.py", "pattern_transform.py",
          "stencil_view.py", "stencil_move.py",
+         "preset_read.py", "preset_shapes.py", "preset_import.py", "letters.py",
          "tip_stack.py", "brush_panel.py", "brush_pad.py", "brush_settings.py",
          "mask_file.py", "mask_presets.py", "smart_masks.py", "smart_ui.py",
          "mesh_bake.py", "mesh_maps.py", "projectors.py", "stencils.py",
@@ -24,7 +25,7 @@ files = ["__init__.py", "activation.py", "unified.py", "archive.py", "archive_wr
          "deck.py", "interaction.py", "drawkit.py", "interface.py", "palette.py", "popups.py", "shapes.py", "stamp_preview.py",
          "region_raster.py", "region_components.py", "region_mesh.py", "region_paint.py", "region_gpu.py", "region_tool.py", "region_ui.py", "uv_repair.py",
          "hits.py", "drop.py", "shelf_drag.py", "uv_stamps.py", "drag.py", "order.py", "sheet.py", "sheet_shader.py", "sheet_render.py", "CREDITS.txt"]
-out = root / "dist" / "substance-blender-0.20.0.zip"
+out = root / "dist" / "substance-blender-0.21.0.zip"
 out.parent.mkdir(exist_ok=True)
 assert set(files)=={p.name for p in package.glob('*.py')}|{'CREDITS.txt'}
 with ZipFile(out, "w") as z:

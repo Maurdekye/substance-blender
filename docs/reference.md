@@ -109,6 +109,8 @@ A regular image fill can carry one mapped destination channel. Paint other chann
 
 ## Paint with a custom brush tip
 
+For individual `.sppr` files, use **File → Import → Painter Brushes** or drop them on a 3D or UV view. See [the brush guide](brushes.md) for the differences between imported bitmaps, approximate procedural tips and text.
+
 In the studio, [open the brush inspector](workspace.md#brush-stencil-or-decal) for a test pad, stroke controls and a separate stencil. Use **Save brush** to keep a tip and its settings in the active file. The workflow below covers the sidebar, including images and brush tips read from a project.
 
 1. Switch to **Texture Paint** using a layer, mask or channel button in the Painter sidebar. Pick a Draw brush such as Paint Hard. The **Brush Tips** panel appears in this mode.
