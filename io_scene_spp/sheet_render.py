@@ -5,7 +5,7 @@ from math import sqrt
 import bpy
 import numpy as np
 
-from . import deck, sheet, sheet_shader, studio
+from . import deck, pattern_edit, sheet, sheet_shader, studio
 
 # A 2048-square pair of RGBA16F buffers uses 64 MiB. Share released
 # buffers between branches, downsample the preview for deep stacks.
@@ -50,6 +50,7 @@ class Canvas:
         self.size = None
         self.wire = None
         self.wire_key = None
+        self.faces = None
 
     def texture(self,source,assignments):
         import gpu
@@ -103,15 +104,22 @@ class Canvas:
                 self.quad.draw(sh)
         return self.texture(field,assignments)
 
-    def show(self,ctx,mat,rect,size):
+    def show(self,ctx,mat,rect,size,target=None):
         import gpu
-        key = sheet.channel(mat)
-        field = sheet.Stack(mat).build(key)
+        key = "MASK" if target else sheet.channel(mat)
+        field = target or sheet.Stack(mat).build(key)
         if field is None:
             raise ValueError("No result for this channel")
         tex = self.compose(field,size,rect)
+        space = ctx.space_data
+        visible = bool(space.overlay.show_overlays and space.uv_editor.show_uv and
+                       space.uv_editor.uv_edge_opacity>0)
+        if visible:
+            self.geometry(ctx.active_object,"WIRE" if target else ctx.workspace.get("_spp_uv_style","ISLANDS"))
+        shade = visible and self.faces is not None
         sh = self.display_shader
         sh.bind()
+        sh.uniform_float("islandMode",float(shade))
         sh.uniform_sampler("lowerMap",tex)
         sh.uniform_float("uvRect",rect)
         sh.uniform_float("operation",(float(isinstance(field,sheet.Pass)),float(key=="height"),
@@ -119,36 +127,58 @@ class Canvas:
                                       float(key in {"rough","metal","height","alpha","ao","MASK","STROKES"})))
         sh.uniform_float("transform",gpu.matrix.get_projection_matrix()@gpu.matrix.get_model_view_matrix())
         self.display_quad.draw(sh)
-        space = ctx.space_data
-        if space.overlay.show_overlays and space.uv_editor.show_uv:
-            self.overlay(ctx.active_object,space.uv_editor.uv_edge_opacity,
-                         ctx.workspace.get("_spp_uv_style","ISLANDS"))
+        if shade:
+            sh.uniform_float("islandMode",2.)
+            self.faces.draw(sh)
+        if visible:
+            self.overlay(space.uv_editor.uv_edge_opacity)
 
-    def overlay(self,obj,opacity,mode):
+    def geometry(self,obj,mode):
         """Blender draws the native UV overlay before the combined image."""
         import gpu
         from gpu_extras.batch import batch_for_shader
         mesh = obj.data
         uv = mesh.uv_layers.active
         slot = obj.active_material_index
-        if not uv or opacity<=0 or len(mesh.loops)>4_000_000:
+        if not uv or len(mesh.loops)>4_000_000:
+            self.faces = self.wire = self.wire_key = None
             return
         key = (mesh.session_uid,slot,len(mesh.loops),len(mesh.polygons),uv.name,mode)
         if self.wire_key != key:
             self.wire = []
+            self.faces = None
             self.wire_key = key
             points,border,inside = lines(mesh,slot)
+            if mode=="ISLANDS":
+                faces = triangles(mesh,slot)
+                if len(faces):
+                    self.faces = batch_for_shader(self.display_shader,"TRIS",
+                        {"corner":np.ascontiguousarray(points[:,:2])},indices=faces)
             shader = gpu.shader.from_builtin("UNIFORM_COLOR")
             for edges,strength in ((inside,.48),(border,3.4)):
                 if len(edges) and (edges is border or mode=="WIRE"):
                     batch = batch_for_shader(shader,"LINES",{"pos":points},indices=edges)
                     self.wire.append((shader,batch,strength))
+
+    def overlay(self,opacity):
+        import gpu
         if self.wire:
             gpu.state.blend_set("ALPHA")
             for shader,batch,strength in self.wire:
                 shader.bind()
                 shader.uniform_float("color",(.88,.97,1.,min(.78,opacity*strength)))
                 batch.draw(shader)
+
+
+def triangles(mesh,slot):
+    """Loop indices for the active texture set. Seam loops have independent UVs."""
+    tris = mesh.loop_triangles
+    count = len(tris)
+    owners = np.empty(count,dtype="i")
+    corners = np.empty((count,3),dtype="i")
+    tris.foreach_get("material_index",owners)
+    tris.foreach_get("loops",corners.ravel())
+    return corners[owners==slot]
 
 
 def lines(mesh,slot):
@@ -224,7 +254,9 @@ def draw():
     data = interaction.state(ctx)
     data.pop("uv_note",None)
     mat = studio.material(ctx)
-    if not mat or ctx.mode not in {"OBJECT","PAINT_TEXTURE"} or not sheet.enabled(ctx):
+    combined = sheet.enabled(ctx)
+    target = None if combined else pattern_edit.target_preview(ctx,mat)
+    if not mat or ctx.mode not in {"OBJECT","PAINT_TEXTURE"} or not (combined or target):
         _buffers.pop(ctx.window.as_pointer(),None)
         return
     region = ctx.region
@@ -245,7 +277,7 @@ def draw():
             if len(_buffers)>3:
                 _buffers.popitem(last=False)
         _buffers.move_to_end(key)
-        _buffers[key].show(ctx,mat,*view)
+        _buffers[key].show(ctx,mat,*view,target=target)
     except Exception as exc:
         data["uv_note"] = str(exc)[:170] or "Preview unavailable"
         if data["uv_note"] not in _warned:

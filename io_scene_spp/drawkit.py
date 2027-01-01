@@ -53,6 +53,10 @@ def oval(cx, cy, rx, ry=None, steps=20):
 
 # Center-line paths on a 20 by 20 grid. The same pictograms identify tools and actions.
 ICONS = {
+    "move": [(2,10,18,10),(10,2,10,18),(5,7,2,10,5,13),(15,7,18,10,15,13),
+             (7,5,10,2,13,5),(7,15,10,18,13,15)],
+    "turn": [(4,10,4.8,7,7,4.8,10,4,13,4.8,15.2,7,16,10,15.2,13,13,15.2,10,16,7,15.2),
+             (2,6,4,10,8,8)],
     "levels": [(2,17,18,17),(3,14,3,11,5,11,5,14),(7,14,7,6,9,6,9,14),
                (11,14,11,3,13,3,13,14),(15,14,15,9,17,9,17,14)],
     "magic": [(9,3,10.8,8,16,10,10.8,12,9,17,7.2,12,2,10,7.2,8,9,3),
@@ -339,6 +343,7 @@ class Page:
             sh.bind()
             sh.uniform_sampler("lowerMap",tex)
             sh.uniform_float("uvRect",rect)
+            sh.uniform_float("islandMode",0.)
             sh.uniform_float("operation",(1.,0.,0.,1.))
             sh.uniform_float("transform",gpu.matrix.get_projection_matrix()@gpu.matrix.get_model_view_matrix())
             view.display_quad.draw(sh)
@@ -374,6 +379,7 @@ class Page:
         shader.bind()
         shader.uniform_sampler("lowerMap",texture)
         shader.uniform_float("uvRect",rect)
+        shader.uniform_float("islandMode",0.)
         shader.uniform_float("operation",(2.,float(key=="height"),float(key in {"color","glow"}),
                                           float(key not in {"color","glow","normal"})))
         shader.uniform_float("transform",gpu.matrix.get_projection_matrix()@gpu.matrix.get_model_view_matrix())

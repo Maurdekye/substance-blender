@@ -7,7 +7,7 @@ folder edits and undo never need another persistent copy of the artwork.
 from dataclasses import dataclass
 from math import cos, sin
 
-from . import anchors, detail, folders, graph, modes, stack_tools, surface
+from . import anchors, detail, folders, graph, modes, stack_tools, surface, pattern_edit
 
 WHITE = (1.,1.,1.,1.)
 BLENDS = tuple(k for k,*_ in graph.MODES + modes.EXTRA) + ("WHITEOUT","RNM","INVERSE")
@@ -103,7 +103,7 @@ class Stack:
         if index in parents or len(parents) > 32:
             raise ValueError("Circular or deep mask reference")
         layer = self.layers[index]
-        value = layer.mask
+        value = pattern_edit.preview(layer,layer.mask)
         if not value:
             return WHITE
         for item in layer.masks:
@@ -117,7 +117,7 @@ class Stack:
                 j,_ = anchors.resolve(self.mat,item.anchor)
                 source = self.mask(j,parents+(index,))
             elif item.image:
-                source = item.image
+                source = pattern_edit.preview(item,item.image)
             else:
                 continue
             value = Pass("MASK",(value,source),item.blend,item.opacity,(

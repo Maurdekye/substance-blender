@@ -181,7 +181,10 @@ def image_row(step,ink,src,side,mesh,name):
         d = presets.scaled(step["recipe"],src,side)
         values = presets.generate(d,side,mesh)
         image = graph.packed(name,patterns.mask_pixels(values))
-        return dict(image=image,recipe=json.dumps(d))
+        from . import pattern_edit
+        record = json.dumps(d)
+        image["_spp_tuned"] = pattern_edit.stamp(image,record)
+        return dict(image=image,recipe=record)
     if step["type"]=="solid":
         return dict(image=graph.make_image(name,side,step["value"]))
     pixels = presets.resize(ink,side)/np.float32(255)

@@ -60,6 +60,8 @@ points,edges,interior = render.lines(mesh,0)
 assert np.array_equal(points[:,:2],coords)
 assert edges.shape==(4,2) and interior.shape==(1,2)
 assert sum(map(len,render.lines(mesh,1)[1:]))==0
+assert np.array_equal(render.triangles(mesh,0),[[0,1,2],[3,4,5]])
+assert render.triangles(mesh,1).shape==(0,3)
 coords[3] = .1,.2
 uvs.data.foreach_set("uv",coords.ravel())
 assert [len(x) for x in render.lines(mesh,0)[1:]]==[6,0]
@@ -67,6 +69,7 @@ mesh.materials.append(mat)
 mesh.materials.append(mat)
 mesh.polygons[1].material_index = 1
 assert [len(x) for x in render.lines(mesh,1)[1:]]==[3,0]
+assert np.array_equal(render.triangles(mesh,1),[[3,4,5]])
 bpy.data.meshes.remove(mesh)
 
 assert len(set(sheet.BLENDS))==len(sheet.BLENDS)

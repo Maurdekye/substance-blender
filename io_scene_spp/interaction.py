@@ -3,7 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import region_tool, region_ui, effect_ui, mask_stack
+from . import region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
 from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
@@ -300,6 +300,11 @@ def command(context, action, event, hit):
     wm = context.window_manager
     mat = studio.material(context)
     if event.type == "RIGHTMOUSE":
+        if cmd in {"HANDLE","POSITION","POSITION_CENTER"}:
+            return pattern_transform.stop(context)
+        if cmd=="TUNE":
+            which = "BASE" if mat and mat.spp_target=="MASK" else "ITEM"
+            return bpy.ops.spp.make_mask("INVOKE_DEFAULT",True,target=which,select_result=True)
         if cmd=="ASSET" and args[0]=="MASK":
             return bpy.ops.spp.smart_options("INVOKE_DEFAULT",key=args[1])
         if cmd=="TAB" and args[0]=="MASK":
@@ -370,6 +375,8 @@ def command(context, action, event, hit):
     elif cmd == "FRAME":
         workspace.focus(context,True)
     elif cmd == "VIEW":
+        if args[0]=="MODEL":
+            pattern_transform.stop(context)
         bpy.ops.spp.workspace(view=args[0])
     elif cmd == "SAVE":
         bpy.ops.wm.save_as_mainfile("INVOKE_DEFAULT")
@@ -383,9 +390,23 @@ def command(context, action, event, hit):
                           index=args[1] if len(args)>1 else -1)
     elif cmd == "EFFECT" and event.value=="DOUBLE_CLICK":
         bpy.ops.spp.options("INVOKE_DEFAULT",section="FX_NAME")
+    elif cmd=="POSITION":
+        pattern_transform.toggle(context,mat)
+    elif cmd=="POSITION_CENTER":
+        bpy.ops.spp.center_pattern("EXEC_DEFAULT",True)
+    elif cmd=="HANDLE":
+        bpy.ops.spp.transform_pattern("INVOKE_DEFAULT",True,handle=args[0])
+    elif cmd=="TUNE_PAGE":
+        if args[0]!="UV":
+            pattern_transform.stop(context)
+        d = pattern_edit.config(pattern_edit.owner(mat))
+        if d:
+            data[("pattern_page",mat.session_uid,mat.spp_index,d["kind"])] = args[0]
+    elif cmd=="TUNE":
+        bpy.ops.spp.pattern_drag("INVOKE_DEFAULT",True,key=args[0],width=hit.box[2]*region(context)["scale"])
     elif cmd == "PATTERN":
-        if args[0]=="ITEM":
-            bpy.ops.spp.make_mask("INVOKE_DEFAULT",True,target="ITEM",select_result=True)
+        if args[0] in {"BASE","ITEM"}:
+            bpy.ops.spp.make_mask("INVOKE_DEFAULT",True,target=args[0],select_result=True)
         else:
             bpy.ops.spp.make_mask("INVOKE_DEFAULT",True,kind=args[0],select_result=True)
     elif cmd == "FOLD":
@@ -545,6 +566,13 @@ class SPP_OT_pointer(bpy.types.Operator):
             region_tool.hover(context,event,owned or hit is not None)
             return {"PASS_THROUGH"}
         if not hit:
+            if pattern_transform.canvas_active(context) and not (event.alt or event.oskey):
+                if event.type=="LEFTMOUSE":
+                    bpy.ops.spp.transform_pattern("INVOKE_DEFAULT",True,handle="MOVE")
+                    return {"FINISHED"}
+                if event.type=="RIGHTMOUSE":
+                    pattern_transform.stop(context)
+                    return {"FINISHED"}
             if not owned and region_tool.active(context) and not (event.alt or event.ctrl or event.oskey):
                 if event.type=="LEFTMOUSE":
                     bpy.ops.spp.region_drag("INVOKE_DEFAULT",True)
@@ -627,6 +655,7 @@ def register_inputs():
     for name,st in (("Node Editor","NODE_EDITOR"),("Image","IMAGE_EDITOR"),("3D View","VIEW_3D"),
                     ("Image Paint","EMPTY"),("Object Mode","EMPTY")):
         km = cfg.keymaps.new(name=name,space_type=st,region_type="WINDOW")
+        _items.append((km,km.keymap_items.new("spp.end_transform","ESC","PRESS",head=True)))
         for key,event,mods in (("ESC","PRESS",{}),("A","PRESS",{"shift":True}),("A","RELEASE",{"any":True})):
             _items.append((km,km.keymap_items.new("spp.region_key",key,event,head=True,**mods)))
         for key in ("LEFTMOUSE","MIDDLEMOUSE","RIGHTMOUSE","WHEELUPMOUSE","WHEELDOWNMOUSE","MOUSEMOVE"):
@@ -638,4 +667,4 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)

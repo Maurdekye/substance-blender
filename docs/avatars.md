@@ -8,6 +8,7 @@ Choose **Painter** above the viewport, then **Open .spp** or **Paint selected me
 
 - **Fill a cuff** by Ctrl-dragging the material to the sleeve and pressing **4**. Choose **Island** and click its UV island. For a thinner stripe, use **Loop** and drag across one or two rows of quads. **X** switches between reveal and hide. **1** resumes painting.
 - **Add contrast stitching** by creating a fill, setting its color and clicking **Masks → Topstitch**. Right-click the mask thumbnail to [save it for reuse](workspace.md#reuse-a-smart-mask).
+- **Lay out a print** by choosing **Masks → Halftone** on a fill. Drag **Repeat** for density, then choose [UV → Transform](workspace.md#place-a-pattern). Drag a corner for size or the round handle for rotation. Use **Done** to leave the handles.
 - **Weather a cuff** by clicking the mask thumbnail and choosing the sparkles beside **Effects**. Select **Noise** and **Multiply**. Add **Levels** and drag the gray handle. Add a transparent [paint step](workspace.md#edit-mask-effects) for touch-ups.
 - **Paint a seam** by choosing **Brushes → Stitch**, then dragging on the model. Adjust Size and Spacing at the top.
 - **Add a patch** by clicking an image under **Decals**, moving onto the sleeve, scrolling for size and clicking once. Use **Reposition as copy** to try another location.

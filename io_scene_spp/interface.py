@@ -2,7 +2,8 @@
 import bpy
 import numpy as np
 
-from . import region_tool, region_ui, effect_ui, mask_stack, mask_history
+from . import region_tool, region_ui, effect_ui, mask_stack, mask_history, pattern_edit, pattern_panel
+from . import pattern_transform
 from . import deck, finishes, folders, graph, sets, stack_tools, studio, targets, tools, workspace
 from .drawkit import (BG, PANEL, RAISED, FIELD, LINE, SUBTLE, MUTED, INK, ACCENT,
                       ACTIVE, HOVER, ALERT, DARK, rgb, fade, srgb, raw_chip)
@@ -235,10 +236,13 @@ def canvas(p, context, state):
     polygon = mat and region_tool.active(context)
     if polygon:
         region_ui.marquee(p,context,polygon)
+    if mat and context.area.type=="IMAGE_EDITOR":
+        pattern_transform.handles(p,context,mat)
     viewbar(p,context,mat)
     if not mat or p.h < 172:
         return
     if context.area.type == "IMAGE_EDITOR":
+        pattern_transform.bar(p,context,mat)
         uvbar(p,context,state,mat)
         if workspace.viewport(context):
             return
@@ -631,6 +635,9 @@ def controls(p, context, mat, layer, top):
     y += 36
     if h < 112:
         return
+    if (target=="MASK" and not context.scene.spp_paint.quick and
+            pattern_panel.controls(p,context,mat,layer,layer,y,top+h)):
+        return
     if mask or target in {"CHANNEL","STROKES"} or context.scene.spp_paint.quick:
         ink(p,context,y,painting)
         y += 39
@@ -744,17 +751,24 @@ def dock(p, context, state):
     layer = graph.selected(mat)
     top = stack_header(p,context,mat,layer,y)
     footer = h-40
-    controls_h = min(209, max(0, footer-top-95))
+    maximum = 245 if (h>=716 and pattern_edit.config(pattern_edit.owner(mat)) and
+                      not context.scene.spp_paint.quick and not region_tool.active(context)) else 209
+    controls_h = min(maximum, max(0, footer-top-95))
     if controls_h < 87:
         controls_h = 0
     elif controls_h > 127 and h>640:
-        controls_h = min(209,footer-top-127)
+        controls_h = min(maximum,footer-top-127)
     bottom = footer-controls_h
     layers(p,context,state,mat,top,bottom)
     if controls_h:
         controls(p,context,mat,layer,bottom)
     p.rect(0,footer,w,40,PANEL)
     p.rect(0,footer,w,1,LINE)
+    if pattern_edit._current and pattern_edit._current.mat==mat:
+        size = pattern_edit._current.preview_size
+        p.icon("magic",24,footer+20,ACCENT,17)
+        p.text(42,footer+20,f"Preview {size} px    •    Esc to cancel",ACCENT,12,w-54)
+        return
     if "fx_drag" in state and layer:
         _,index,after = state["fx_drag"]
         if 0<=index<len(layer.masks):

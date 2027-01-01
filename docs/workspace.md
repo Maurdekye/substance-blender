@@ -33,7 +33,7 @@ Use **F1** or **Split** to see the model and the flat UV layout together. Paint 
 
 - **Stack** shows one unlit channel with the visible layers and masks combined. With **Material** selected, the model stays lit and the 2D view follows the editing channel above Layers. Click the channel at the bottom left of the split canvas or press **C** to inspect other channels. Height is centered on gray. Alt-clicking a mask shows its combined coverage.
 - **Target** shows Blender’s current paint image. This is useful for repairing a mask, checking transparent strokes or inspecting a paint step. The latest brush marks also appear in the selected layer or mask thumbnail. A uniform fill may have no image of its own. Choose **Stack** to see it.
-- **Islands** shows the UV boundaries of the active texture set. Click it to show **Wire**, click again to hide edges, then click **UVs off** to bring back the outlines. Use **F** to fit the model and canvas. The Painter menu offers overlay and wire opacity settings.
+- **Islands** outlines the active texture set and dims unused UV space in **Stack**. This affects only the preview. Click it to show **Wire**, click again to hide edges, then click **UVs off** to bring back the outlines. Use **F** to fit the model and canvas. The Painter menu offers overlay and wire opacity settings.
 
 A pinned image and quick mask editing use the native target view. Pinning stops automatic image changes. Large stacks, unsupported images or an unavailable graphics shader may also fall back to the native image. The combined preview covers the main UV tile. Its resolution follows the visible area up to 2048 px per axis and may drop for deep stacks. It does not resample the stored images or change the export size. Use **New Painter workspace** if you customized the editors and want the original layout back.
 
@@ -107,7 +107,7 @@ To use your own artwork, click **Import** on the Stencils or Decals shelf, then 
 
 ## Reuse a smart mask
 
-**Add stitching to a jacket.** Select the jacket texture set. Click the bucket beside **Layers**, choose a thread color, then click **Masks → Topstitch**. The new layer now shows along UV island edges. Select **Stitches → Edit pattern** to set the inset in pixels, dashes per UV and thread width. Try **Twin seam** for parallel rows. UV borders can also run through seams you don’t want. Add a paint step and choose **Hide** to brush those sections away.
+**Add stitching to a jacket.** Select the jacket texture set. Click the bucket beside **Layers**, choose a thread color, then click **Masks → Topstitch**. The new layer now shows along UV island edges. Select **Stitches** and drag **Inset**, **Dashes** or **Thread** in the dock. Try **Twin seam** for parallel rows. UV borders can also run through seams you don’t want. Add a paint step and choose **Hide** to brush those sections away.
 
 **Choose a target.** Click a card for the selected layer. Drag to a different layer, folder, mask thumbnail or effect row to use that parent’s mask. Drop on the model, UVs or a texture set to use the selected layer there. If the stack is empty, the add-on creates a fill. An untouched transparent paint layer has no color to reveal, so the mask appears in **Solo**. Click the paint thumbnail to return to color.
 
@@ -128,6 +128,29 @@ The built-in presets start on a black base. The first generated pattern normally
 
 Leave **Adapt patterns to the destination** on for reusable seams and fades. Unchanged, supported patterns regenerate for the new mesh and resolution when you apply the mask. Edited images, spatial filters and links travel as grayscale snapshots. Turn adaptation off to keep the existing pixels throughout. Levels and grayscale fills remain editable either way. If two parts share the same UVs they also share every mask pixel. Height-based presets use the range present in the first UV tile. They follow V on flat surfaces.
 
+## Place a pattern
+
+**Print fabric on a sleeve.** Add a fill, set its color and click **Masks → Halftone**. In the selected **Dots** effect, drag **Repeat** for a denser or looser print. Drag **Width** to change the size of each dot. Choose **UV → Transform**. The UVs open beside the model if you’re in the standard 3D-only layout.
+
+| On the UV canvas | Gesture |
+| --- | --- |
+| Move | Drag the center or an empty spot on the canvas. Hold Ctrl to snap offsets to sixteenths of a UV tile. |
+| Resize | Drag a corner. Pull outward to enlarge each motif, which reduces the number of repeats. |
+| Stretch | Drag a side handle for one axis. Ctrl snaps to whole repeats, or quarter steps below four. |
+| Rotate | Drag the round handle. Ctrl snaps to 15° increments. |
+| Fine adjustment | Hold Shift while dragging. Use the mouse wheel to zoom between drags. |
+| Finish | Release to apply a change. **Center** resets the two offsets. **Done** or Esc leaves Transform. |
+
+The box is a control for the repeating pattern across the texture set. Its edges don’t crop the artwork. If the pattern’s origin is far outside your view, the handles move into reach and rotation or scaling keeps the pattern under the new pivot in place. A pattern such as Stripes only changes along its U axis. Switch to **Target** to see the grayscale image by itself.
+
+**Tune a generated effect.** **Shape** follows the pattern. For **Topstitch**, change **Inset** for distance from the UV edge, **Dashes** for spacing and **Thread** for width. Patterns tied to mesh position or seams have no movable UV box. **Tone** adjusts balance and contrast where available. Click a number to type an exact value. Right-click a number or open **Edit pattern** for the full dialog. Very narrow or short panels use a single dialog button.
+
+**Preview and undo.** The dock previews a drag at up to 512 px, or 320 px for noise, wear and folds. Fine stitches can look softer during the drag. Release to regenerate the full square image up to 4096 px. Esc or right-click during a drag cancels just that drag. Each committed drag is one undo step. Saving while the preview is open discards that preview.
+
+**Keep paint separate.** The dock updates a clean generated image in its current row. If you paint on it or the add-on can’t verify its origin, the earlier image stays in a hidden step. Turn off the new effect and show the earlier step to recover it. An earlier base uses Replace above the current base. The full **Edit pattern** dialog always retains the earlier image. For touch-ups you want to keep visible through future pattern edits, use **Add paint** above the pattern.
+
+**Filters.** Adjusting a snapshot filter in the dock recalculates it from the preceding steps. It stays fixed until edited again. For an adjustment that follows earlier edits automatically, add live **Levels**.
+
 ## Edit mask effects
 
 **Try a cuff.** Ctrl-drag a material from the shelf onto the sleeve. This creates a fill with a black mask and starts painting that mask. Press **4**, choose **Island**, and click the cuff. The material appears on that island. Click the small brush beside **Effects** to add an independent paint step, then press **1** to brush details. **Hide** paints black. **2** erases the step’s strokes to reveal the mask below.
@@ -141,7 +164,7 @@ Effects run **from the bottom up**. The base sits under all of them. The top eff
 | Brush | Transparent grayscale paint. Use **Reveal** for white, **Hide** for black. Erasing alpha exposes the steps beneath. |
 | Bucket | A live grayscale fill. Drag **Grayscale** to set its value. Adjust opacity and blend to let earlier steps through. |
 | Levels | Live input, midtone and output controls. Drag the black, gray and white handles. Shift-drag for precision. Click the numbers or right-click a ramp for exact values. |
-| Sparkles | A generated mask such as UV borders, stitches or noise. The first generator on a new black mask defaults to Add. **Edit pattern** keeps the earlier image as a hidden step. |
+| Sparkles | A generated mask such as UV borders, stitches or noise. The first generator on a new black mask defaults to Add. [Adjust a pattern](#place-a-pattern) directly in the dock or use **Edit pattern** to keep a hidden copy. |
 | More | Add a filter, link another layer’s mask, invert the base under the other steps, or open detailed mask settings. |
 
 Drag an effect row to reorder it, double-click its name to rename it, or click its eye to compare. Drag the percentage on a row to adjust opacity without changing your selection. A right-click opens settings. **Solo** shows the combined mask. **Invert** in effect properties affects only that step. Choose **Base mask** or the parent’s mask thumbnail to return to the base.

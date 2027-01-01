@@ -23,11 +23,14 @@ def shader(final=False):
     info.fragment_out(0,"VEC4","pixelColor")
     if final:
         info.push_constant("MAT4","transform")
+        info.push_constant("FLOAT","islandMode")
         info.sampler(0,"FLOAT_2D",TEXTURES[0])
         info.vertex_source("""
             void main() {
-                fragmentUV = corner;
-                gl_Position = transform * vec4(uvRect.xy + uvRect.zw*corner,0.0,1.0);
+                // In island mode a second batch holds actual mesh UVs.
+                vec2 position = islandMode>1.5 ? corner : uvRect.xy+uvRect.zw*corner;
+                fragmentUV = islandMode>1.5 ? (corner-uvRect.xy)/uvRect.zw : corner;
+                gl_Position = transform * vec4(position,0.0,1.0);
             }
         """)
         info.fragment_source(DISPLAY)
@@ -48,6 +51,8 @@ def shader(final=False):
 
 DISPLAY = """
 void main() {
+    if (islandMode>1.5 && (any(lessThan(fragmentUV,vec2(0.0))) ||
+                            any(greaterThan(fragmentUV,vec2(1.0))))) discard;
     vec2 uv = operation.x>0.5 ? fragmentUV : uvRect.xy+fragmentUV*uvRect.zw;
     vec4 source = texture(lowerMap,uv);
     vec3 c = source.rgb;
@@ -64,6 +69,7 @@ void main() {
         float gray = mix(0.068,0.147,mod(cell.x+cell.y,2.0));
         c = mix(vec3(gray),c,source.a);
     }
+    if (islandMode>0.5 && islandMode<1.5) c = mix(vec3(0.017,0.021,0.028),c,0.035);
     pixelColor = vec4(c,1.0);
 }
 """

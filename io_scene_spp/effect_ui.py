@@ -7,6 +7,7 @@ import bpy
 from bpy.props import FloatProperty, EnumProperty
 
 from . import anchors, deck, folders, graph, mask_history, mask_stack, stack_tools, targets, tools
+from . import pattern_edit, pattern_panel
 from .drawkit import (ACCENT, ACTIVE, ALERT, BG, FIELD, HOVER, INK, LINE, MUTED, PANEL,
                       RAISED, SUBTLE, fade, raw_chip, rgb)
 
@@ -72,7 +73,7 @@ def strip(p,layer,y,step):
 
 
 def swatch(p,item,x,mid,on,live):
-    image = item.image
+    image = pattern_edit.preview(item,item.image)
     p.rect(x,mid-12,24,24,ACCENT if on else LINE,4)
     p.rect(x+1.5,mid-10.5,21,21,BG,3)
     if item.solid:
@@ -250,7 +251,7 @@ def controls(p,ctx,mat,layer,item,top):
     if w<216:
         buttons = buttons[-1:]
     x = w-12-28*len(buttons)
-    p.text(41,y+14,title,INK,15,x-43)
+    p.text(41,y+14,pattern_panel.title(item) or title,INK,15,x-43)
     for j,(action,tip,icon) in enumerate(buttons):
         if (icon=="up" and layer.mask_index==len(layer.masks)-1) or (icon=="down" and not layer.mask_index):
             p.icon(icon,x+j*28+13,y+14,LINE,15)
@@ -263,6 +264,8 @@ def controls(p,ctx,mat,layer,item,top):
     if h<112:
         return
     y += 36
+    if item.recipe and pattern_panel.controls(p,ctx,mat,layer,item,y,top+h):
+        return
     if item.live and h>=201:
         ramp(p,item,"INPUT",y)
         ramp(p,item,"OUTPUT",y+44)

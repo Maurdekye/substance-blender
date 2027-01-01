@@ -819,6 +819,7 @@ def register():
     bpy.types.Scene.spp_prior_brush=StringProperty(options={"HIDDEN"})
     bpy.types.Scene.spp_clip=PointerProperty(type=stencils.SPP_Clip)
     bpy.types.TOPBAR_MT_file_import.append(menu)
+    interaction.pattern_edit.register()
     bpy.app.handlers.save_pre.append(pack_edits)
     bpy.app.handlers.undo_post.append(targets.restore_session)
     bpy.app.handlers.redo_post.append(targets.restore_session)
@@ -834,6 +835,7 @@ def register():
 
 
 def unregister():
+    interaction.pattern_edit.unregister()
     workspace.cancel()
     bpy.types.TOPBAR_MT_editor_menus.remove(deck.topbar)
     interaction.unregister()

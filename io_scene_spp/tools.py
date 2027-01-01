@@ -155,7 +155,9 @@ def ensure_canvas(context, mat):
 
 
 def brush_mode(context, mat, action):
-    from . import region_tool
+    from . import deck, pattern_transform, region_tool
+    if deck.active(context) and pattern_transform.active(context):
+        pattern_transform.stop(context)
     region_tool.stop(context)
     ensure_canvas(context, mat)
     settings = context.tool_settings.image_paint
@@ -202,7 +204,10 @@ def command(context, action):
     if action in {"MATERIAL", "CHANNEL", "PREVIOUS", "MESH", "MESH_BACK"}:
         display(context, mat, action)
         return
-    from . import deck, region_tool
+    from . import deck, pattern_transform, region_tool
+    if (action in {"POLYGON","PROJECT","STENCIL"} and deck.active(context)
+            and pattern_transform.active(context)):
+        pattern_transform.stop(context)
     if action=="POLYGON" and deck.active(context):
         region_tool.toggle(context)
         return

@@ -204,6 +204,8 @@ class SPP_OT_mask_make(bpy.types.Operator):
             if self.target=="ITEM" and (layer.mask_index>=len(layer.masks) or not layer.masks[layer.mask_index].recipe):
                 raise ValueError("Select a generated mask first")
             im=graph.packed(layer.name+" • "+name,patterns.mask_pixels(a))
+            from . import pattern_edit
+            im["_spp_tuned"]=pattern_edit.stamp(im,record)
             if self.target=="NEW":
                 base=not layer.mask
                 add_mask(mat,layer,im,name,mode)

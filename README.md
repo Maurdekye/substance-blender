@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.17.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.18.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.17.0/substance-blender-0.17.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.18.0/substance-blender-0.18.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
@@ -19,6 +19,8 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 **Refine the mask.** Click its thumbnail to reveal the [effect stack](docs/workspace.md#edit-mask-effects). Add a transparent paint step, drag a Levels handle or reorder the rows. Drop a brush on a step to paint it. The original base stays separate.
 
 **Stitch a seam.** Add a fill with the bucket beside **Layers**, choose a thread color, then click **Masks → Topstitch**. Drag another preset onto a layer to merge its steps. Hold Ctrl to replace the mask. Right-click a mask thumbnail to [save it for other avatars](docs/workspace.md#reuse-a-smart-mask).
+
+**Place a print.** Add a fill and choose **Masks → Halftone**. Drag the repeat and width values or click to type. Choose [UV → Transform](docs/workspace.md#place-a-pattern) to move, stretch or rotate the print while watching the model. Press Escape during a drag to cancel.
 
 **Add a badge.** Drag a card from **Decals** onto a sleeve. Scroll to resize and Shift-scroll to rotate before releasing. For a flat graphic, drag it to the UV view. Escape cancels. Click **Import** on the shelf to use your own image.
 

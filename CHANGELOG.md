@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.18.0
+
+- Adjust mask patterns and filters in the dock. Drag, hold Shift for precision, or click to enter a number. Preview the change on the model and UV canvas before committing at full size.
+- Choose **UV → Transform** to place a print using move, rotate and scale handles. Hold Ctrl to snap. The standard 3D layout opens the UVs alongside it.
+- Keep the current zoom and paint target during previews. Preserve painted masks as hidden backups when tuning a pattern. Untouched generated steps stay in a single row.
+- Dim unused texture space in the combined Islands view. Wire and UVs off continue to show the full image.
+
 ## 0.17.0
 
 - Use **Masks** on the shelf to add seams, fades, wear and prints. Click or drag to merge, hold Ctrl to replace, and use Undo to step back.
