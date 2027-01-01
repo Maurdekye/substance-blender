@@ -3,17 +3,13 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from . import graph, replay, library, effects, mesh_maps, tips, sets, inks
+from . import graph, replay, library, effects, mesh_maps, tips, sets, inks, topology
 from .project import load, open_project, walk, describe
 from .textures import CHANNELS, header, pixels
 
 
-def geometry_data(title, parts, materials, report):
-    removed=0
-    for p in parts:
-        _, keep = np.unique(p.triangles,axis=0,return_index=True)
-        removed+=len(p.triangles)-len(keep)
-        p.triangles=p.triangles[np.sort(keep)]
+def geometry_data(title, parts, materials, report, polygons=False):
+    loops,starts,groups,part_ids,removed=topology.layout(parts,polygons)
     if removed:
         report.write(f"\n{title}: omitted {removed} identical duplicate triangles for Blender.")
     mesh = bpy.data.meshes.new(title)
@@ -23,27 +19,25 @@ def geometry_data(title, parts, materials, report):
     # Convert Y up to Blender Z up with a proper rotation.
     coords = coords[:,(0,2,1)].copy()
     coords[:,1] *= -1
-    triangles = []
-    offset = 0
-    for part in parts:
-        triangles.append(part.triangles + offset)
-        offset += len(part.vertices)
-    tri = np.concatenate(triangles).astype(np.int32)
     mesh.vertices.add(len(coords))
     mesh.vertices.foreach_set("co",coords.ravel())
-    mesh.loops.add(tri.size)
-    mesh.loops.foreach_set("vertex_index",tri.ravel())
-    mesh.polygons.add(len(tri))
-    mesh.polygons.foreach_set("loop_start",np.arange(0,tri.size,3,dtype=np.int32))
-    slots=[p.material if materials else 0 for p in parts]
-    indices = np.repeat(np.array(slots,np.int32),[len(p.triangles) for p in parts])
+    mesh.loops.add(len(loops))
+    mesh.loops.foreach_set("vertex_index",loops)
+    mesh.polygons.add(len(starts))
+    mesh.polygons.foreach_set("loop_start",starts)
+    slots=np.asarray([p.material if materials else 0 for p in parts],np.int32)
+    indices = slots[part_ids-1]
     mesh.polygons.foreach_set("material_index",indices)
+    topology.write(mesh,topology.POLYGON,groups)
+    topology.write(mesh,topology.PART,part_ids)
+    if polygons:
+        report.write(f"\n{title}: rebuilt {len(starts)} polygon(s) from recorded triangle groups.")
     mesh.update(calc_edges=True)
     for i in range(max(len(p.uv_sets) for p in parts)):
         uv = np.concatenate([p.uv_sets[i] if i<len(p.uv_sets) else
                              np.zeros((len(p.vertices),2),np.float32) for p in parts])
         layer = mesh.uv_layers.new(name="UVMap" if not i else f"UVMap.{i:03d}")
-        layer.uv.foreach_set("vector",uv[tri].ravel())
+        layer.uv.foreach_set("vector",uv[loops].ravel())
     if mesh.uv_layers:
         mesh.uv_layers.active_index = 0
         mesh.uv_layers[0].active_render = True
@@ -52,14 +46,14 @@ def geometry_data(title, parts, materials, report):
     if materials and all(p.normals is not None for p in parts):
         normals = np.concatenate([p.normals for p in parts])[:,(0,2,1)].copy()
         normals[:,1] *= -1
-        mesh.polygons.foreach_set("use_smooth",np.ones(len(tri),dtype=np.bool_))
+        mesh.polygons.foreach_set("use_smooth",np.ones(len(starts),dtype=np.bool_))
         mesh.normals_split_custom_set_from_vertices(normals.tolist())
     mesh.update()
     return mesh,indices
 
 
-def new_mesh(context, title, parts, materials, report):
-    mesh,indices=geometry_data(title,parts,materials,report)
+def new_mesh(context, title, parts, materials, report, polygons=False):
+    mesh,indices=geometry_data(title,parts,materials,report,polygons)
     obj=bpy.data.objects.new(title,mesh)
     context.collection.objects.link(obj)
     obj.active_material_index = max(range(len(materials)), key=lambda i: (
@@ -125,6 +119,9 @@ def source_rows(mat, data, bitmaps):
                 for value in action["sources"]:
                     if value["_class"]=="DataSourceProcedural":
                         effects.fill_values(row,value,action["channelTypes"])
+                        from . import surface
+                        name,values=effects.settings(value["procedural"])
+                        surface.record(row,action,value,name,values)
                         if value["channelTypes"] & action["channelTypes"] & 2:
                             data=effects.generator(action,value)
                             if data:
@@ -156,7 +153,7 @@ def destinations(context, project, target):
     return found
 
 
-def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=True):
+def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=True, polygons=False):
     with open_project(path) as archive:
         project = load(archive)
         dest = destinations(context,project,target)
@@ -190,7 +187,7 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                 mat.spp_uid=str(source.uid)
                 source_rows(mat,data,bitmaps)
                 mat["spp_dx"]=directx
-                if target in {"MATCH","PARTS"}:
+                if target in {"MATCH","PARTS"} or polygons:
                     # Keep the original set's UV faces for project-space ray casts.
                     # This data block has no scene object or material references.
                     parts=[p for p in project.surfaces if p.material==index]
@@ -245,9 +242,9 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                         remap={value:i for i,value in enumerate(used)}
                         for p in parts:
                             p.material=remap[p.material]
-                        objects.append(new_mesh(context,name,parts,[created[i] for i in used],report))
+                        objects.append(new_mesh(context,name,parts,[created[i] for i in used],report,polygons))
                 else:
-                    objects=[new_mesh(context,title,project.surfaces,created,report)]
+                    objects=[new_mesh(context,title,project.surfaces,created,report,polygons)]
                 obj=max(objects,key=lambda item:len(item.data.polygons))
                 for old in context.selected_objects:
                     old.select_set(False)

@@ -1,7 +1,7 @@
 """Turn a saved source outline into a switchable, editable layer group."""
 import json
 import bpy
-from . import graph, library, replay, effects, patterns, inks, modes, lighting
+from . import graph, library, replay, effects, patterns, inks, modes, lighting, surface
 
 
 def convert_row(mat,target,row,size):
@@ -39,6 +39,7 @@ def convert_row(mat,target,row,size):
         # per-channel override that we cannot translate stays at normal mix.
         if "strength_height" not in row:
             layer.blend_height="ADD"
+        surface.from_source(layer,row,notes)
         if row.height_pattern:
             data=json.loads(row.height_pattern)
             inv,balance,contrast=(data.pop(k) for k in ("invert","balance","contrast"))
@@ -80,7 +81,7 @@ def convert_row(mat,target,row,size):
                 notes.append("No paint hits")
         if layer.paint:
             layer.use_color=True
-        elif not row.fill and not layer.map_height and not painted_channels:
+        elif not row.fill and not layer.map_height and not painted_channels and not layer.finish_tile:
             # Preserve the position and label without inventing a color.
             layer.visible=False
             notes.append("No supported source")
@@ -88,7 +89,7 @@ def convert_row(mat,target,row,size):
         px=effects.render_mask(row,target,size,notes)
         layer.mask=graph.packed(layer.name+" • Mask",px)
         layer.use_mask=row.mask_enabled
-    if row.has_effect and not row.height_pattern and "hsv" not in row and not layer.light_normals:
+    if row.has_effect and not row.height_pattern and "hsv" not in row and not layer.light_normals and not layer.finish_tile:
         notes.append("Material parameters only" if "material_hint" in row else "Color effects omitted")
     layer.note=" • ".join(dict.fromkeys(notes))
     return layer

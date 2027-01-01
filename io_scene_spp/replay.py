@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 
 from .projection import geometry, fragments
-from . import graph, tips, selection, inks
+from . import graph, tips, selection, inks, topology
 
 
 def actions(stack):
@@ -257,9 +257,22 @@ class Target:
             yield i,None,0,1.
 
     def connected(self,idx,kind):
-        if kind in (0,1):
-            # Polygon selections can only target the stored triangles here.
+        if kind==1 or (kind==0 and getattr(self,"mesh",None) is None):
+            # A raw triangle target has no recorded polygon boundaries.
             return [idx]
+        if kind in (0,4):
+            if kind not in self.groups:
+                field=topology.POLYGON if kind==0 else topology.PART
+                faces=topology.face_ids(self.mesh,self.slot)
+                ids=topology.labels(self.mesh,faces,field)
+                if ids is None:
+                    return self.connected(idx,2)
+                groups=defaultdict(list)
+                for i,k in enumerate(ids):
+                    groups[int(k)].append(i)
+                self.groups[kind]=(ids,groups)
+            ids,groups=self.groups[kind]
+            return groups[int(ids[idx])]
         if kind not in self.groups:
             # UV islands or connected geometry. Shared edges join triangles.
             coords=self.uv if kind==3 else self.co

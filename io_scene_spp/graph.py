@@ -102,6 +102,25 @@ class SPP_Layer(bpy.types.PropertyGroup):
     mask: PointerProperty(type=bpy.types.Image,update=rebuild)
     invert: BoolProperty(name="Invert mask",update=refresh)
     use_mask: BoolProperty(name="Use mask",default=True,update=refresh)
+    finish: StringProperty()
+    finish_tile: PointerProperty(type=bpy.types.Image)
+    finish_normal: PointerProperty(type=bpy.types.Image)
+    finish_flags: IntProperty()
+    finish_detail: BoolProperty(name="Material detail",default=True,update=rebuild,
+        description="Enable generated detail on channels without a painted image")
+    finish_tint: FloatVectorProperty(name="Accent",size=3,subtype="COLOR",min=0,max=1,
+                                     default=(.5,.5,.5),update=refresh)
+    finish_scale: FloatVectorProperty(name="Tiles",size=2,min=.001,max=8192,soft_max=32,
+                                      default=(1.,1.),update=refresh)
+    finish_offset: FloatVectorProperty(name="Offset",size=2,default=(0.,0.),update=refresh)
+    finish_density: FloatProperty(name="Pattern scale",min=.01,max=128,soft_max=12,default=1.,update=refresh)
+    finish_rotation: FloatProperty(name="Rotation",default=0,subtype="ANGLE",update=refresh)
+    finish_mix: FloatProperty(name="Accent",default=1,min=0,max=1,update=refresh)
+    finish_variation: FloatProperty(name="Color variation",default=.22,min=0,max=1,update=refresh)
+    finish_amplitude: FloatProperty(name="Height range",default=.1,min=0,max=1,precision=3,update=refresh)
+    finish_spread: FloatProperty(name="Roughness variation",default=.2,min=0,max=1,update=refresh)
+    finish_normal_mix: FloatProperty(name="Normal strength",default=.5,min=0,max=1,update=refresh)
+    finish_ao: FloatProperty(name="Occlusion depth",default=.3,min=0,max=1,update=refresh)
     source: StringProperty()
     folder: BoolProperty()
     light_normals: PointerProperty(type=bpy.types.Image,update=rebuild)
@@ -327,7 +346,7 @@ def mode(layer,key):
 
 def build(mat):
     """Rebuild the owned mixer only. Source textures and output nodes persist."""
-    from . import detail, lighting
+    from . import detail, lighting, surface
     tree = mat.node_tree
     bsdf = tree.nodes.get("SPP Surface")
     if not bsdf:
@@ -379,6 +398,7 @@ def build(mat):
         factor.inputs[0].default_value = 1
         factor.inputs[1].default_value = 1
         image = None
+        generated = surface.shader(layer,p,x,add,link) if layer.finish_tile else {}
         separate = not layer.folder and any(getattr(layer,"cover_"+k) for k,*_ in CHANNEL_INFO[1:])
         if layer.paint:
             image = add("TexImage",p+"paint",x-60,540,layer.name)
@@ -448,7 +468,7 @@ def build(mat):
                 link(raw,mix.inputs[2])
             else:
                 link(chain[key],mix.inputs[1])
-                source=image if key=="color" else None
+                source=generated.get(key) or (image if key=="color" else None)
                 if key!="color" and getattr(layer,"map_"+key):
                     source=add("TexImage",p+"map "+key,x-340,-350*row,layer.name+" • "+label)
                     source.image=getattr(layer,"map_"+key)
@@ -585,7 +605,7 @@ def update_step(nodes,prefix,item):
 
 
 def update(mat,index=None,include_steps=True):
-    from . import stack_tools, detail, lighting
+    from . import stack_tools, detail, lighting, surface
     solo=stack_tools.solo_bounds(mat)
     nodes = mat.node_tree.nodes
     for i,layer in enumerate(mat.spp_layers):
@@ -606,6 +626,8 @@ def update(mat,index=None,include_steps=True):
                     update_step(nodes,prefix,item)
         if layer.folder:
             lighting.update(nodes,p,layer)
+        elif layer.finish_tile:
+            surface.update(nodes,p,layer)
         adjust=nodes.get(p+"adjust")
         if adjust:
             adjust.inputs["Color"].default_value=as_rgba(layer.color)

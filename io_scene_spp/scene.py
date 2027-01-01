@@ -13,6 +13,7 @@ class Surface:
     normals: object
     uv_sets: list
     triangles: np.ndarray
+    polygon_starts: object = None
 
 
 @dataclass
@@ -82,7 +83,7 @@ class Reader:
         if (self.u32() != 0 or self.pos != len(self.data) or n == 0 or np.any(faces[:,1]!=3)
                 or tri.max() >= len(vertices) or np.any(tri==np.roll(tri,1,axis=1))):
             raise ValueError(f"Invalid or unsupported mesh faces in {name}")
-        return Surface(name,mat,vertices,normals,uv_sets,tri)
+        return Surface(name,mat,vertices,normals,uv_sets,tri,faces[:,0])
 
     def material(self):
         props = {}

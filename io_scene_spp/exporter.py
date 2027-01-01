@@ -55,6 +55,7 @@ def fresh_folder(parent,stem):
 def baker(context,source,size):
     scene=bpy.data.scenes.new("SPP export")
     mesh=obj=mat=image=None
+    filtered=[]
     try:
         scene.render.engine="CYCLES"
         scene.cycles.device="CPU"
@@ -68,6 +69,8 @@ def baker(context,source,size):
         scene.collection.objects.link(obj)
         mat=source.copy()
         mesh.materials.append(mat)
+        from .surface import prefilter
+        prefilter(mat,size,filtered)
         graph.build(mat)
         tree=mat.node_tree
         output=tree.nodes["SPP Output"]
@@ -84,8 +87,13 @@ def baker(context,source,size):
         view.objects.active=obj
         obj.select_set(True,view_layer=view)
 
-        def channel(key,folder=None):
-            if folder is not None:
+        def channel(key,folder=None,surface=None):
+            if surface is not None:
+                node=tree.nodes.get(f"SPP {surface} finish {key}")
+                if not node:
+                    raise ValueError("This material does not generate " + key)
+                socket=node.outputs[0]
+            elif folder is not None:
                 node=tree.nodes.get(f"SPP {folder} {key}")
                 if not node or not node.inputs[2].is_linked:
                     raise ValueError("This folder has no " + key + " input")
@@ -125,6 +133,8 @@ def baker(context,source,size):
             bpy.data.materials.remove(mat)
         if image:
             bpy.data.images.remove(image)
+        for tile in filtered:
+            bpy.data.images.remove(tile)
         bpy.data.scenes.remove(scene)
 
 

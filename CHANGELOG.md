@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.11.0
+
+- Browse twelve original materials with previews. Fill, paint or replace a material and edit its colors, UV mapping and surface detail.
+- Rebuild seven supported UV-mapped source materials using local procedural approximations. Paint a generated channel independently.
+- Fill a recorded polygon or mesh part on imported triangles. Optionally restore quads and larger faces on a new mesh.
+- Replay recorded polygon fills using the recovered boundaries. Retain source triangles for recorded marks on restored meshes.
+
 ## 0.10.0
 
 - Rebuild supported roughness, metallic, signed height and other recorded brush values. Paint their coverage separately and inspect it in the viewport.

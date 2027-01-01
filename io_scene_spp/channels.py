@@ -49,7 +49,7 @@ def duplicate(mat,replace_projection=None,replace_images=None,refresh=True):
                 elif replace_projection is not None and key==("paint" if src.source=="DECAL" else "mask"):
                     color=key=="paint"
                     value=graph.packed(src.name+" • Projected",replace_projection,color=color,alpha=color)
-                elif prop.type=="POINTER" and key not in {"stamp","fill_image"}:
+                elif prop.type=="POINTER" and key not in {"stamp","fill_image","finish_tile","finish_normal"}:
                     value=duplicate_image(value)
                 setattr(dst,key,value)
             dst.name=src.name+(" copy" if k==i else "")
@@ -99,7 +99,7 @@ class SPP_OT_channel(bpy.types.Operator):
         if props.action=="SHARE":
             return "Remove channel-specific coverage. This channel will use the layer's full footprint"
         if props.action=="CLEAR":
-            return "Replace the channel image with the current constant value"
+            return "Remove the painted image. Return to a generated tile or the current constant value"
         return cls.bl_description
 
     @classmethod
@@ -150,6 +150,9 @@ class SPP_OT_channel(bpy.types.Operator):
             if self.action=="CLEAR":
                 setattr(layer,prop,None)
                 return {"FINISHED"}
+            from . import surface
+            if surface.generated(layer,key):
+                setattr(layer,prop,surface.freeze(context,mat,key))
             if not getattr(layer,prop):
                 v=np.array(graph.as_rgba(getattr(layer,key)),np.float32)
                 if key in {"color","glow"}:

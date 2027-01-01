@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures, detail, inks, lighting
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures, detail, inks, lighting, surface
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -85,10 +85,12 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
     filename_ext = ".spp"
     filter_glob: StringProperty(default="*.spp", options={"HIDDEN"})
     target: EnumProperty(name="Destination", items=[
-        ("NEW","New mesh","Create Painter's triangulated model without rigging"),
+        ("NEW","New mesh","Create a model from the embedded mesh, without rigging"),
         ("PARTS","Separate objects","Group the original mesh parts by object name"),
         ("MATCH","Active mesh • matching slots","Use object-level materials for exact names with cached maps only")])
     size: EnumProperty(name="Maximum map size",items=SIZES+[("8192","8192 px","High memory usage")],default="2048")
+    polygons: BoolProperty(name="Restore polygons",default=False,
+        description="Join validated triangle runs into editable quads or n-gons. Retain the recorded triangles for replay")
     inputs: BoolProperty(name="Pack original layer images",default=True,
                          description="Keep embedded bitmaps, masks and brush images alongside saved maps")
     unassigned: BoolProperty(name="Read unassigned sets",default=True,
@@ -120,6 +122,8 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
         box=self.layout
         box.prop(self,"open_workspace")
         box.prop(self,"target")
+        if self.target!="MATCH":
+            box.prop(self,"polygons")
         box.prop(self,"size")
         box.prop(self,"layers")
         if self.layers!="SAVED":
@@ -132,7 +136,7 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
 
     def execute(self,context):
         try:
-            obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals,self.inputs,int(self.maps),self.unassigned)
+            obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals,self.inputs,int(self.maps),self.unassigned,self.polygons)
         except Exception as exc:
             traceback.print_exc()
             self.report({"ERROR"},f"Cannot read project: {str(exc)[:230]}")
@@ -496,6 +500,8 @@ class SPP_PT_layers(bpy.types.Panel):
                 detail.draw(box,m,layer)
             if layer.folder:
                 lighting.draw(box,layer)
+            else:
+                surface.controls(box,layer)
             if layer.use_color or layer.folder:
                 box.prop(layer,"blend",text="")
             for key,label,*_ in (() if layer.folder else graph.CHANNEL_INFO):
@@ -689,7 +695,7 @@ CLASSES=(gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
          channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
          mesh_maps.SPP_MeshMap,mesh_maps.SPP_UL_mesh_maps,mesh_maps.SPP_OT_bake,mesh_maps.SPP_OT_mesh_load,
-         mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned,*studio.CLASSES,
+         mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,surface.SPP_OT_finish,surface.SPP_PT_materials,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned,*studio.CLASSES,
          tools.SPP_OT_tool,tools.SPP_OT_brush_popup,shortcuts.SPP_OT_shortcut,shortcuts.SPP_OT_layer_key,shortcuts.SPP_OT_rotate_light)
 PROPS={
     "spp_mesh_maps":CollectionProperty(type=mesh_maps.SPP_MeshMap),
@@ -748,6 +754,16 @@ def register():
         setattr(bpy.types.Material,name,prop)
     bpy.types.WindowManager.spp_keys=BoolProperty(name="Painter shortcuts",options={"SKIP_SAVE"},
         description="Use Painter-style shortcuts in this session’s Painter workspace only. Includes 1–6 tools, C, M, X, F1–F6 and Alt navigation")
+    bpy.types.WindowManager.spp_asset_type=EnumProperty(items=[
+        ("STAMPS","Images","Decals and stencils"), ("SURFACE","Materials","Local material presets"),
+        ("TIPS","Tips","Brush shapes")],name="Assets",options={"SKIP_SAVE"})
+    bpy.types.WindowManager.spp_finish_mode=EnumProperty(items=surface.MODES,name="Apply material",options={"SKIP_SAVE"})
+    bpy.types.WindowManager.spp_finish_search=StringProperty(name="Search materials",options={"SKIP_SAVE"},
+                                                           default="")
+    bpy.types.WindowManager.spp_finish_category=EnumProperty(items=[
+        ("ALL","All","All presets"),("FABRIC","Fabric","Woven or knitted fabric"),
+        ("SKIN","Leather","Leather and suede"),("TECH","Hard","Rubber, plastic and metal")],
+        name="Surface category",options={"SKIP_SAVE"})
     bpy.types.WindowManager.spp_section=EnumProperty(items=studio.SECTIONS,name="Properties",options={"SKIP_SAVE"})
     bpy.types.Object.spp_show_sets=BoolProperty(name="Show texture sets",default=True)
     bpy.types.Object.spp_set_index=IntProperty(min=0,get=sets.get_index,set=sets.set_index,options={"SKIP_SAVE"})
@@ -786,6 +802,10 @@ def unregister():
     del bpy.types.Object.spp_bindings
     del bpy.types.Object.spp_set_index
     del bpy.types.Object.spp_show_sets
+    del bpy.types.WindowManager.spp_asset_type
+    del bpy.types.WindowManager.spp_finish_mode
+    del bpy.types.WindowManager.spp_finish_category
+    del bpy.types.WindowManager.spp_finish_search
     del bpy.types.WindowManager.spp_section
     del bpy.types.WindowManager.spp_keys
     del bpy.types.Text.spp_unassigned_index

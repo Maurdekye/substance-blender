@@ -62,7 +62,13 @@ def panels():
     layout=Layout()
     for key,_,_ in studio.SECTIONS:
         bpy.context.window_manager.spp_section=key
-        studio.draw(layout,bpy.context)
+        if key=="ASSETS" and mat:
+            for category in ("STAMPS","TIPS","SURFACE"):
+                bpy.context.window_manager.spp_asset_type=category
+                studio.draw(layout,bpy.context)
+            bpy.context.window_manager.spp_asset_type="STAMPS"
+        else:
+            studio.draw(layout,bpy.context)
     if mat:
         for cls in (studio.SPP_MT_mask,studio.SPP_MT_layer,studio.SPP_MT_project):
             cls.draw(SimpleNamespace(layout=layout),bpy.context)
@@ -139,6 +145,18 @@ assert bpy.ops.spp.compare_slot()=={"FINISHED"}
 panels()
 assert {"spp.bake_snapshot","spp.bind_set","spp.compare_slot","spp.unpack_paint","spp.material_strokes","spp.unpack_mask","spp.image_fill","spp.make_mask","spp.brush_tip","spp.project",
         "spp.export_maps","spp.bitmap","spp.copy_unassigned"}<=links
+assert bpy.ops.spp.finish(kind="WOOL")=={"FINISHED"}
+layer=graph.selected(mat)
+layer.use_normal=True
+assert bpy.ops.spp.channel(channel="rough",action="SPLIT")=={"FINISHED"}
+panels()
+assert bpy.ops.spp.edit(action="EXIT")=={"FINISHED"}
+assert bpy.ops.spp.add(kind="FOLDER")=={"FINISHED"}
+assert bpy.ops.spp.folder_light()=={"FINISHED"}
+layer=graph.selected(mat)
+layer.adjust=True
+panels()
+assert {"spp.finish","spp.folder_light"}<=links
 del bpy.context.workspace[workspace.MARK]
 addon.unregister()
 print("PASS sidebar and workspace data bindings",len(seen),"properties",len(links),"operators")

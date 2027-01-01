@@ -84,6 +84,21 @@ def chip(image):
         return 0
 
 
+def material_chip(kind):
+    if _icons is None:
+        return 0
+    from .finishes import preview
+    name = "material:" + kind
+    if name not in _icons:
+        a = preview(kind, 96)
+        key = _icons.new(name)
+        key.image_size = (96, 96)
+        key.image_pixels_float = a.ravel()
+        key.icon_size = (16, 16)
+        key.icon_pixels_float = a.reshape(16, 6, 16, 6, 4).mean(axis=(1, 3)).ravel()
+    return _icons[name].icon_id
+
+
 def layer_chip(layer, key):
     if _icons is None or layer.folder:
         return 0
@@ -96,6 +111,10 @@ def layer_chip(layer, key):
         return chip(image)
     if key != "color" and getattr(layer, "cover_" + key):
         return chip(getattr(layer, "cover_" + key))
+    if key == "color" and layer.finish_detail and layer.finish_tile:
+        from .finishes import FINISHES
+        if layer.finish in FINISHES:
+            return material_chip(layer.finish)
     v = getattr(layer, key)
     if key == "height":
         v = .5 * (v + 1)

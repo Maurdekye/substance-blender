@@ -58,7 +58,9 @@ Start **Paint strokes** or **Paint mask** and select a Draw brush. In **Brush Ti
 
 ## Add a fabric texture
 
-Load the image in **Decals & Stencils** and choose **Image fill layer**. Select Base Color for a print or select Roughness for surface variation. Increase Tiles U and V to repeat a fine weave. Try Triplanar on complex folds with visible UV seams. This uses the mesh before modifiers and bakes to the existing UVs. **Edit mapping as copy** lets you revise the scale and orientation. Your original brush edits stay in the hidden layer.
+To try a built-in weave, choose **Assets → Materials → Fill** and click **Denim**. Set the color and adjust Tiles U and V for the size of your UV islands. Add a black mask and reveal just the pocket using **Polygon** or **UV island**. To change the fabric, choose **Replace** and click **Canvas**. The mask stays on the pocket. Choose **Brush** to paint fabric on a separate layer.
+
+To use your own fabric, load the image in **Decals & Stencils** and choose **Image fill layer**. Select Base Color for a print or select Roughness for surface variation. Increase Tiles U and V to repeat a fine weave. Try Triplanar on complex folds with visible UV seams. This uses the mesh before modifiers and bakes to the existing UVs. **Edit mapping as copy** lets you revise the scale and orientation. Your original brush edits stay in the hidden layer.
 
 ## Rework imported details
 

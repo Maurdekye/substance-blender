@@ -13,6 +13,7 @@ def settings(proc):
 def fill_values(row,source,channels):
     """Use exposed numeric values where possible. No compiled material graphs run."""
     name,values=settings(source["procedural"])
+    channels &= int(source.get("channelTypes",channels))
     for key,suffix,flag in (("color","color",1),("rough","roughness",128),("metal","metallic",8192)):
         if not channels & flag or not values.get("channel_"+("basecolor" if flag==1 else suffix),1):
             continue

@@ -70,6 +70,12 @@ def snapshot(mesh,slot,name):
     data.polygons.add(len(co))
     data.polygons.foreach_set("loop_start",np.arange(0,count,3,dtype=np.int32))
     data.update(calc_edges=True)
+    from . import topology
+    faces=topology.face_ids(mesh,slot)
+    for field in (topology.POLYGON,topology.PART):
+        labels=topology.labels(mesh,faces,field)
+        if labels is not None:
+            topology.write(data,field,labels)
     mapping=data.uv_layers.new(name="UVMap")
     mapping.uv.foreach_set("vector",uv.astype(np.float32).ravel())
     return data

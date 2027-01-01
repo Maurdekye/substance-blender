@@ -11,7 +11,9 @@ from .projection import fragments
 KINDS=[("FACE","Face","The clicked polygon"),("ISLAND","UV island","Connected UV edges"),
        ("MESH","Connected part","Triangles sharing edges by position"),
        ("OBJECT","Object","Active material on this object"),
-       ("COLOR","Image color","Pick matching image pixels at the clicked UV")]
+       ("COLOR","Image color","Pick matching image pixels at the clicked UV"),
+       ("POLYGON","Polygon","Original polygon from the project or the current Blender face"),
+       ("PART","Mesh part","Recorded mesh part in the active set, or connected geometry")]
 
 
 def mask_for_face(obj,face,size,kind):
@@ -29,8 +31,8 @@ def mask_for_face(obj,face,size,kind):
         raise ValueError("This face has no triangles")
     if kind=="OBJECT":
         group=range(len(faces))
-    elif kind in {"MESH","ISLAND"}:
-        group=target.connected(group[0],3 if kind=="ISLAND" else 2)
+    elif kind in {"MESH","ISLAND","POLYGON","PART"}:
+        group=target.connected(group[0],{"MESH":2,"ISLAND":3,"POLYGON":0,"PART":4}[kind])
     out=np.zeros((size,size),np.float32)
     for idx in group:
         for y,x,w in fragments(target.uv[idx],size):

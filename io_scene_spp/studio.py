@@ -5,11 +5,11 @@ import bpy
 from bpy.props import EnumProperty
 
 from . import (graph, workspace, targets, sets, projectors, pick, brush_assets,
-               paint_history, mask_tools, mesh_maps, stencils, slot_tools, thumbs, tools, quick, stack_tools, detail, inks, lighting)
+               paint_history, mask_tools, mesh_maps, stencils, slot_tools, thumbs, tools, quick, stack_tools, detail, inks, lighting, surface)
 
 SECTIONS = [("LAYER", "Layer", "Channel settings, paint and fill properties"),
             ("MASK", "Mask", "Mask paint, selection, generators and effects"),
-            ("ASSETS", "Assets", "Decals, stencils and brush tips"),
+            ("ASSETS", "Assets", "Materials, decals, stencils and brush tips"),
             ("MAPS", "Maps", "Texture set settings and mesh maps"),
             ("SOURCE", "Source", "Project stacks, reconstruction and reports")]
 SHORT = {"color": "Color", "rough": "Rough", "metal": "Metal", "height": "Height",
@@ -28,7 +28,7 @@ def focus(context, kind):
         wm.spp_section = kind
 
 
-def insert(mat, name, kind):
+def insert(mat, name, kind, build=True):
     """Place a new row above the selection, or inside an open folder."""
     size = int(mat.spp_size)
     ref = graph.selected(mat)
@@ -62,7 +62,8 @@ def insert(mat, name, kind):
         mat.spp_target = "STROKES" if strokes else "CONTENT"
     finally:
         mat.spp_ready = True
-    graph.build(mat)
+    if build:
+        graph.build(mat)
     return graph.selected(mat)
 
 
@@ -264,6 +265,7 @@ def layer_controls(layout, context, mat, layer):
         return
     if layer.fill_image and layer.fill_settings:
         box.operator("spp.image_fill", text="Edit mapping as copy", icon="IMAGE_DATA").edit = True
+    surface.controls(box, layer)
     if layer.stamp:
         box.operator("spp.projector", text="Edit placement", icon="EMPTY_DATA").action = "EDIT"
     if layer.coverage or paint_history.source(layer):
@@ -411,9 +413,15 @@ def draw(layout, context):
         else:
             layout.label(text="Add a layer to start painting", icon="INFO")
     elif section == "ASSETS":
-        ui.SPP_PT_stamps.draw(SimpleNamespace(layout=layout), context)
-        if brush_assets.SPP_PT_tips.poll(context):
+        layout.row(align=True).prop(wm, "spp_asset_type", expand=True)
+        if wm.spp_asset_type == "SURFACE":
+            surface.shelf(layout, context)
+        elif wm.spp_asset_type == "STAMPS":
+            ui.SPP_PT_stamps.draw(SimpleNamespace(layout=layout), context)
+        elif brush_assets.SPP_PT_tips.poll(context):
             brush_assets.SPP_PT_tips.draw(SimpleNamespace(layout=layout), context)
+        else:
+            layout.label(text="Choose a paintable target to use tips", icon="INFO")
     elif section == "MAPS":
         layout.prop(mat, "spp_size")
         layout.prop(mat, "spp_display_ao")

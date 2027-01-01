@@ -22,11 +22,15 @@ For larger projects, try a 512 px rebuild first. The import dialog offers 256, 5
 | Tools beneath the stack | Paint, eraser, projection, polygon fill, smudge, clone, blur and bucket fill |
 | Layer | Name, overall opacity, channels, colors, material strokes and image editing |
 | Mask | Paint target, isolation, inversion, region selection, generators, filters and links |
-| Assets | Image source, decals, projection, brush tips and screen stencils |
+| Assets | Surface materials, image sources, decals, projection, brush tips and screen stencils |
 | Maps | Canvas size, slot assignments, mesh map loading and baking |
 | Source | Imported rows, approximate reconstruction and unassigned texture sets |
 
 The 2D view follows the current paint target. It can show a mask, strokes, a single channel image or a saved reference. The 3D view shows the combined material. Pinning the image in Blender stops automatic switching. The file menu offers overlay controls and UV wire opacity. Use **New Painter workspace** if you customized the editors and want the original layout back.
+
+## Try a material
+
+Open **Assets → Materials** and choose **Fill** to cover the set, **Brush** to paint the material, or **Replace** to keep the selected fill’s mask. Click a preset name below its sphere. Adjust the layer under **Layer**. Experiment with the tile count and angle before painting individual channels. A channel that you bake for painting keeps its own image. Later changes to the pattern affect the other generated channels.
 
 ## Work with the stack
 

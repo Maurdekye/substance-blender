@@ -22,6 +22,35 @@ The importer records numeric instructions for selected fill and paint actions. O
 
 For common procedural sources the add-on reads exposed numeric parameters and builds its own approximations. [SubCraft’s procedural notes](https://github.com/Aalzard/subcraft/blob/main/docs/spp-procedurals.md) also describe parameter storage and the uncertainty around numeric blend identifiers. Adobe documents [Painter blending modes](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/blending-modes) and [layer stack operations](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/layerstack-module/navigation). The file format’s numeric values were not established from those APIs. Many saved effects and per-channel blending modes have no equivalent in this importer. Lighting filters, anchor dependencies, triplanar sampling, grid deformation and exact layer isolation are incomplete or omitted.
 
+## Validation for v0.11.0
+
+The release ZIP ran 37 focused tests in Blender 5.1.2 on Windows. Additional tests used local project copies. A graphical test checked the material shelf on an original jacket and switched between a saved material and a reconstructed set on an imported multi-material object.
+
+### Polygon boundaries and filling
+
+The stored mesh examples have a word immediately before each triangle’s vertex count. Treating 1 as a polygon start and 0 as a continuation produces consistent oriented boundaries in these examples. The importer validates adjacent triangle pairs and traces a single perimeter for groups up to 64 triangles. Invalid runs fall back to individual triangles. This interpretation is inferred. The importer records both polygon and part identity on faces. The optional **Restore polygons** uses these groups for mesh construction and keeps the stored triangles for replay.
+
+Across the six distinct project copies, the check found 67,480 triangles, 101,460 quads and 17 pentagons after excluding 5,380 duplicate triangles. It compared the UV loops and verified 15 retained triangulations with usable UVs. Restored faces can shade or triangulate differently on nonplanar surfaces. The embedded mesh can have split vertices.
+
+We interpret fill values 0 through 3 as polygon, triangle, connected part and UV island. [Adobe’s Polygon Fill guide](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/painting/paint-tools/polygon-fill) describes the interaction. The numeric mapping comes from the local samples. The rectangle and occlusion behavior of recorded gestures is still approximate.
+
+### Local surfaces
+
+The twelve presets generate a periodic 512 px tile with relief, roughness variation and accent coverage, plus a tangent normal texture. They use original mathematical patterns. The importer reads supported UV-mapped inputs for jersey, herringbone, leather, suede, rubber, grip and composite. One seven-slot project yielded 20 such rows and seven distinct pairs of generated textures. The add-on reads available parameter values and estimates the rest. It cannot execute the source graph. Synthetic tests check tile repetition, rotated normals, offsets, height, painting, duplication and reopening.
+
+### Measured differences
+
+The same 67 maps, masks and units as in v0.10.0 were compared at 256 px. Each value summarizes per-map mean absolute errors on occupied UVs. **Matched** includes the frozen saved detail before any edits. **Saved** uses the imported cache alone. Small matched errors do not imply that the source instructions were recovered.
+
+| Channel | Maps | Rebuilt mean | Rebuilt median | Rebuilt worst | Matched worst | Saved worst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base Color | 16 | 0.05196 | 0.04967 | 0.12746 | 0.00053 | 0.00013 |
+| Roughness | 13 | 0.02691 | 0.01339 | 0.16394 | 0.00008 | 0.00006 |
+| Metallic | 13 | 0.00000 | 0.00000 | 0.00004 | 0.00001 | 0.00000 |
+| Height | 14 | 0.07526 | 0.03133 | 0.28596 | 0.00041 | 0.00019 |
+| Normal | 10 | 0.01558 | 0.01035 | 0.04228 | 0.00009 | 0.00009 |
+| Emission | 1 | 0.00000 | 0.00000 | 0.00000 | 0.00000 | 0.00000 |
+
 ## Validation for v0.10.0
 
 Blender 5.1.2 for Windows ran 35 focused tests from the release ZIP. The project comparison checked all 67 maps in the table, including each saved-detail correction. Additional runs on project copies exercised the layer stack, recorded paint and mask actions, snapshots, manual assignment, mesh maps, brush inputs, image mapping and retargeting. A graphical test selected an independent Roughness mask in the Painter workspace and checked the lighting controls on a three-material jacket.

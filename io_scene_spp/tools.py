@@ -201,6 +201,7 @@ def command(context, action):
             if not mat.spp_stamp:
                 from .studio import focus
                 focus(context, "ASSETS")
+                context.window_manager.spp_asset_type = "STAMPS"
                 bpy.ops.spp.load_image("INVOKE_DEFAULT")
             else:
                 bpy.ops.spp.project("INVOKE_DEFAULT", mode="DECAL")
