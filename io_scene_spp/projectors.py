@@ -34,7 +34,7 @@ def from_input(layer,ref):
 
 
 def place_recorded(context,ref,name):
-    obj=context.object
+    obj=context.active_object
     mat=obj.active_material
     evaluated=obj.evaluated_get(context.evaluated_depsgraph_get())
     mask=ref.role=="Mask"

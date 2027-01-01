@@ -3,7 +3,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from . import graph, replay, library, effects, mesh_maps, tips
+from . import graph, replay, library, effects, mesh_maps, tips, sets
 from .project import load, open_project, walk, describe
 from .textures import CHANNELS, header, pixels
 
@@ -255,6 +255,12 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                         slot.material=mat
                 obj.active_material_index=next(i for i,s in enumerate(obj.material_slots)
                                                if s.material in created)
+            for current in (objects if target in {"NEW","PARTS"} else [obj]):
+                unusable=sets.uv_audit(current)
+                for index in sorted(unusable):
+                    if index < len(current.material_slots):
+                        report.write("\nNo usable UV area on " + current.name + " • " +
+                                     current.material_slots[index].name + ". Check the active UV map.")
             return obj,len(created),count,missing
         except Exception:
             for slot,link,old in reversed(changed):

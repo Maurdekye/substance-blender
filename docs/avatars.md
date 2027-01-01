@@ -1,6 +1,6 @@
 # Avatar painting in Blender
 
-These examples use the Painter sidebar in Blender 5.1. Start in Object Mode, use Material Preview, and save to a new `.blend`. The add-on reads a trusted copy of the project locally. For installation and a feature reference see the [main guide](../README.md).
+For the dedicated Painter workspace, see [workspace and shortcuts](workspace.md). These examples use the **3D Viewport → N → Painter** sidebar in Blender 5.1. Start in Object Mode, use Material Preview, and save to a new `.blend`. The add-on reads a trusted copy of the project locally. For installation and a feature reference see the [main guide](../README.md).
 
 ## Choose the right starting point
 

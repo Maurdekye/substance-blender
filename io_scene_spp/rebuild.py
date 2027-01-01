@@ -186,14 +186,14 @@ class SPP_OT_unassigned(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        obj=context.object
+        obj=context.active_object
         mat=obj.active_material if obj and obj.type=="MESH" else None
         report=mat.spp_report if mat and mat.spp_ready else None
         return bool(context.mode=="OBJECT" and report and report.spp_unassigned_index<len(report.spp_unassigned)
                     and report.spp_unassigned[report.spp_unassigned_index].spp_source)
 
     def execute(self,context):
-        report=context.object.active_material.spp_report
+        report=context.active_object.active_material.spp_report
         item=report.spp_unassigned[report.spp_unassigned_index]
         return build_rows(self,context,item.spp_source,item.name)
 
@@ -268,7 +268,7 @@ class SPP_OT_match(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        obj=context.object
+        obj=context.active_object
         mat=obj.active_material if obj and obj.type=="MESH" else None
         layer=graph.selected(mat) if mat and mat.spp_ready else None
         return bool(layer and layer.source=="REBUILD" and graph.get_image(mat,1)
@@ -276,7 +276,7 @@ class SPP_OT_match(bpy.types.Operator):
 
     def execute(self,context):
         from .exporter import baker
-        mat=context.object.active_material
+        mat=context.active_object.active_material
         layer=graph.selected(mat)
         size=layer.get("resolution",int(mat.spp_rebuild_size))
         try:
@@ -301,7 +301,7 @@ class SPP_OT_discard(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        obj=context.object
+        obj=context.active_object
         mat=obj.active_material if obj and obj.type=="MESH" else None
         layer=graph.selected(mat) if mat and mat.spp_ready else None
         return bool(context.mode=="OBJECT" and layer and layer.source in {"REBUILD","OTHER"})
@@ -312,7 +312,7 @@ class SPP_OT_discard(bpy.types.Operator):
 
     def execute(self,context):
         from . import anchors,folders
-        mat=context.object.active_material
+        mat=context.active_object.active_material
         start=mat.spp_index
         stop=folders.end(mat.spp_layers,start)
         for k in range(start,stop):

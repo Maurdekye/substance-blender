@@ -172,7 +172,7 @@ class SPP_OT_fill_image(bpy.types.Operator):
 
     def invoke(self,context,event):
         if self.edit:
-            layer=graph.selected(context.object.active_material)
+            layer=graph.selected(context.active_object.active_material)
             if not layer or not layer.fill_image or not layer.fill_settings:
                 return {"CANCELLED"}
             data=json.loads(layer.fill_settings)
@@ -204,7 +204,7 @@ class SPP_OT_fill_image(bpy.types.Operator):
         layout.prop(self,"gain")
 
     def execute(self,context):
-        obj=context.object
+        obj=context.active_object
         mat=obj.active_material
         current=graph.selected(mat)
         if self.edit and (not current or not current.fill_settings or

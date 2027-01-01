@@ -178,7 +178,7 @@ class SPP_OT_bitmap(bpy.types.Operator):
                     and context.mode=="OBJECT")
 
     def execute(self,context):
-        mat=context.object.active_material
+        mat=context.active_object.active_material
         row=mat.spp_source[mat.spp_source_index]
         ref=row.inputs[self.index]
         if not ref.image:

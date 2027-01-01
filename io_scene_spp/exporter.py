@@ -198,12 +198,12 @@ class SPP_OT_export(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        obj=context.object
+        obj=context.active_object
         return bool(obj and obj.type=="MESH" and obj.active_material and
                     obj.active_material.spp_ready and context.mode=="OBJECT")
 
     def invoke(self,context,event):
-        self.size=context.object.active_material.spp_size
+        self.size=context.active_object.active_material.spp_size
         context.window_manager.fileselect_add(self)
         return {"RUNNING_MODAL"}
 
@@ -217,7 +217,7 @@ class SPP_OT_export(bpy.types.Operator):
             self.layout.prop(self,"all_sets")
 
     def execute(self,context):
-        ob=context.object
+        ob=context.active_object
         folder=Path(bpy.path.abspath(self.directory))
         if not self.directory or not folder.is_dir():
             self.report({"ERROR"},"Choose an existing output folder")

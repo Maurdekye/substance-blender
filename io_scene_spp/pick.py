@@ -3,6 +3,7 @@ import bpy
 import numpy as np
 from bpy.props import EnumProperty, IntProperty
 from bpy_extras import view3d_utils as views
+from .workspace import viewport
 from . import graph, mask_tools, patterns, replay, color_pick
 from .projection import fragments
 
@@ -69,12 +70,15 @@ class SPP_OT_pick(bpy.types.Operator):
     def poll(cls,context):
         ob=context.active_object
         return bool(ob and ob.type=="MESH" and ob.active_material and ob.active_material.spp_ready
-                    and context.area and context.area.type=="VIEW_3D" and context.mode=="OBJECT")
+                    and viewport(context) is not None and context.mode in {"OBJECT","PAINT_TEXTURE"})
 
     def invoke(self,context,event):
-        self.area=context.area
+        if context.mode=="PAINT_TEXTURE":
+            from .ui import end_paint
+            end_paint(context)
+        self.area=viewport(context)
         self.region=next(r for r in self.area.regions if r.type=="WINDOW")
-        self.view=context.space_data.region_3d
+        self.view=self.area.spaces.active.region_3d
         self.object=context.active_object
         self.slot=self.object.active_material_index
         self.kind=self.object.active_material.spp_pick_mode

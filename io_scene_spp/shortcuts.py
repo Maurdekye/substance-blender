@@ -1,0 +1,195 @@
+"""Optional Painter bindings. Inactive outside the add-on's studio workspace."""
+import bpy
+from bpy.props import EnumProperty
+
+from . import sets, tools, workspace, gestures
+
+# (event, command, modifier string). No changes to the user's default key configuration.
+KEYS = [
+    ("ONE", "PAINT", ""), ("TWO", "ERASE", ""), ("THREE", "PROJECT", ""),
+    ("FOUR", "POLYGON", ""), ("FIVE", "SMEAR", ""), ("SIX", "CLONE", ""),
+    ("L", "MIRROR", ""), ("D", "LAZY", ""), ("X", "INVERT", ""),
+    ("P", "SAMPLE", ""), ("C", "CHANNEL", ""), ("C", "PREVIOUS", "SHIFT"), ("M", "MATERIAL", ""),
+    ("B", "MESH", ""), ("B", "MESH_BACK", "SHIFT"), ("N", "STENCIL", ""),
+    ("LEFT_BRACKET", "SMALLER", ""), ("RIGHT_BRACKET", "LARGER", ""),
+    ("F1", "SPLIT", ""), ("F2", "MODEL", ""), ("F3", "IMAGE", ""), ("F4", "SWAP", ""),
+    ("F5", "PERSP", ""), ("F6", "ORTHO", ""), ("F", "FRAME", ""),
+    ("U", "QUICK", ""), ("Y", "CLEAR_QUICK", ""), ("I", "INVERT_QUICK", ""),
+    ("B", "BAKE", "CTRL SHIFT"), ("E", "EXPORT", "CTRL SHIFT"),
+    ("Q", "SOLO", "ALT"), ("RIGHTMOUSE", "PICK_SET", "CTRL ALT"),
+    ("LEFTMOUSE", "ORBIT", "ALT"), ("MIDDLEMOUSE", "PAN", "ALT"),
+    ("LEFTMOUSE", "PAN", "CTRL ALT"), ("RIGHTMOUSE", "ZOOM", "ALT"),
+    ("RIGHTMOUSE", "SIZE", "CTRL"), ("LEFTMOUSE", "FLOW", "CTRL"),
+    ("LEFTMOUSE", "POINT", ""), ("LEFTMOUSE", "LINE", "SHIFT"), ("LEFTMOUSE", "SNAP", "CTRL SHIFT"),
+    ("RIGHTMOUSE", "PROPERTIES", ""), ("RIGHTMOUSE", "LIGHT", "SHIFT"),
+    ("LEFTMOUSE", "ROTATE_STENCIL", "S"), ("MIDDLEMOUSE", "MOVE_STENCIL", "S"),
+    ("RIGHTMOUSE", "SIZE_STENCIL", "S"),
+]
+VIEW = {"PERSP", "ORTHO", "PAN", "ZOOM", "ORBIT", "LIGHT", "PICK_SET"}
+_NAV = {"PAN": "move", "ZOOM": "zoom", "ORBIT": "rotate"}
+_STENCIL = {"MOVE_STENCIL": "TRANSLATION", "SIZE_STENCIL": "SCALE", "ROTATE_STENCIL": "ROTATION"}
+_keymaps = []
+
+
+def enabled(context):
+    return bool(getattr(context.window_manager, "spp_keys", False) and workspace.dedicated(context)
+                and context.mode in {"OBJECT", "PAINT_TEXTURE"} and context.area and context.region
+                and context.area.type in {"IMAGE_EDITOR", "VIEW_3D"} and context.region.type == "WINDOW")
+
+
+def dispatch(context, action, event):
+    if action in {key for key, *_ in workspace.VIEWS}:
+        bpy.ops.spp.workspace(view=action)
+        return {"FINISHED"}
+    if action in VIEW and context.area.type != "VIEW_3D":
+        return {"PASS_THROUGH"}
+    if action in {"PERSP", "ORTHO"}:
+        context.space_data.region_3d.view_perspective = action
+    elif action == "FRAME":
+        workspace.focus(context, True)
+    elif action in _NAV:
+        getattr(bpy.ops.view3d, _NAV[action])("INVOKE_DEFAULT")
+    elif action == "LIGHT":
+        bpy.ops.spp.rotate_light("INVOKE_DEFAULT")
+    elif action == "PICK_SET":
+        sets.pick_at(context, (event.mouse_region_x, event.mouse_region_y))
+    elif not tools.material(context):
+        return {"PASS_THROUGH"}
+    elif action in {"QUICK", "CLEAR_QUICK", "INVERT_QUICK"}:
+        bpy.ops.spp.quick_mask(action={"QUICK": "EDIT", "CLEAR_QUICK": "CLEAR", "INVERT_QUICK": "INVERT"}[action])
+    elif action in {"SIZE", "FLOW", "POINT", "LINE", "SNAP", "SAMPLE"}:
+        if context.mode != "PAINT_TEXTURE" or not context.tool_settings.image_paint.canvas:
+            return {"PASS_THROUGH"}
+        xy = (event.mouse_region_x, event.mouse_region_y)
+        if action == "POINT":
+            gestures.record(context, xy)
+            return {"PASS_THROUGH"}
+        if action == "SAMPLE":
+            if bpy.ops.paint.sample_color.poll():
+                bpy.ops.paint.sample_color(location=xy, merged=True)
+        elif action in {"LINE", "SNAP"}:
+            gestures.line_click(context, xy, action == "SNAP")
+        else:
+            bpy.ops.spp.brush_drag("INVOKE_DEFAULT", mode=action)
+    elif action == "SOLO":
+        bpy.ops.spp.texture_set(action="SOLO")
+    elif action == "PROPERTIES":
+        if context.mode != "PAINT_TEXTURE":
+            return {"PASS_THROUGH"}
+        bpy.ops.spp.brush_popup("INVOKE_DEFAULT")
+    elif action in _STENCIL:
+        brush = context.tool_settings.image_paint.brush
+        if (context.mode != "PAINT_TEXTURE" or not brush or not brush.mask_texture
+                or brush.mask_texture_slot.mask_map_mode != "STENCIL"):
+            return {"PASS_THROUGH"}
+        bpy.ops.brush.stencil_control("INVOKE_DEFAULT", mode=_STENCIL[action], texmode="SECONDARY")
+    else:
+        tools.command(context, action)
+    return {"FINISHED"}
+
+
+class SPP_OT_shortcut(bpy.types.Operator):
+    bl_idname = "spp.shortcut"
+    bl_label = "Painter Shortcut"
+    bl_options = {"INTERNAL"}
+    action: EnumProperty(items=[(name, name.replace("_", " ").title(), "")
+                                for name in sorted({name for _, name, _ in KEYS})], options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        return enabled(context)
+
+    def invoke(self, context, event):
+        try:
+            return dispatch(context, self.action, event)
+        except (ValueError, RuntimeError) as exc:
+            self.report({"WARNING"}, str(exc)[:150])
+            return {"CANCELLED"}
+
+
+class SPP_OT_rotate_light(bpy.types.Operator):
+    bl_idname = "spp.rotate_light"
+    bl_label = "Rotate Studio Light"
+    bl_options = {"INTERNAL", "BLOCKING"}
+
+    def invoke(self, context, event):
+        self.space = context.space_data
+        if self.space.type != "VIEW_3D" or self.space.shading.type != "MATERIAL":
+            return {"CANCELLED"}
+        self.x = event.mouse_x
+        self.initial = self.space.shading.studiolight_rotate_z
+        context.window_manager.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if event.type == "ESC":
+            self.space.shading.studiolight_rotate_z = self.initial
+            return {"CANCELLED"}
+        if event.type == "RIGHTMOUSE" and event.value == "RELEASE":
+            return {"FINISHED"}
+        if event.type == "MOUSEMOVE":
+            import math
+            angle = self.initial + (event.mouse_x - self.x) * .012
+            self.space.shading.studiolight_rotate_z = (angle + math.pi) % math.tau - math.pi
+        return {"RUNNING_MODAL"}
+
+
+STACK_KEYS = [("C", "COPY", "CTRL"), ("X", "CUT", "CTRL"), ("V", "PASTE", "CTRL"),
+              ("D", "DUPLICATE", "CTRL"), ("G", "GROUP", "CTRL"), ("DEL", "DELETE", ""),
+              ("C", "COPY_CONTENT", "CTRL SHIFT"), ("V", "PASTE_CONTENT", "CTRL SHIFT")]
+
+
+class SPP_OT_layer_key(bpy.types.Operator):
+    bl_idname = "spp.layer_key"
+    bl_label = "Painter Layer Shortcut"
+    bl_options = {"INTERNAL"}
+    action: EnumProperty(items=[(name, name.replace("_", " ").title(), "") for _, name, _ in STACK_KEYS],
+                         options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        return bool(getattr(context.window_manager, "spp_keys", False) and workspace.dedicated(context)
+                    and context.mode in {"OBJECT", "PAINT_TEXTURE"} and context.area
+                    and context.area.type == "PROPERTIES" and context.space_data.context == "SCENE"
+                    and context.region and context.region.type == "WINDOW" and tools.material(context))
+
+    def invoke(self, context, event):
+        mat = tools.material(context)
+        action = self.action
+        if mat.spp_target in {"MASK", "EFFECT"} and action in {"COPY_CONTENT", "PASTE_CONTENT"}:
+            action = action.replace("CONTENT", "MASK")
+        return bpy.ops.spp.stack("INVOKE_DEFAULT", action=action)
+
+
+def register():
+    cfg = bpy.context.window_manager.keyconfigs.addon
+    if not cfg or _keymaps:
+        return
+    km = cfg.keymaps.new(name="Property Editor", space_type="PROPERTIES", region_type="WINDOW")
+    for key, action, mod in STACK_KEYS:
+        item = km.keymap_items.new("spp.layer_key", key, "PRESS", ctrl="CTRL" in mod, shift="SHIFT" in mod, head=True)
+        item.properties.action = action
+        _keymaps.append((km, item))
+    for name, space in (("3D View", "VIEW_3D"), ("Image", "IMAGE_EDITOR"),
+                        ("Image Paint", "EMPTY"), ("Object Mode", "EMPTY"), ("Window", "EMPTY")):
+        km = cfg.keymaps.new(name=name, space_type=space, region_type="WINDOW")
+        for key, action, mod in KEYS:
+            # Application-wide bindings are only needed for Blender's global function keys.
+            if (name == "Window") != (key in {"F1", "F2", "F3", "F4", "F5", "F6"}):
+                continue
+            if space == "IMAGE_EDITOR" and action in VIEW:
+                continue
+            item = km.keymap_items.new("spp.shortcut", key, "PRESS", ctrl="CTRL" in mod, shift="SHIFT" in mod,
+                                       alt="ALT" in mod, key_modifier="S" if mod == "S" else "NONE", head=True)
+            item.properties.action = action
+            _keymaps.append((km, item))
+
+
+def unregister():
+    gestures.clear()
+    for km, item in _keymaps:
+        try:
+            km.keymap_items.remove(item)
+        except (ReferenceError, RuntimeError):
+            pass
+    _keymaps.clear()

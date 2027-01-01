@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -99,9 +99,36 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
         ("AUTO","Infer from project","Interpret normalMapSyscoord 0 as DirectX and 1 as OpenGL"),
         ("DX","DirectX","Invert green for Blender"),("GL","OpenGL","Use green as stored")])
 
+    open_workspace: BoolProperty(name="Open Painter workspace",default=False,
+        description="Switch to the dedicated layout after import. The previous workspace is preserved")
+    layers: EnumProperty(name="Original layers",items=[
+        ("SAVED","Saved maps","Start with the project's visible composite. Rebuild later in Layers"),
+        ("ACTIVE","Rebuild active set","Make an approximate editable folder on the active material"),
+        ("OBJECT","Rebuild this object","Reconstruct assigned stacks for imported sets on the active object")])
+    rebuild_size: EnumProperty(name="Rebuild size",items=SIZES[:3],default="512")
+
     @classmethod
     def poll(cls,context):
         return context.mode=='OBJECT'
+
+    def invoke(self,context,event):
+        if not self.properties.is_property_set("open_workspace"):
+            self.open_workspace=True
+        return ImportHelper.invoke(self,context,event)
+
+    def draw(self,context):
+        box=self.layout
+        box.prop(self,"open_workspace")
+        box.prop(self,"target")
+        box.prop(self,"size")
+        box.prop(self,"layers")
+        if self.layers!="SAVED":
+            box.prop(self,"rebuild_size")
+            box.label(text="Reconstruction is approximate",icon="INFO")
+        box.prop(self,"inputs")
+        box.prop(self,"unassigned")
+        box.prop(self,"maps")
+        box.prop(self,"normals")
 
     def execute(self,context):
         try:
@@ -110,6 +137,27 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
             traceback.print_exc()
             self.report({"ERROR"},f"Cannot read project: {str(exc)[:230]}")
             return {"CANCELLED"}
+        if self.layers!="SAVED" and obj.active_material:
+            report=obj.active_material.spp_report
+            initial=obj.active_material_index
+            todo=[(slot,mat) for slot,mat,root in rebuild.sets_on_object(obj)
+                  if not root and mat.spp_report==report and (self.layers=="OBJECT" or slot==initial)]
+            if sum(len(mat.spp_source) for slot,mat in todo)*int(self.rebuild_size)**2>180_000_000:
+                self.report({"WARNING"},"Imported saved maps. Rebuild the sets separately at a lower resolution.")
+            else:
+                try:
+                    for slot,mat in todo:
+                        obj.active_material_index=slot
+                        mat.spp_rebuild_size=self.rebuild_size
+                        rebuild.build_rows(self,context,mat.spp_source,batch=True)
+                finally:
+                    obj.active_material_index=initial
+        if not bpy.app.background:
+            if self.open_workspace:
+                workspace.after_import(context,obj)
+            elif workspace.dedicated(context):
+                workspace.sync(context)
+                workspace.focus(context,True)
         result=f"{obj.name} • {n} materials, {count} packed maps"
         if missing:
             self.report({"WARNING"},result+f", {len(missing)} uncached sets. See Painter panel.")
@@ -119,11 +167,14 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
 
 
 def end_paint(context):
+    quick.stop_edit(context)
+    tools.end_eraser(context)
+    tools.restore_stencil(context.scene)
     paint_history.restore_colors(context.scene)
     stencils.clear(context.scene)
     if context.mode=='PAINT_TEXTURE':
         bpy.ops.object.mode_set(mode="OBJECT")
-    obj=context.active_object
+    obj=context.scene.spp_paint.owner or context.active_object
     if obj and obj.type=="MESH":
         mesh=obj.data
         attr=mesh.attributes.get(".spp_restore_selection")
@@ -136,35 +187,57 @@ def end_paint(context):
             mesh.attributes.remove(attr)
             del mesh["_spp_old_face_mask"]
             mesh.update()
+    targets.finish(context.scene)
+    workspace.sync(context)
 
 
-def start_paint(context, mat, mask, item=None,channel="color"):
-    layer=selected(mat)
-    image=layer.masks[item].image if item is not None else layer.mask if mask else layer.paint
-    if channel=="coverage":
-        image=layer.coverage
-    elif channel!="color":
-        image=getattr(layer,"map_"+channel)
-    if not image:
-        raise ValueError("No paint target")
-    nodes=mat.node_tree.nodes
-    key=f"item {item} image" if item is not None else "mask" if mask else "paint"
-    if channel=="coverage":
-        key="coverage"
-    elif channel!="color":
-        key="map "+channel
-    n=nodes[f"SPP {mat.spp_index} "+key]
-    for other in nodes:
-        other.select=False
-    nodes.active=n
-    n.select=True
-    # Material mode uses each slot's active texture. Use a single canvas and
-    # the material's UV faces only to avoid painting onto other avatar sets.
-    obj=context.active_object
-    end_paint(context)
-    if len(obj.material_slots)>1:
-        if obj.data.users>1:
+def start_paint(context, mat, mask, item=None, channel="color"):
+    obj = context.active_object
+    if not obj.data.uv_layers.active:
+        raise ValueError("The selected object needs a UV map")
+    layer = selected(mat)
+    if not layer:
+        raise ValueError("Select a layer")
+    switching = context.mode == "PAINT_TEXTURE" and targets.session(context, mat)
+    if not switching:
+        end_paint(context)
+    with targets.changing(mat):
+        if item is not None:
+            layer.mask_index = item
+            mat.spp_target = "EFFECT"
+        elif mask:
+            mat.spp_target = "MASK"
+        elif channel == "coverage":
+            mat.spp_target = "STROKES"
+        else:
+            mat.spp_target = "CONTENT"
+            mat.spp_layer_channel = channel
+        if not mask and item is None:
+            mat.spp_preview = False
+    if not targets.current(mat)[0]:
+        raise ValueError("No image for the selected channel")
+    if not switching:
+        if len(obj.material_slots) > 1 and obj.data.users > 1:
             raise ValueError("Make this mesh single-user before applying a face paint selection")
+        targets.begin(context, mat)
+    try:
+        if not switching:
+            limit_to_slot(obj)
+        targets.connect(context, mat, strict=True)
+        if not switching and bpy.ops.object.mode_set(mode="TEXTURE_PAINT") != {"FINISHED"}:
+            raise ValueError("Could not enter Texture Paint")
+        area = workspace.viewport(context)
+        if area and area.spaces.active.shading.type not in {"MATERIAL", "RENDERED"}:
+            area.spaces.active.shading.type = "MATERIAL"
+        workspace.sync(context)
+    except Exception:
+        end_paint(context)
+        raise
+
+
+def limit_to_slot(obj):
+    # Only paint the active slot's UV faces, keeping the user's face selection.
+    if len(obj.material_slots)>1:
         faces=obj.data.polygons
         import numpy as np
         ids=np.empty(len(faces),dtype=np.int32)
@@ -177,14 +250,6 @@ def start_paint(context, mat, mask, item=None,channel="color"):
         obj.data.use_paint_mask=True
         faces.foreach_set("select",ids==obj.active_material_index)
         obj.data.update()
-    settings=context.tool_settings.image_paint
-    settings.mode="IMAGE"
-    settings.canvas=image
-    bpy.ops.object.mode_set(mode="TEXTURE_PAINT")
-    if channel=="coverage":
-        paint_history.stroke_color(context.scene,True)
-    if context.area and context.area.type=='VIEW_3D':
-        context.space_data.shading.type="MATERIAL"
 
 
 ACTIONS = [
@@ -202,9 +267,13 @@ def pack_edits(_path=None):
     for m in bpy.data.materials:
         if m.library or not m.spp_ready:
             continue
+        if m.spp_quick_mask and m.spp_quick_mask.is_dirty and not m.spp_quick_mask.library:
+            m.spp_quick_mask.pack()
+            count+=1
         for layer in m.spp_layers:
             for im in (layer.paint,layer.mask,layer.coverage,*channels.channel_images(layer),*(item.image for item in layer.masks)):
                 if im and im.is_dirty and im.packed_file and not im.library:
+                    thumbs.refresh(im)
                     im.pack()
                     count+=1
     return count
@@ -279,22 +348,58 @@ class SPP_OT_edit(bpy.types.Operator):
 
 
 class SPP_UL_layers(bpy.types.UIList):
-    def filter_items(self,context,data,propname):
-        show=self.bitflag_filter_item
-        return [show if flag else 0 for flag in folders.visibility(getattr(data,propname))],[]
+    def filter_items(self, context, data, propname):
+        show = self.bitflag_filter_item
+        layers = getattr(data, propname)
+        query = self.filter_name.strip().casefold()
+        if query:
+            flags = [show if query in layer.name.casefold() else 0 for layer in layers]
+        else:
+            flags = [show if flag else 0 for flag in folders.visibility(layers)]
+        return flags, []
 
-    def draw_item(self,context,layout,data,item,icon,active_data,active_propname,index):
-        layout.prop(item,"visible",text="",icon="HIDE_OFF" if item.visible else "HIDE_ON",emboss=False)
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        row = layout.row(align=True)
+        row.operator_context = "INVOKE_DEFAULT"
+        solo = stack_tools.solo_bounds(data)
+        eye = "SOLO_ON" if solo and solo[0] == index else "HIDE_OFF" if stack_tools.is_visible(item, index, solo) else "HIDE_ON"
+        toggle = row.operator("spp.stack", text="", icon=eye, emboss=False)
+        toggle.action = "VISIBILITY"
+        toggle.index = index
+        if item.marked:
+            row.label(text="", icon="CHECKMARK")
         if item.depth:
-            layout.separator(factor=min(item.depth,6)*1.5)
+            row.separator(factor=min(item.depth, 5) * .8)
         if item.folder:
-            layout.prop(item,"folded",text="",emboss=False,icon="TRIA_RIGHT" if item.folded else "TRIA_DOWN")
-        icon="FILE_FOLDER" if item.folder else ("BRUSH_DATA" if item.paint else "COLOR")
-        layout.prop(item,"name",text="",emboss=False,icon=icon)
-        if item.note and item.source!="REBUILD":
-            layout.label(text="",icon="INFO")
+            row.prop(item, "folded", text="", emboss=False, icon="TRIA_RIGHT" if item.folded else "TRIA_DOWN")
+        selected = data.spp_index == index
+        channel = data.spp_layer_channel
+        icon = "FILE_FOLDER" if item.folder else "BRUSH_DATA" if item.paint or item.coverage else "COLOR"
+        chip = thumbs.layer_chip(item, channel)
+        if not item.folder and not getattr(item, "use_" + channel):
+            icon = "DOT"
+        active_mask = data.spp_target in {"MASK", "EFFECT"}
+        op = row.operator("spp.target", text="", icon="NONE" if chip else icon, icon_value=chip,
+                          depress=selected and not active_mask)
+        op.index = index
+        op.part = "CONTENT"
         if item.mask:
-            layout.label(text="",icon="MOD_MASK")
+            chip = thumbs.chip(item.mask)
+            sub = row.row(align=True)
+            sub.alert = not item.use_mask
+            op = sub.operator("spp.target", text="", icon="NONE" if chip else "MOD_MASK", icon_value=chip,
+                              depress=selected and active_mask)
+            op.index = index
+            op.part = "MASK"
+            if not item.use_mask:
+                row.label(text="", icon="CANCEL")
+        name_row = row.row(align=True)
+        name_row.active = item.visible
+        name_row.prop(item, "name", text="", emboss=False)
+        if item.masks or item.adjust:
+            row.label(text="", icon="MODIFIER")
+        if item.note and item.source != "REBUILD":
+            row.label(text="", icon="INFO")
 
 
 class SPP_UL_source(bpy.types.UIList):
@@ -320,11 +425,11 @@ class SPP_PT_layers(bpy.types.Panel):
         if projectors.find(context.active_object):
             projectors.draw(layout,context.active_object)
             return
+        workspace.draw_views(layout,context)
         layout.operator("import_scene.painter_spp",text="Import .spp",icon="IMPORT")
         m=material(context)
         ob=context.active_object
-        if ob and ob.type=="MESH" and len(ob.material_slots)>1:
-            layout.template_list("MATERIAL_UL_matslots","spp",ob,"material_slots",ob,"active_material_index",rows=3)
+        sets.draw(layout, ob)
         slot_tools.draw(layout,context,ob)
         if not m:
             if context.scene.spp_clip.active:
@@ -332,7 +437,6 @@ class SPP_PT_layers(bpy.types.Panel):
             layout.label(text="Choose a UV mesh or import a project.")
             layout.operator("spp.new_material",icon="MATERIAL")
             return
-        layout.label(text=m.spp_set,icon="MATERIAL")
         if not graph.get_image(m,1):
             layout.label(text="No saved Base Color",icon="INFO")
         if context.mode=="PAINT_TEXTURE":
@@ -350,6 +454,8 @@ class SPP_PT_layers(bpy.types.Panel):
         elif context.scene.spp_clip.active:
             button(layout,"EXIT","Restore prior stencil","BACK")
         layout.prop(m,"spp_size")
+        if m.spp_layers:
+            layout.prop(m,"spp_layer_channel",text="Layer channel")
         row=layout.row(align=True)
         button(row,"PAINT","Paint layer","BRUSH_DATA")
         button(row,"FILL","Fill layer","COLOR")
@@ -433,6 +539,8 @@ class SPP_PT_layers(bpy.types.Panel):
         layout.prop(m,"spp_display_channel",text="View")
         if m.spp_display_channel=="STROKES" and (not layer or not layer.coverage):
             layout.label(text="Select a stroke layer for this view",icon="INFO")
+        if m.spp_display_channel=="MESH" and not m.spp_mesh_maps:
+            layout.label(text="Load or bake a mesh map first",icon="INFO")
         if m.spp_display_channel=="LIT":
             layout.prop(m,"spp_display_ao")
         layout.label(text="Saved composite",icon="IMAGE_DATA")
@@ -471,8 +579,6 @@ class SPP_PT_stamps(bpy.types.Panel):
         layout.prop(m,"spp_angle")
         layout.prop(m,"spp_depth")
         layout.prop(m,"spp_project_faces")
-        if context.mode!="OBJECT":
-            layout.label(text="Return to Object Mode to place")
         layout.operator("spp.project",text="Place color decal",icon="IMAGE_DATA").mode="DECAL"
         layout.label(text="Paint through a new stencil")
         row=layout.row(align=True)
@@ -504,7 +610,7 @@ class SPP_PT_reference(bpy.types.Panel):
             layout.prop(m,"spp_rebuild_size")
             layout.operator("spp.rebuild_stack",icon="FILE_REFRESH")
             layout.label(text="Approximation • compare with saved maps")
-        rebuild.batch_ui(layout,context.object)
+        rebuild.batch_ui(layout,context.active_object)
         layout.label(text="Source layers")
         layout.template_list("SPP_UL_source","",m,"spp_source",m,"spp_source_index",rows=7)
         if m.spp_source:
@@ -576,19 +682,26 @@ def menu(self,context):
     self.layout.operator("import_scene.painter_spp",text="Substance Painter Project (.spp)")
 
 
-CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
          channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
          mesh_maps.SPP_MeshMap,mesh_maps.SPP_UL_mesh_maps,mesh_maps.SPP_OT_bake,mesh_maps.SPP_OT_mesh_load,
-         mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned)
+         mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned,*studio.CLASSES,
+         tools.SPP_OT_tool,tools.SPP_OT_brush_popup,shortcuts.SPP_OT_shortcut,shortcuts.SPP_OT_layer_key,shortcuts.SPP_OT_rotate_light)
 PROPS={
     "spp_mesh_maps":CollectionProperty(type=mesh_maps.SPP_MeshMap),
-    "spp_mesh_index":IntProperty(min=0),
+    "spp_mesh_index":IntProperty(min=0,update=graph.mask_preview),
     "spp_layers":CollectionProperty(type=graph.SPP_Layer),
+    "spp_solo":StringProperty(options={"HIDDEN"}),
+    "spp_quick_mask":PointerProperty(type=bpy.types.Image),
+    "spp_edit_quick":BoolProperty(name="Edit quick mask",update=graph.mask_preview),
     "spp_preview":BoolProperty(name="Preview mask only",update=graph.mask_preview),
-    "spp_index":IntProperty(default=0,update=graph.mask_preview),
+    "spp_index":IntProperty(default=0,update=targets.index_changed),
+    "spp_layer_channel":EnumProperty(name="Layer channel",items=[(k,label,"") for k,label,*_ in graph.CHANNEL_INFO],
+                                     update=targets.changed),
+    "spp_target":EnumProperty(name="Paint target",items=targets.TARGETS,update=targets.changed),
     "spp_source":CollectionProperty(type=SPP_Source),
     "spp_source_index":IntProperty(default=0),
     "spp_pick_mode":EnumProperty(items=pick.KINDS,default="ISLAND"),
@@ -610,7 +723,8 @@ PROPS={
     "spp_display_channel":EnumProperty(name="Preview channel",default="LIT",
         items=[("LIT","Material","Use the material shader")]+
               [(key,label,"") for key,label,*_ in graph.CHANNEL_INFO]+
-              [("STROKES","Stroke coverage","Raw strokes on the selected layer")],update=graph.mask_preview),
+              [("STROKES","Stroke coverage","Raw strokes on the selected layer"),
+               ("MESH","Mesh map","Selected loaded or baked mesh map")],update=graph.mask_preview),
     "spp_display_ao":BoolProperty(name="Multiply AO in preview",update=graph.rebuild),
     "spp_ready":BoolProperty(default=False),
     "spp_recording":PointerProperty(type=bpy.types.Mesh),
@@ -628,26 +742,51 @@ PROPS={
 def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    thumbs.register()
     for name,prop in PROPS.items():
         setattr(bpy.types.Material,name,prop)
+    bpy.types.WindowManager.spp_keys=BoolProperty(name="Painter shortcuts",options={"SKIP_SAVE"},
+        description="Use Painter-style shortcuts in this session’s Painter workspace only. Includes 1–6 tools, C, M, X, F1–F6 and Alt navigation")
+    bpy.types.WindowManager.spp_section=EnumProperty(items=studio.SECTIONS,name="Properties",options={"SKIP_SAVE"})
+    bpy.types.Object.spp_show_sets=BoolProperty(name="Show texture sets",default=True)
+    bpy.types.Object.spp_set_index=IntProperty(min=0,get=sets.get_index,set=sets.set_index,options={"SKIP_SAVE"})
     bpy.types.Object.spp_bindings=CollectionProperty(type=slot_tools.SPP_SlotBinding)
     bpy.types.Text.spp_unassigned=CollectionProperty(type=SPP_Unassigned)
     bpy.types.Text.spp_unassigned_index=IntProperty(min=0)
+    bpy.types.Scene.spp_paint=PointerProperty(type=targets.SPP_PaintSession)
     bpy.types.Scene.spp_prior_brush=StringProperty(options={"HIDDEN"})
     bpy.types.Scene.spp_clip=PointerProperty(type=stencils.SPP_Clip)
     bpy.types.TOPBAR_MT_file_import.append(menu)
     bpy.app.handlers.save_pre.append(pack_edits)
+    shortcuts.register()
+    bpy.app.handlers.load_pre.append(stack_tools.clear_clipboard)
+    bpy.app.handlers.load_pre.append(workspace.reset)
+    bpy.types.UI_MT_button_context_menu.append(stack_tools.button_menu)
 
 
 def unregister():
+    workspace.cancel()
+    shortcuts.unregister()
+    bpy.app.handlers.load_pre.remove(stack_tools.clear_clipboard)
+    bpy.app.handlers.load_pre.remove(workspace.reset)
+    bpy.types.UI_MT_button_context_menu.remove(stack_tools.button_menu)
+    stack_tools.clear_clipboard()
+    thumbs.unregister()
+    if getattr(bpy.context,"scene",None) and bpy.context.scene.spp_paint.owner:
+        end_paint(bpy.context)
     bpy.app.handlers.save_pre.remove(pack_edits)
     for scene in bpy.data.scenes:
         if not scene.library:
             paint_history.restore_colors(scene)
             stencils.clear(scene)
+    del bpy.types.Scene.spp_paint
     del bpy.types.Scene.spp_prior_brush
     del bpy.types.Scene.spp_clip
     del bpy.types.Object.spp_bindings
+    del bpy.types.Object.spp_set_index
+    del bpy.types.Object.spp_show_sets
+    del bpy.types.WindowManager.spp_section
+    del bpy.types.WindowManager.spp_keys
     del bpy.types.Text.spp_unassigned_index
     del bpy.types.Text.spp_unassigned
     bpy.types.TOPBAR_MT_file_import.remove(menu)

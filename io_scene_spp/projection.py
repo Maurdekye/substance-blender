@@ -7,6 +7,7 @@ from bpy_extras.io_utils import ImportHelper
 from bpy_extras import view3d_utils as views
 from mathutils import Vector
 
+from .workspace import viewport
 from . import graph
 
 
@@ -198,7 +199,7 @@ class SPP_OT_image(bpy.types.Operator,ImportHelper):
     filter_glob: StringProperty(default="*.png;*.tga;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp;*.webp",options={"HIDDEN"})
 
     def execute(self,context):
-        mat=context.object.active_material
+        mat=context.active_object.active_material
         image=None
         try:
             image=bpy.data.images.load(self.filepath,check_existing=False)
@@ -226,12 +227,15 @@ class SPP_OT_project(bpy.types.Operator):
     def poll(cls,context):
         o=context.active_object
         return bool(o and o.type=="MESH" and o.active_material and o.active_material.spp_stamp
-                    and context.mode=="OBJECT" and context.area and context.area.type=="VIEW_3D")
+                    and context.mode in {"OBJECT","PAINT_TEXTURE"} and viewport(context) is not None)
 
     def invoke(self,context,event):
-        self.area=context.area
+        if context.mode=="PAINT_TEXTURE":
+            from .ui import end_paint
+            end_paint(context)
+        self.area=viewport(context)
         self.region=next(r for r in self.area.regions if r.type=='WINDOW')
-        self.view=context.space_data.region_3d
+        self.view=self.area.spaces.active.region_3d
         self.obj=context.active_object
         self.mat=self.obj.active_material
         self.factor=1.0
@@ -306,7 +310,7 @@ class SPP_OT_project(bpy.types.Operator):
             if not click:
                 return {"RUNNING_MODAL"}
             place(self.obj,evaluated.data,frame,self.mode)
-            context.space_data.shading.type="MATERIAL"
+            self.area.spaces.active.shading.type="MATERIAL"
             self.cancel(context)
             self.report({"INFO"},"Decal placed" if self.mode=="DECAL" else "Stencil mask ready. Click Paint to brush through it.")
             return {"FINISHED"}

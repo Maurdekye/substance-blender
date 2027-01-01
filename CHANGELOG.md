@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.9.0
+
+- Open a project into a dedicated Painter workspace with a dock for texture sets, layers, tools and properties. Switch between the model and the active 2D image, or use both side by side. Keep the 3D viewing angle and studio lighting between layouts.
+- Start from saved maps or rebuild the active set or active object during import. Check for texture sets without usable UV area. Rebuilt material appearance is approximate.
+- Select layer and mask thumbnails to change the active paint image. Solo a layer or set, preview or mute a mask, select multiple layers, group siblings and copy branches, masks or content across sets.
+- Paint a temporary quick mask with a red protection preview. Use optional workspace shortcuts for tools, channels, mesh maps, straight lines, brush gestures, stencil placement and camera controls.
+- Added Blender tests for workspace commands, gestures, mask clipping, layer copies, active targets, import options and material comparisons. See the [workspace guide](docs/workspace.md) and [validation notes](docs/format.md#validation-for-v090).
+
 ## 0.8.0
 
 - Paint through a movable screen stencil. Use brightness or transparency, move, rotate or resize the overlay and save the brush with the scene.

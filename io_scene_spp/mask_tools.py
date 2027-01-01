@@ -125,7 +125,7 @@ class SPP_OT_mask_make(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        return context.mode=="OBJECT" and current(context) is not None
+        return context.mode in {"OBJECT","PAINT_TEXTURE"} and current(context) is not None
 
     def draw(self,context):
         layout=self.layout
@@ -175,6 +175,9 @@ class SPP_OT_mask_make(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self,width=320)
 
     def execute(self,context):
+        if context.mode=="PAINT_TEXTURE":
+            from .ui import end_paint
+            end_paint(context)
         layer=current(context)
         mat=layer.id_data
         size=layer.mask.size[0] if layer.mask else int(mat.spp_size)
@@ -195,7 +198,7 @@ class SPP_OT_mask_make(bpy.types.Operator):
                 if self.kind in {"WHITE","BLACK"}:
                     a=np.full((size,size),float(self.kind=="WHITE"),np.float32)
                 else:
-                    target=(replay.Target(context.object,recorded=self.target!="NEW" and layer.original_index>=0
+                    target=(replay.Target(context.active_object,recorded=self.target!="NEW" and layer.original_index>=0
                                           and not layer.original_uid) if self.kind in MESH else None)
                     a=patterns.pattern(self.kind,size,target,scale=(self.scale,self.scale_y),
                         offset=(self.offset_x,self.offset_y),angle=self.angle,seed=self.seed,
@@ -262,9 +265,12 @@ class SPP_OT_mask_edit(bpy.types.Operator):
     @classmethod
     def poll(cls,context):
         layer=current(context)
-        return bool(layer and layer.mask and context.mode=="OBJECT")
+        return bool(layer and layer.mask and context.mode in {"OBJECT","PAINT_TEXTURE"})
 
     def execute(self,context):
+        if context.mode=="PAINT_TEXTURE" and self.action!="PAINT":
+            from .ui import end_paint
+            end_paint(context)
         layer=current(context)
         mat=layer.id_data
         items=layer.masks
@@ -338,7 +344,13 @@ class SPP_OT_mask_edit(bpy.types.Operator):
 class SPP_UL_masks(bpy.types.UIList):
     def draw_item(self,context,layout,data,item,icon,active_data,active_propname,index):
         layout.prop(item,"visible",text="",icon="HIDE_OFF" if item.visible else "HIDE_ON",emboss=False)
-        layout.prop(item,"name",text="",emboss=False,icon="MOD_MASK")
+        if item.image and not item.anchor and not item.live:
+            from . import thumbs
+            value=thumbs.chip(item.image)
+            op=layout.operator("spp.target",text="",icon="NONE" if value else "BRUSH_DATA",icon_value=value)
+            op.item=index
+            op.part="EFFECT"
+        layout.prop(item,"name",text="",emboss=False,icon="MODIFIER" if item.live else "MOD_MASK")
 
 
 class SPP_PT_masks(bpy.types.Panel):
@@ -356,8 +368,6 @@ class SPP_PT_masks(bpy.types.Panel):
     def draw(self,context):
         layout=self.layout
         layer=current(context)
-        if context.mode!="OBJECT":
-            layout.label(text="Return to Object Mode to edit")
         row=layout.row(align=True)
         row.operator("spp.make_mask",text="Add mask",icon="ADD")
         anchors.draw(layout,layer)

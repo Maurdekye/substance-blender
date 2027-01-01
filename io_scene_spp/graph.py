@@ -6,7 +6,7 @@ from bpy.props import (BoolProperty, FloatProperty, FloatVectorProperty,
                        StringProperty, EnumProperty, PointerProperty, IntProperty, CollectionProperty)
 
 from .textures import CHANNELS
-from . import folders, blending
+from . import folders, blending, thumbs
 
 # property, UI label, cache flag, default, Principled BSDF socket
 CHANNEL_INFO = (
@@ -78,15 +78,21 @@ PROJECT_FACES=[("VISIBLE","First surface","Block hidden pixels using all faces o
                ("BOTH","Both sides","Include back-facing and overlapping surfaces")]
 
 
+def step_changed(layer, context):
+    from .targets import step_changed as changed
+    changed(layer, context)
+
+
 class SPP_Layer(bpy.types.PropertyGroup):
     anchor_id: StringProperty()
+    marked: BoolProperty(name="Selected",options={"SKIP_SAVE"})
     original_index: IntProperty(default=-1)
     unpacked: BoolProperty(default=False)
     original_uid: StringProperty()
     mask_recipe: StringProperty(options={"HIDDEN"})
     show_links: BoolProperty(name="Link another mask")
     masks: CollectionProperty(type=SPP_Mask)
-    mask_index: IntProperty(min=0)
+    mask_index: IntProperty(min=0, update=step_changed)
     visible: BoolProperty(name="Visible",default=True,update=refresh)
     opacity: FloatProperty(name="Opacity",min=0,max=1,default=1,subtype="FACTOR",update=refresh)
     blend: EnumProperty(name="Color blend",items=MODES,update=refresh)
@@ -140,6 +146,7 @@ def packed(name, values, color=False, floating=False, alpha=False):
         image.pixels.foreach_set(np.ascontiguousarray(values,dtype=np.float32).ravel())
         image.update()
         image.pack()
+        thumbs.record(image, values)
         return image
     except Exception:
         bpy.data.images.remove(image)
@@ -149,7 +156,10 @@ def packed(name, values, color=False, floating=False, alpha=False):
 def make_image(name, size, value=None):
     rgba = np.empty((size,size,4),dtype=np.float32)
     rgba[:] = (0,0,0,0) if value is None else (value,value,value,1)
-    return packed(name,rgba,color=value is None,alpha=value is None)
+    image = packed(name,rgba,color=value is None,alpha=value is None)
+    if value is not None and value >= .5:
+        image["spp_white_mask"] = True
+    return image
 
 
 def convert(name, flag, data, cap, directx):
@@ -461,7 +471,7 @@ def build(mat):
             mask_preview(mat,None)
         else:
             mat.spp_preview=False
-    elif mat.spp_display_channel!="LIT":
+    elif mat.spp_display_channel!="LIT" or mat.spp_edit_quick:
         mask_preview(mat,None)
 
 
@@ -479,6 +489,9 @@ def mask_preview(mat,context):
     remap=tree.nodes.get("SPP signed preview")
     if remap:
         tree.nodes.remove(remap)
+    mesh=tree.nodes.get("SPP mesh preview")
+    if mesh:
+        tree.nodes.remove(mesh)
     mask=tree.nodes.get(f"SPP {mat.spp_index} invert")
     if mat.spp_preview and mask:
         preview=node(tree,"Emission","SPP mask preview",0,440)
@@ -487,7 +500,12 @@ def mask_preview(mat,context):
         surface=preview
     elif mat.spp_display_channel!="LIT":
         key=mat.spp_display_channel
-        if key=="STROKES":
+        if key=="MESH" and mat.spp_mesh_index<len(mat.spp_mesh_maps):
+            src=node(tree,"TexImage","SPP mesh preview",-310,440)
+            src["spp_mixer"]=True
+            src.select=False
+            src.image=mat.spp_mesh_maps[mat.spp_mesh_index].image
+        elif key=="STROKES":
             src=tree.nodes.get(f"SPP {mat.spp_index} coverage")
         else:
             src=tree.nodes.get("SPP result "+key)
@@ -505,6 +523,8 @@ def mask_preview(mat,context):
             preview["spp_mixer"]=True
             tree.links.new(color,preview.inputs["Color"])
             surface=preview
+    from .quick import overlay
+    surface=overlay(tree,mat,surface)
     tree.links.new(surface.outputs[0],out.inputs["Surface"])
 
 
@@ -530,6 +550,8 @@ def update_step(nodes,prefix,item):
 
 
 def update(mat,index=None,include_steps=True):
+    from . import stack_tools
+    solo=stack_tools.solo_bounds(mat)
     nodes = mat.node_tree.nodes
     for i,layer in enumerate(mat.spp_layers):
         if index is not None and index!=i:
@@ -537,7 +559,7 @@ def update(mat,index=None,include_steps=True):
         p = f"SPP {i} "
         if p+"opacity" not in nodes:
             continue
-        nodes[p+"opacity"].inputs[1].default_value = layer.opacity if layer.visible else 0
+        nodes[p+"opacity"].inputs[1].default_value = layer.opacity if stack_tools.is_visible(layer,i,solo) else 0
         if p+"enable strokes" in nodes:
             nodes[p+"enable strokes"].inputs[0].default_value=float(layer.use_coverage)
         if p+"invert" in nodes:

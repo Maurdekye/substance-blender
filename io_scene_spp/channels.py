@@ -41,7 +41,7 @@ def duplicate(mat,replace_projection=None,replace_images=None,refresh=True):
                 value=getattr(src,key)
                 if key=="anchor_id":
                     value=remap.get(value,"")
-                if key=="projector":
+                if key in {"projector","marked"}:
                     continue
                 if replace_images and k==i and key in replace_images:
                     value=replace_images[key]
@@ -87,14 +87,14 @@ class SPP_OT_channel(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        obj=context.object
+        obj=context.active_object
         mat=obj.active_material if obj and obj.type=="MESH" else None
         return bool(mat and mat.spp_ready and graph.selected(mat) and
                     not graph.selected(mat).folder and context.mode in {"OBJECT","PAINT_TEXTURE"})
 
     def execute(self,context):
         from .ui import start_paint,end_paint
-        mat=context.object.active_material
+        mat=context.active_object.active_material
         layer=graph.selected(mat)
         key=self.channel
         prop="paint" if key=="color" else "map_"+key
@@ -128,12 +128,12 @@ class SPP_OT_setup(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        o=context.object
+        o=context.active_object
         return bool(o and o.type=="MESH" and o.data.uv_layers.active and context.mode=="OBJECT"
                     and (o.material_slots or o.data.users==1))
 
     def execute(self,context):
-        obj=context.object
+        obj=context.active_object
         original=obj.active_material
         mat=bpy.data.materials.new((original.name if original else obj.name)+" • Layers")
         mat.spp_set=mat.name

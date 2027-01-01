@@ -94,12 +94,12 @@ class SPP_OT_anchor(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        obj=context.object
+        obj=context.active_object
         mat=obj.active_material if obj and obj.type=="MESH" else None
         return bool(context.mode=="OBJECT" and mat and mat.spp_ready and graph.selected(mat))
 
     def execute(self,context):
-        mat=context.object.active_material
+        mat=context.active_object.active_material
         layer=graph.selected(mat)
         try:
             if self.action=="LINK":

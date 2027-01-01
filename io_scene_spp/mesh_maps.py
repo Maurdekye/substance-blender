@@ -24,7 +24,7 @@ class SPP_MeshMap(bpy.types.PropertyGroup):
 
 
 def active(context):
-    ob=context.object
+    ob=context.active_object
     if ob and ob.type=="MESH" and ob.active_material and ob.active_material.spp_ready:
         return ob.active_material
 
@@ -156,7 +156,7 @@ class SPP_OT_bake(bpy.types.Operator):
             self.layout.prop(self,"samples")
 
     def execute(self,context):
-        ob=context.object
+        ob=context.active_object
         mat=active(context)
         evaluated=ob.evaluated_get(context.evaluated_depsgraph_get())
         wanted={i for i,b in enumerate((self.ao,self.curvature,self.normal,self.position,self.thickness),1) if b}

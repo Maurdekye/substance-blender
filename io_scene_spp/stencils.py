@@ -7,6 +7,7 @@ from . import graph, mask_tools, patterns, projection
 
 class SPP_Clip(bpy.types.PropertyGroup):
     active: BoolProperty()
+    quick: BoolProperty()
     previous_image: PointerProperty(type=bpy.types.Image)
     previous_on: BoolProperty()
     previous_invert: BoolProperty()
@@ -22,6 +23,7 @@ def clear(scene):
     settings=scene.tool_settings.image_paint
     temp=state.snapshot
     state.active=False
+    state.quick=False
     if settings.stencil_image==temp:
         settings.stencil_image=state.previous_image
         settings.use_stencil_layer=state.previous_on
@@ -37,7 +39,7 @@ def clear(scene):
 
 def activate(context,a):
     scene=context.scene
-    mesh=context.object.data
+    mesh=context.active_object.data
     if not mesh.uv_layers.active:
         raise ValueError("Stencils need an active UV map")
     clear(scene)
@@ -73,17 +75,17 @@ class SPP_OT_clip(bpy.types.Operator):
     @classmethod
     def poll(cls,context):
         return bool(context.scene.spp_clip.active or
-                    (context.mode=="PAINT_TEXTURE" and context.object and context.object.type=="MESH"
-                     and context.object.active_material and context.object.active_material.spp_ready))
+                    (context.mode=="PAINT_TEXTURE" and context.active_object and context.active_object.type=="MESH"
+                     and context.active_object.active_material and context.active_object.active_material.spp_ready))
 
     def execute(self,context):
         try:
             if self.mode=="OFF":
                 clear(context.scene)
                 return {"FINISHED"}
-            if context.mode!="PAINT_TEXTURE" or not context.object.active_material:
+            if context.mode!="PAINT_TEXTURE" or not context.active_object.active_material:
                 raise ValueError("Choose a texture paint target first")
-            mat=context.object.active_material
+            mat=context.active_object.active_material
             if self.mode=="MASK":
                 layer=graph.selected(mat)
                 if not layer or not layer.mask:
@@ -110,7 +112,7 @@ def paint_ui(layout,context,mat):
     row=layout.row(align=True)
     for axis in "xyz":
         row.prop(settings,"use_symmetry_"+axis,text="Mirror "+axis.upper(),toggle=True)
-    if context.scene.spp_clip.active:
+    if context.scene.spp_clip.active and not context.scene.spp_clip.quick:
         layout.label(text="Stencil clipping is on",icon="MOD_MASK")
         layout.operator("spp.clip_strokes",text="Restore prior stencil").mode="OFF"
     layer=graph.selected(mat)

@@ -6,7 +6,7 @@ import bpy
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import io_scene_spp as addon
-from io_scene_spp import ui,graph,slot_tools
+from io_scene_spp import ui,graph,slot_tools,workspace,studio
 addon.register()
 seen=set()
 links=set()
@@ -43,6 +43,12 @@ class Layout:
 
     separator=label
 
+    def menu(self,name,**kwargs):
+        assert getattr(bpy.types,name,None),name
+
+    def context_pointer_set(self,name,value):
+        assert name and value
+
     def operator(self,name,**kwargs):
         if "icon" in kwargs:
             icons=bpy.types.UILayout.bl_rna.functions["operator"].parameters["icon"].enum_items
@@ -51,6 +57,21 @@ class Layout:
 
 
 def panels():
+    obj=bpy.context.active_object
+    mat=ui.material(bpy.context)
+    layout=Layout()
+    for key,_,_ in studio.SECTIONS:
+        bpy.context.window_manager.spp_section=key
+        studio.draw(layout,bpy.context)
+    if mat:
+        for cls in (studio.SPP_MT_mask,studio.SPP_MT_layer,studio.SPP_MT_project):
+            cls.draw(SimpleNamespace(layout=layout),bpy.context)
+        for i,layer in enumerate(mat.spp_layers):
+            ui.SPP_UL_layers.draw_item(None,bpy.context,layout,mat,layer,0,mat,"spp_index",i)
+            for j,item in enumerate(layer.masks):
+                ui.mask_tools.SPP_UL_masks.draw_item(None,bpy.context,layout,layer,item,0,layer,"mask_index",j)
+        for i,slot in enumerate(obj.material_slots):
+            ui.sets.SPP_UL_sets.draw_item(None,bpy.context,layout,obj,slot,0,obj,"spp_set_index",i)
     for cls in ui.CLASSES:
         if not issubclass(cls,bpy.types.Panel):
             continue
@@ -59,6 +80,7 @@ def panels():
 
 
 obj=bpy.context.active_object
+bpy.context.workspace[workspace.MARK]=True
 panels()
 mat=bpy.data.materials.new("Test")
 obj.data.materials.clear()
@@ -117,5 +139,6 @@ assert bpy.ops.spp.compare_slot()=={"FINISHED"}
 panels()
 assert {"spp.bake_snapshot","spp.bind_set","spp.compare_slot","spp.unpack_paint","spp.material_strokes","spp.unpack_mask","spp.image_fill","spp.make_mask","spp.brush_tip","spp.project",
         "spp.export_maps","spp.bitmap","spp.copy_unassigned"}<=links
+del bpy.context.workspace[workspace.MARK]
 addon.unregister()
-print("PASS sidebar data bindings",len(seen),"properties",len(links),"operators")
+print("PASS sidebar and workspace data bindings",len(seen),"properties",len(links),"operators")

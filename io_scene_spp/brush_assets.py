@@ -120,11 +120,11 @@ class SPP_OT_tip(bpy.types.Operator):
 
     @classmethod
     def poll(cls,context):
-        obj=context.object
+        obj=context.active_object
         return bool(context.mode=="PAINT_TEXTURE" and obj and obj.active_material and obj.active_material.spp_ready)
 
     def execute(self,context):
-        mat=context.object.active_material
+        mat=context.active_object.active_material
         try:
             if self.mode=="RESTORE":
                 previous=json.loads(context.scene.spp_prior_brush)
@@ -181,7 +181,7 @@ class SPP_PT_tips(bpy.types.Panel):
 
     def draw(self,context):
         layout=self.layout
-        mat=context.object.active_material
+        mat=context.active_object.active_material
         brush=context.tool_settings.image_paint.brush
         if brush:
             layout.label(text=brush.name,icon="BRUSH_DATA")

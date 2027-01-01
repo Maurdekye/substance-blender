@@ -2,17 +2,19 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.8.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.9.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.8.0/substance-blender-0.8.0.zip) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.9.0/substance-blender-0.9.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
 1. In Blender, open **Edit → Preferences → Add-ons**. Use the menu at the top right to select **Install from Disk** and choose the release ZIP intact. Enable **Painter Project • Avatar Layers**. The GitHub source archive has a different folder layout.
 2. In **Object Mode**, choose **File → Import → Substance Painter Project (.spp)**. Work from a copy of a trusted project. Choose the destination and map size in the file browser. The importer opens the file read-only.
-3. Switch to **Material Preview**. In the 3D Viewport, press **N** and open **Painter**. Select a material slot to choose the texture set. If the new object is tiny or off screen, use **View → Frame Selected**.
-4. Add a **Fill layer**, choose a color, add a **Black mask** and click **Paint mask**. Set the brush to white to reveal the fill and black to hide it. **Preview mask only** shows coverage. Turn it off to see the material.
-5. Use **Exit painting** in the panel, then **File → Save As** to save a new `.blend`. The add-on packs edited images before saving. **Pack edits now** does this on demand. Keep the add-on enabled for layer controls when reopening the file.
+3. Leave **Open Painter workspace** enabled to open the model beside a dock for texture sets, layers, tools and properties. Choose **Saved maps** for the closest starting appearance or rebuild a set for approximate editing. You can also open the workspace later from **3D Viewport → N → Painter**.
+4. Choose a texture set. Add a **Fill layer**, choose a color, then use **Add black mask** in the mask menu. Paint white to reveal the fill and black to hide it. Alt-click the mask thumbnail to check coverage. Click it normally to resume mask painting.
+5. Click **Done** and use **File → Save As** to save a new `.blend`. The add-on packs edited images before saving. Keep it enabled for layer controls when reopening the file.
+
+The [workspace guide](docs/workspace.md) covers the new dock, 3D and 2D views, shortcuts, layer selection, quick masks and copying masks between sets. The **N → Painter** sidebar also provides the tools described below. If you enable Painter shortcuts, use the dock’s K icon to turn them off before using Blender’s N shortcut.
 
 To start on an existing Blender model without an `.spp`, select a UV mesh and use **New Painter Material** in the Painter sidebar. This assigns a new material to the active slot and starts with the old material’s diffuse color. An existing shader network stays on the old material. Save a copy of your scene first.
 
@@ -183,8 +185,13 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/slot_test.py
 .\test.ps1 -Script tests/snapshot_test.py
 .\test.ps1 -Script tests/screen_test.py
+.\test.ps1 -Script tests/target_test.py
+.\test.ps1 -Script tests/stack_tools_test.py
+.\test.ps1 -Script tests/quick_test.py
+.\test.ps1 -Script tests/gesture_test.py
+.\test.ps1 -Script tests/tool_test.py
 ```
 
-To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. Use `tests/binding_import_test.py` for manual slot matching and color picking on a shifted copy, and `tests/snapshot_import_test.py` to compare eight baked channels across reloads. No project files are distributed.
+To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. Use `tests/binding_import_test.py` for manual slot matching and color picking on a shifted copy, and `tests/snapshot_import_test.py` to compare eight baked channels across reloads. Use `tests/import_workspace_test.py` for import-time reconstruction and UV diagnostics, and `tests/parity_test.py` to compare saved and rebuilt channels on occupied UVs. No project files are distributed.
 
 Independent project. See [credits and references](io_scene_spp/CREDITS.txt).
