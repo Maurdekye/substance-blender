@@ -2,9 +2,11 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.19.4 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.20.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.19.4/substance-blender-0.19.4.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+**New in 0.20** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
+
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.20.0/substance-blender-0.20.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 **Upgrading from 0.18 or earlier?** Save any current edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original project into a new scene to pick up the corrected opacity and folder data. Previously saved scenes retain their packed images.
 
@@ -15,6 +17,7 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 3. Keep **Open Painter workspace**, **Saved maps** and **Start painting** enabled. A separate workspace opens with the model framed and a transparent paint layer above the saved result. Select a texture set on the right and start painting on the model.
 4. To recolor a detail, Ctrl-drag a material from the shelf onto the model. This adds a new fill with a black mask. Brush with **Reveal** or **Hide**. To inspect the coverage, Alt-click the mask thumbnail.
 5. Use the save icon above the layer stack to save a new `.blend`. The add-on packs edited images before saving. Keep it enabled for layer controls when you reopen the scene.
+6. To make a separate project, choose **Export ▾ → Painter project (.spp)**. Keep **Editable layers** for supported edits or use **Combined appearance** to bake the result.
 
 **Test a brush.** Choose **Brushes → Stitch**. Right-click the model and sketch in the test pad. Adjust spacing and size, then click **Save brush**. Choose **Stencils → Paw**. Click the paw name on the canvas, open **Position** and drag the center. Click **Done** and paint through it. Hold **N** to bypass the stencil for a stroke. [Brush and stencil controls](docs/workspace.md#brush-stencil-or-decal)
 
@@ -44,7 +47,7 @@ The [workspace guide](docs/workspace.md) covers the shelf, 3D and UV views, laye
 | Paint, mask or add materials | Create Blender layers above the imported maps. Use a shared stroke to paint several material channels together. |
 | Change original Painter layers | **Rebuild Original Layers** reconstructs supported layers, masks and marks with editable Blender controls. Generators, effects, brush strokes, filters and blend modes can differ. |
 | Keep an existing avatar rig | Choose **Active mesh • matching slots** and check the UVs. The embedded project mesh has no rig or animation. |
-| Share the result | Save the editable project as a `.blend`, export texture maps or bake a lighter material. `.spp` export is unavailable. |
+| Share the result | Save an editable `.blend`, [export a new .spp](docs/project-copy.md), export texture maps or bake a lighter material. |
 
 Only a subset of project encodings has been tested. Try a copy of your project first. The [format notes and measurements](docs/format.md) explain what has been verified and where reconstruction is approximate.
 

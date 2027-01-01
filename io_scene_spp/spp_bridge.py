@@ -1,0 +1,444 @@
+"""Translate Blender layers to native project operations. Keep untouched sources intact."""
+from hashlib import sha256
+import json
+
+import numpy as np
+
+from . import exporter, folders, graph, mask_tools, modes, project, projection
+
+
+class CombinedRequired(ValueError):
+    """An edit that cannot be represented by the current layer writer."""
+
+
+def image_id(image):
+    if image is None:
+        return ""
+    if image.packed_file and not image.is_dirty:
+        return sha256(image.packed_file.data).hexdigest()
+    return sha256(projection.rgba(image)).hexdigest()
+
+
+def plain(value):
+    if isinstance(value,(str,float,bool,int)):
+        return value
+    return list(value)
+
+
+def state(layer):
+    result = dict(name=layer.name,visible=layer.visible,opacity=layer.opacity,
+                  mask=image_id(layer.mask),mask_on=layer.use_mask,invert=layer.invert,
+                  steps=len(layer.masks),coverage=image_id(layer.coverage),stroke=layer.use_coverage,
+                  adjustments={})
+    if layer.mask and layer.masks:
+        result["steps"] = sha256(mask_tools.coverage(layer)).hexdigest()
+    for prop in layer.bl_rna.properties:
+        key = prop.identifier
+        if (key in ("adjust","hue","saturation","value") or
+                key.startswith(("light_","finish_"))):
+            value = getattr(layer,key)
+            result["adjustments"][key] = image_id(value) if prop.type=="POINTER" else plain(value)
+    for key,*_ in graph.CHANNEL_INFO:
+        result[key] = dict(value=plain(getattr(layer,key)),enabled=getattr(layer,"use_"+key),
+                           blend=layer.blend if key=="color" else getattr(layer,"blend_"+key),
+                           opacity=getattr(layer,"opacity_"+key),
+                           image=image_id(layer.paint if key=="color" else getattr(layer,"map_"+key)),
+                           coverage=image_id(getattr(layer,"cover_"+key,None)))
+    return result
+
+
+def remember(layer,row):
+    """Record the actual imported approximation, including placeholders."""
+    layer["spp_origin"] = row["source_uid"]
+    layer["spp_initial"] = json.dumps(state(layer),separators=(",",":"))
+
+
+def resize(values,shape):
+    if values.shape==shape:
+        return values
+    h,w = shape
+    src = values[:,:,None]
+    result = np.empty(shape,np.float32)
+    x = (np.arange(w)+.5)/w
+    for y in range(0,h,128):
+        rows = result[y:y+128]
+        v = (np.arange(y,y+len(rows))+.5)/h
+        uv = np.stack(np.meshgrid(x,v),axis=2).reshape(-1,2)
+        rows[:] = projection.sample(src,uv).reshape(rows.shape)
+    return result
+
+
+def mask_values(layer,extra=None):
+    mask = None
+    if layer.mask:
+        mask = mask_tools.coverage(layer)
+        if layer.invert:
+            mask = 1.-mask
+    if layer.coverage and layer.use_coverage:
+        if layer.mask and not layer.use_mask:
+            raise CombinedRequired("Separate disabled mask and active strokes")
+        coverage = projection.rgba(layer.coverage)[:,:,0]
+        mask = coverage if mask is None else mask*resize(coverage,mask.shape)
+    if extra is not None:
+        if layer.mask and not layer.use_mask:
+            raise CombinedRequired("Disabled mask and shared paint alpha")
+        mask = extra if mask is None else mask*resize(extra,mask.shape)
+    return mask
+
+
+def adjust_bitmap(values,key,directx):
+    if key=="height":
+        return values*.5+.5
+    if key=="normal" and directx:
+        values = values.copy()
+        values[:,:,1] = 1.-values[:,:,1]
+    return values
+
+
+def blend_mode(name):
+    if name=="MIX":
+        return 25
+    for code,mode in modes.LAYER.items():
+        if mode==name:
+            return code
+    raise CombinedRequired("Unsupported blending mode "+name)
+
+
+def blend_records(factory,records,flag,opacity,mode):
+    remaining = []
+    previous = 25
+    for old in records:
+        bits = old["channelTypes"]
+        if bits & flag:
+            previous = old["blendingMode"]
+            if bits!=flag:
+                remaining.append(dict(old,channelTypes=bits & ~flag))
+        else:
+            remaining.append(old)
+    remaining.append(factory.blending(flag,opacity,previous if mode is None else blend_mode(mode)))
+    return remaining
+
+
+def edit_uniform(record,factory,flag,value,on):
+    stack = record.get("actions")
+    actions = project.direct_actions(record)
+    choices = [(index,act) for index,act in enumerate(actions)
+               if act["_class"]=="DataActionFill" and act.get("enabled",True)]
+    if len(choices)!=1:
+        raise CombinedRequired("This edit needs a single fill source")
+    index,fill = choices[0]
+    sources = list(fill["sources"])
+    matches = [i for i,s in enumerate(sources) if s.get("channelTypes",0)&flag]
+    bits = fill["channelTypes"]
+    if on:
+        if not matches:
+            sources.append(factory.uniform(flag,value))
+        elif (len(matches)==1 and sources[matches[0]]["_class"]=="DataSourceUniform" and
+              sources[matches[0]]["channelTypes"]==flag):
+            rgb = tuple(value) if isinstance(value,list) else (value,)*3
+            sources[matches[0]] = dict(sources[matches[0]],color=rgb)
+        else:
+            raise CombinedRequired("This channel comes from a generator or bitmap")
+        bits |= flag
+    else:
+        bits &= ~flag
+    items = list(actions)
+    items[index] = dict(fill,sources=sources,channelTypes=bits)
+    record["actions"] = dict(stack,items=items)
+
+
+def is_unit_fill(action):
+    if action.get("projection")!=0:
+        return False
+    transform = action.get("uvTransformation") or action.get("uvTransformation0") or {}
+    scale = transform.get("scaleFactors",transform.get("scale",(1.,1.)))
+    return (tuple(scale)==(1.,1.) and tuple(transform.get("translation",(0.,0.)))==(0.,0.)
+            and not transform.get("rotation",0.))
+
+
+def bitmap_values(layer,key,dx,paint,separate):
+    """Use an image's own alpha for channels with independent stroke coverage."""
+    values = paint if key=="color" else None
+    if key!="color" and getattr(layer,"map_"+key):
+        rgba = projection.rgba(getattr(layer,"map_"+key))
+        values = rgba[:,:,:3] if key in ("normal","glow") else rgba[:,:,0]
+    alpha = None
+    if separate and key!="color":
+        cover = getattr(layer,"cover_"+key)
+        if cover:
+            alpha = projection.rgba(cover)[:,:,0]
+        elif paint is not None:
+            alpha = paint[:,:,3]
+    if alpha is None:
+        return adjust_bitmap(values,key,dx) if values is not None else None
+    if values is None:
+        val = np.asarray(plain(getattr(layer,key)),np.float32)
+        if key=="glow":
+            val = np.where(val<=.0031308,12.92*val,1.055*val**(1/2.4)-.055)
+        values = np.broadcast_to(val,(*alpha.shape,3))
+    values = adjust_bitmap(values,key,dx)
+    result = np.empty((*values.shape[:2],4),np.float32)
+    result[:,:,:3] = values if values.ndim==3 else values[:,:,None]
+    result[:,:,3] = resize(alpha,values.shape[:2])
+    return result
+
+
+def replace_image(record,copy,flag,key,pixels):
+    """Replace one ordinary UV bitmap or uniform input without changing its layer ID."""
+    actions = project.direct_actions(record)
+    found = [(i,a) for i,a in enumerate(actions)
+             if a["_class"]=="DataActionFill" and a.get("enabled",True)]
+    if len(found)!=1 or not is_unit_fill(found[0][1]):
+        raise CombinedRequired("Repainted projection, generated material or stroke action")
+    index,fill = found[0]
+    sources = list(fill["sources"])
+    matches = [i for i,s in enumerate(sources) if s.get("channelTypes",0)&flag]
+    if len(matches)>1:
+        raise CombinedRequired("Overlapping image inputs")
+    if matches:
+        previous = sources[matches[0]]
+        if (previous["_class"] not in {"DataSourceBitmap","DataSourceUniform"} or
+                previous["channelTypes"]!=flag):
+            raise CombinedRequired("Repainted filter or multi-channel input")
+    url = copy.assets.add(pixels,high=key in ("normal","height"))
+    replacement = copy.layers.bitmap(flag,url)
+    if matches:
+        replacement["uid"] = previous["uid"]
+        if previous.get("bitmap"):
+            replacement["bitmap"]["uid"] = previous["bitmap"]["uid"]
+        sources[matches[0]] = replacement
+    else:
+        sources.append(replacement)
+    items = list(actions)
+    items[index] = dict(fill,sources=sources,channelTypes=fill["channelTypes"]|flag)
+    record["actions"] = dict(record["actions"],items=items)
+
+
+class Stack:
+    """Build one texture set. Nothing is assigned to its document until it succeeds."""
+    def __init__(self,copy,mat):
+        self.copy = copy
+        self.factory = copy.layers
+        self.mat = mat
+        self.uid = int(mat.spp_uid)
+        self.original = copy.stack(self.uid)["stack"]["items"]
+        self.rows = {str(r["uid"]):r for _,r in project.walk(self.original)}
+        self.channels = copy.channels(self.uid)
+        self.other_tiles = copy.other_tiles(self.uid)
+        self.dirty = set()
+        self.used = set()
+        self.added = 0
+        self.modified = 0
+        self.rebuilt = False
+        self.dx = copy.normals==0
+
+    def mark_all(self):
+        self.dirty.update(self.channels.intersection(graph.CHANNELS))
+
+    def mask(self,layer,extra=None):
+        values = mask_values(layer,extra)
+        if values is None:
+            return None
+        return self.factory.mask(self.copy.assets.add(values))
+
+    def existing(self,layer,children):
+        uid = layer.get("spp_origin")
+        if not uid or uid not in self.rows or not layer.get("spp_initial"):
+            raise CombinedRequired("An imported layer is missing its source identifier")
+        if uid in self.used:
+            raise CombinedRequired("Duplicate of an imported layer")
+        self.used.add(uid)
+        result = self.rows[uid].copy()
+        baseline = json.loads(layer["spp_initial"])
+        now = state(layer)
+        if children is not None:
+            result["subStack"] = dict(result["subStack"],items=children)
+        if baseline==now:
+            return result
+        if self.other_tiles:
+            excluded = {tuple(t["value"]) for t in result.get("enabledUVTileList",())}
+            if not (result.get("enabledGeometryMask") and result.get("geometryMaskType")==0
+                    and result.get("enabledUVTileDefault") and set(self.other_tiles)<=excluded):
+                raise CombinedRequired("A source layer also affects other UV tiles")
+        self.modified += 1
+        if baseline["name"]!=now["name"]:
+            result["label"] = layer.name
+        if baseline["visible"]!=now["visible"]:
+            result["enabled"] = layer.visible
+            self.mark_all()
+        if baseline["adjustments"]!=now["adjustments"]:
+            raise CombinedRequired("Edited procedural material or color filter")
+        if any(baseline[k]!=now[k] for k in ("mask","invert","steps","coverage","stroke")):
+            result["maskActions"] = self.mask(layer)
+            result["maskInitial"] = 0 if result["maskActions"] else 1
+            self.mark_all()
+        if baseline["mask_on"]!=now["mask_on"] or result.get("maskActions") and not baseline["mask"]:
+            result["maskEnabled"] = layer.use_mask
+            self.mark_all()
+        separate = any(getattr(layer,"cover_"+k) for k,*_ in graph.CHANNEL_INFO[1:])
+        for key,_,flag,*_ in graph.CHANNEL_INFO:
+            base,cur = baseline[key],now[key]
+            changed = base["image"]!=cur["image"] or base["coverage"]!=cur["coverage"]
+            if changed and cur["enabled"] and (cur["image"] or cur["coverage"]):
+                paint = projection.rgba(layer.paint) if layer.paint else None
+                pixels = bitmap_values(layer,key,self.dx,paint,separate)
+                if pixels is None:
+                    raise CombinedRequired("Changed stroke channel")
+                replace_image(result,self.copy,flag,key,pixels)
+                self.dirty.add(flag)
+            elif changed or base["enabled"]!=cur["enabled"] or base["value"]!=cur["value"]:
+                value = cur["value"]
+                if key=="normal" and self.dx:
+                    value[1] = 1.-value[1]
+                edit_uniform(result,self.factory,flag,value,cur["enabled"])
+                self.dirty.add(flag)
+            mode = cur["blend"] if base["blend"]!=cur["blend"] else None
+            if (mode or cur["opacity"]!=base["opacity"] or
+                    (flag in self.channels and baseline["opacity"]!=now["opacity"])):
+                result["perChannelBlending"] = blend_records(self.factory,result["perChannelBlending"],
+                    flag,layer.opacity*cur["opacity"],mode)
+                self.dirty.add(flag)
+        return result
+
+    def new(self,layer,children):
+        if layer.adjust or layer.finish_tile or layer.light_normals:
+            raise CombinedRequired("A procedural finish or adjustment needs baking")
+        separate = any(getattr(layer,"cover_"+k) for k,*_ in graph.CHANNEL_INFO[1:])
+        paint = projection.rgba(layer.paint) if layer.paint else None
+        if paint is not None and not separate and not paint[:,:,3].any() and not layer.folder:
+            return None
+        flags = [item for item in graph.CHANNEL_INFO if (item[2] in self.channels
+                 if layer.folder else getattr(layer,"use_"+item[0]))]
+        if not flags and not layer.folder:
+            return None
+        extra = None
+        if not separate and paint is not None and (len(flags)>1 or not layer.use_color):
+            extra = paint[:,:,3]
+            paint = paint[:,:,:3]
+        mask = self.mask(layer,extra)
+        sources,blends = [],[]
+        for key,_,flag,*_ in flags:
+            if not layer.folder:
+                pixels = bitmap_values(layer,key,self.dx,paint,separate)
+                if pixels is not None:
+                    url = self.copy.assets.add(pixels,high=key in ("normal","height"))
+                    sources.append(self.factory.bitmap(flag,url))
+                else:
+                    value = plain(getattr(layer,key))
+                    if key=="normal" and self.dx:
+                        value[1] = 1.-value[1]
+                    sources.append(self.factory.uniform(flag,value))
+                self.dirty.add(flag)
+            mode = layer.blend if key=="color" else getattr(layer,"blend_"+key)
+            strength = layer.opacity*getattr(layer,"opacity_"+key)
+            if (key=="height" and mode=="ADD" or key=="normal" and mode=="RNM") and strength==1.:
+                continue
+            if mode!="MIX" or strength!=1.:
+                blends.append(self.factory.blending(flag,strength,blend_mode(mode)))
+        self.added += 1
+        output = self.factory.layer(layer.name,sources,children=children,enabled=layer.visible,
+                                    blends=blends,mask=mask,mask_enabled=layer.use_mask)
+        if self.other_tiles:
+            self.factory.restrict_tiles(output,self.other_tiles)
+        return output
+
+    def branch(self,first,last,depth):
+        if depth>32:
+            raise CombinedRequired("Too many nested folders")
+        layers = self.mat.spp_layers
+        i = first
+        items = []
+        while i<last:
+            layer = layers[i]
+            if layer.depth!=depth:
+                raise CombinedRequired("Invalid folder depth")
+            end = folders.end(layers,i) if layer.folder else i+1
+            if layer.source=="REBUILD":
+                if self.rebuilt or depth:
+                    raise CombinedRequired("Nested or repeated reconstruction")
+                self.rebuilt = True
+                if layer.visible:
+                    if (layer.mask or layer.opacity!=1. or layer.adjust or
+                            (layer.retain_detail and (layer.reference or any(
+                                getattr(layer,"reference_"+k,None) for k,*_ in graph.CHANNEL_INFO)))):
+                        raise CombinedRequired("Adjusted reconstruction or saved detail matching")
+                    items.extend(reversed(self.branch(i+1,end,depth+1)))
+                else:
+                    items.extend(reversed(self.original))
+            else:
+                children = self.branch(i+1,end,depth+1) if layer.folder else None
+                if layer.get("spp_origin") or layer.source=="RECOVERED":
+                    rec = self.existing(layer,children)
+                elif layer.source=="OTHER":
+                    raise CombinedRequired("Additional source stack on another set")
+                else:
+                    rec = self.new(layer,children)
+                if rec is not None:
+                    items.append(rec)
+            i = end
+        return items[::-1]
+
+    def translate(self):
+        result = self.branch(0,len(self.mat.spp_layers),0)
+        if not self.rebuilt:
+            result = self.original+result
+        else:
+            # Layer additions, deletions and reordering also change the result.
+            before = [(depth,r["uid"]) for depth,r in project.walk(self.original)]
+            after = [(depth,r["uid"]) for depth,r in project.walk(result) if str(r["uid"]) in self.rows]
+            if before!=after:
+                if self.other_tiles:
+                    raise CombinedRequired("Moving source layers affects other UV tiles")
+                self.mark_all()
+        return result
+
+
+def export_set(context,copy,mat,combined,size):
+    uid = int(mat.spp_uid)
+    stack = copy.stack(uid)["stack"]
+    original = stack["items"]
+    size = int(mat.spp_size) if size=="AUTO" else int(size)
+    size = min(size,4096)
+    if combined:
+        flags = copy.channels(uid).intersection(graph.CHANNELS)
+        for layer in mat.spp_layers:
+            if not layer.folder:
+                flags.update(flag for key,_,flag,*_ in graph.CHANNEL_INFO if getattr(layer,"use_"+key))
+        if not flags:
+            raise ValueError("No supported Painter channels to bake")
+        result = []
+        other_tiles = copy.other_tiles(uid)
+        if original:
+            previous = copy.layers.layer("Before Blender",children=original,enabled=bool(other_tiles))
+            if other_tiles:
+                copy.layers.restrict_tiles(previous,[(0,0)])
+            result.append(previous)
+        sources = []
+        added,modified = 1,0
+    else:
+        converter = Stack(copy,mat)
+        result = converter.translate()
+        flags = converter.dirty
+        added,modified = converter.added,converter.modified
+    if flags:
+        copy.add_channels(uid,flags)
+        with exporter.baker(context,mat,size) as read:
+            for key,_,flag,*_ in graph.CHANNEL_INFO:
+                if flag not in flags:
+                    continue
+                values = read(key)
+                if key=="normal" and copy.normals==0:
+                    values[:,:,1] = 1.-values[:,:,1]
+                copy.views.update(uid,flag,values)
+                if combined:
+                    pixels = adjust_bitmap(values,key,False)
+                    url = copy.assets.add(pixels,high=key in ("height","normal"))
+                    sources.append(copy.layers.bitmap(flag,url))
+                del values
+        if combined:
+            output = copy.layers.layer("Blender appearance",sources)
+            if other_tiles:
+                copy.layers.restrict_tiles(output,other_tiles)
+            result.append(output)
+    stack["items"] = result
+    return added,modified,len(flags)

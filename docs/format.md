@@ -1,6 +1,6 @@
 # Importer notes and validation
 
-This is a read-only implementation for a subset of Painter projects. No Adobe SDK or official specification of the complete project contents was used. Adobe’s [scripting interface](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/project) runs inside Painter. This add-on uses only project data and Blender’s bundled Python and NumPy.
+This add-on reads a subset of Painter projects. The [experimental project writer](project-copy.md) only creates new files. No Adobe SDK or official specification of the complete project contents was used. Adobe’s [scripting interface](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/project) runs inside Painter. This add-on uses only project data and Blender’s bundled Python and NumPy.
 
 ## Observed in sample files
 
@@ -36,11 +36,22 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.19.4.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.20.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/brush_gui.py -- --brush-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/stencil_gui.py -- --stencil-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Project copies
+
+The source remains open for reading throughout export. The add-on compares the imported document digest against the chosen original. The writer rejects an unknown layout or a document it cannot decode and serialize back to the same bytes. Tested document revisions are 68, 78, 80, 81, 82 and 91. One revision 81 file used an all-ones encoding marker. The class table, object length, root type and class count matched, including a byte-identical document rewrite. Other unknown revisions with that marker are rejected.
+
+The [archive writer](../io_scene_spp/archive_write.py) emits a version-zero HDF5 superblock, byte datasets, local heaps, symbol tables and B-trees. It retains untouched datasets and recreates their physical layout. Changed byte streams receive a MurmurHash3 x64/128 consistency attribute using the observed project convention. An untouched export copies the complete original byte stream instead. Before publishing any file the add-on reopens the temporary output, checks its hierarchy, compares new payloads and original checksum attributes, and parses the document again. It publishes the copy only if the requested filename remains available.
+
+The [layer writer](../io_scene_spp/spp_layers.py) retains each document’s field definitions and learns new class descriptions from the layouts observed for that revision. It allocates fresh object IDs, encodes fills and folders, and creates bitmap records in the resource table. Images are stored top down. Saved channel maps are stored bottom up. New image version names and map index tokens identify local data. The exact values that Painter would generate are unknown. Painter might invalidate cached previews, evaluate layers differently or reject the copy. Live application verification is pending.
+
+The [round-trip tests](testing.md#project-round-trips) distinguish local import, byte preservation, independent HDF5 checks and a comparison rendered in Painter. The Painter comparison requires two runs on a trusted installation. A successful local test covers only the file and Blender behavior.
 
 ## Validation for v0.19.4
 
@@ -60,7 +71,7 @@ The stencil uses a separate screen-space guide behind the controls. A shader fai
 
 [Coverage check](../tests/tip_stack_test.py). In the paired local tool a half-strength tip through a half-strength screen stencil gave about 25% coverage at full flow and 12.5% at half flow in 3D and 2D. A displaced stencil blocked the mark. The alpha eraser initially squared the combined input, so that tool uses separate square-root textures and adjusts the Blender strength. These checks cover constant single dabs. Edge interpolation, falloff, pressure and overlapping dabs can differ. The sketch pad illustrates the settings with a synthetic stroke and an approximate taper. Blender’s native texture brush determines the final pixels. Separate stroke opacity, object-relative radius, tangent wrapping and the complete Painter brush engine are outside this test.
 
-[Additional project check](../tests/compat_test.py). Eight further documents, five with the new numbering, opened at 256 px. Across 13 assigned materials Blender packed 42 supported maps and reconstructed 214 source rows. Four materials in two projects had no cached maps. The test checks channel identity, image dimensions, finite data and row counts. It does not compare images against a live Painter session. An intentionally unsupported document version of 4294967295 was rejected. The additional files are private test data.
+[Additional project check](../tests/compat_test.py). Eight further documents, five with the new numbering, opened at 256 px. Across 13 assigned materials Blender packed 42 supported maps and reconstructed 214 source rows. Four materials in two projects had no cached maps. The test checks channel identity, image dimensions, finite data and row counts. It does not compare images against a live Painter session. Version 0.19.4 rejected one file whose encoding marker was 4294967295. The revision 81 case is described above. The additional files are private test data.
 
 No hardware tablet or other graphics driver was tested. In a separate diagnostic, quitting during stencil painting sometimes reported one unreleased 512-byte GLTexture. A factory-startup test without the add-on reproduced the same message.
 

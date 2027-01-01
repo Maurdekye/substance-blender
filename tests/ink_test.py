@@ -50,7 +50,7 @@ def bake(mat):
 
 def check(a):
     y=128
-    for key, expected in (("rough",[.2,.5,.82,.5]),("height",[-.4,0.,.3,0.]),("metal",[.6,0.,0.,0.])):
+    for key, expected in (("rough",[.2,.3,.82,.3]),("height",[-.4,0.,.3,0.]),("metal",[.6,0.,0.,0.])):
         samples=a[key][y,[32,96,160,224]]
         assert np.allclose(samples,expected,atol=.008),(key,samples,expected)
     c=a["color"][y,[32,96,160,224]]
@@ -71,13 +71,18 @@ assert layer.cover_height and layer.cover_rough and layer.cover_metal
 assert not layer.map_metal and abs(layer.metal-.6)<.001
 a=bake(mat)
 check(a)
+# Rebuilt Painter rows resolve uncovered roughness against .3. The
+# underlying Blender material without a saved roughness map still uses .5.
+mat.spp_layers[0].visible=False
+assert np.max(np.abs(bake(mat)["rough"]-.5))<.001
+mat.spp_layers[0].visible=True
 assert bpy.ops.spp.channel(channel="rough",action="COVER")=={"FINISHED"}
 assert bpy.context.tool_settings.image_paint.canvas==layer.cover_rough
 assert targets.current(mat)[2]
 assert bpy.ops.spp.edit(action="EXIT")=={"FINISHED"}
 layer.mask=graph.make_image("Mask",256,0.)
 b=bake(mat)
-assert np.max(np.abs(b["height"]))<.001 and np.max(np.abs(b["rough"]-.5))<.001
+assert np.max(np.abs(b["height"]))<.001 and np.max(np.abs(b["rough"]-.3))<.001
 layer.mask=None
 path=str(root/"work"/"ink.blend")
 bpy.ops.wm.save_as_mainfile(filepath=path,check_existing=False)
@@ -94,7 +99,7 @@ check(bake(mat))
 # Channel erasure preserves base color and the untouched metallic value.
 mat,layer=new_material([red,mark(.125,128,erase=True)])
 a=bake(mat)
-assert a["color"][128,32,0]>.99 and abs(a["rough"][128,32]-.5)<.005
+assert a["color"][128,32,0]>.99 and abs(a["rough"][128,32]-.3)<.005
 assert abs(a["metal"][128,32]-.6)<.005
 mat,layer=new_material([data])
 assert not layer.paint and not layer.use_color and layer.cover_height and layer.use_height

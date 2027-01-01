@@ -15,19 +15,12 @@ args = sys.argv[sys.argv.index("--")+1:]
 folder = root/args[0] if args else root/"samples"
 paths = sorted(folder.glob("*.spp"))
 assert bpy.app.background and paths,"Supply a folder of test copies"
-count = indexed = rejected = maps = rows = slots = uncached = 0
+count = indexed = maps = rows = slots = uncached = 0
 
 for number,path in enumerate(paths):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     with archive.open_project(path) as a:
-        try:
-            doc = project.load(a)
-        except ValueError as exc:
-            # Explicit opt-in for a corpus with an intentionally unsupported version.
-            if "--future" not in args or str(exc)!="Unsupported Painter document version 4294967295":
-                raise
-            rejected += 1
-            continue
+        doc = project.load(a)
         assert bpy.ops.import_scene.painter_spp(filepath=str(path),size="256")=={"FINISHED"}
         obj = bpy.context.active_object
         assert obj.type=="MESH" and obj.data.polygons and obj.data.uv_layers
@@ -65,5 +58,5 @@ for number,path in enumerate(paths):
 
 assert count
 addon.unregister()
-print("PASS projects",count,"indexed",indexed,"future",rejected,"materials",slots,
+print("PASS projects",count,"indexed",indexed,"materials",slots,
       "without maps",uncached,"packed",maps,"source rows",rows)

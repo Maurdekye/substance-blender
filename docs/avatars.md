@@ -99,3 +99,7 @@ Select the rebuilt paint row and choose **Separate Recorded Paint** in Object Mo
 Use **File → Save As** for the editable project. Reopen it with the add-on enabled for layer controls. Use **Export Texture Maps → Avatar textures** for base color with opacity, metallic with smoothness, normal, ambient occlusion and emission. Select **All Painter materials on object** for multiple slots. Try 8 px of padding to reduce color bleed at UV seams. Check normal orientation in the destination shader.
 
 The editor works on a single UV tile. An import without cached maps may start as a solid color. In that case, inspect the original stack and try rebuilding. Some effects, geometry and brush marks may not be recoverable. Keep the original `.spp` as the source of record.
+
+## Hand off an avatar
+
+Keep the rigged master in a `.blend`. To share the paint work on an imported project, choose **Export ▾ → Painter project (.spp)** and save a new copy. This keeps the original project mesh. Blender rig and geometry edits stay in Blender. The project writer is experimental. Verify in the receiving application before relying on the file. See [Save a new Painter project](project-copy.md).

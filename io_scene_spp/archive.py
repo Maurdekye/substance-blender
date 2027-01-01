@@ -76,7 +76,7 @@ class Archive:
             else:
                 yield key, child
 
-    def group(self, addr):
+    def group(self, addr, strict=False):
         table = dict(self.messages(addr)).get(17)
         if table is None:
             raise ValueError("Expected an HDF5 symbol table")
@@ -93,6 +93,8 @@ class Archive:
                 self.step()
                 offset, obj, cache = struct.unpack("<QQI", self.read(node+8+40*j, 20))
                 if cache not in (0, 1):
+                    if strict:
+                        raise ValueError("Cannot export groups containing links")
                     continue
                 pos = start + offset
                 end = self.buf.find(b"\0", pos, min(pos+4096, start+length))

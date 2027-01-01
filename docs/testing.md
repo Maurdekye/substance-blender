@@ -3,6 +3,7 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/project_write_test.py
 .\test.ps1 -Script tests/action_test.py
 .\test.ps1 -Script tests/stencil_view_test.py
 .\test.ps1 -Script tests/brush_settings_test.py
@@ -64,8 +65,44 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/topology_test.py
 ```
 
-To check a folder of .spp copies, run `.\test.ps1 -Script tests/compat_test.py -Inputs 'samples'`. It checks material IDs, channel numbering and placement, finite packed pixels, original row counts and editable rebuilds at 256 px. For a corpus that includes an intentionally unsupported document version 4294967295, add `,'--future'` after the folder name. Other read errors fail the test.
+To check a folder of .spp copies, run `.\test.ps1 -Script tests/compat_test.py -Inputs 'samples'`. It checks material IDs, channel numbering and placement, finite packed pixels, original row counts and editable rebuilds at 256 px. Every project should open. Use copies of trusted files and keep them outside the repository’s tracked files.
 
 To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. Use `tests/binding_import_test.py` for manual slot matching and color picking on a shifted copy, and `tests/snapshot_import_test.py` to compare eight baked channels across reloads. Use `tests/import_workspace_test.py` for import-time reconstruction and UV diagnostics, and `tests/parity_test.py` to compare saved and rebuilt channels on occupied UVs. Add `-Inputs '--correct'` to the latter to check saved-detail correction. Use `tests/surface_import_test.py` to check supported tiled materials and `tests/polygon_import_test.py` for restored faces, UVs and part IDs. Use `tests/pattern_import_test.py` to measure preview, regeneration and occupied UV changes on 1024 px masks. Use `tests/smart_import_test.py` to apply seam and fade presets and count visible pixels per set. Use `tests/region_import_test.py` to check region selection, quad connectivity, first-tile coverage and mask writes on each set. No project files are distributed.
 
 For interactive studio and preview checks, see [Blender window tests](format.md#blender-window-tests).
+
+## Project round trips
+
+Use local, trusted copies in a project folder. The command below tests every distinct file in the folder. It compares SHA-256 values to detect duplicates. An error stops the run. Use a new directory for each retained set of cases. Allow room for two permanent copies of each project plus temporary working files.
+
+```powershell
+.\test.ps1 -Script tests/project_copy_test.py -Inputs 'samples','--cases=work/cases'
+.\test.ps1 -Script tests/compare_projects.py -Inputs 'work/cases','--local-only'
+python -B tests/verify_spp.py work/cases
+```
+
+- [Project copy](../tests/project_copy_test.py) imports the scene at 256 px, saves an unmodified copy and verifies exact file equality, checks refusal to overwrite and validates the source identity. It paints a fixed asymmetric RGBA patch, cuts out a rectangle with a mask, saves a Blender scene, reopens it and writes both project modes. The test reimports the copies, compares pixels to the pre-export bake, inspects the original rows and re-edits the exported stamp. It also verifies the input checksum and the cached payloads on other UV tiles. With `--cases`, an available single-tile material is selected for comparison. Run again without that option to test the default material, including a multi-tile case.
+- [Channel and layer editing](../tests/project_layer_test.py) accepts one or more local project filenames with `-Inputs`. It tests nesting, editing the reopened bitmap, changing the original uniform values, 16-bit height and normal images, mask effects, separate stroke coverage and stable layer IDs across a Blender save and reload.
+- [Independent HDF5 validation](../tests/verify_spp.py) uses separate Python with h5py and NumPy. It compares original payloads in 4 MiB strips, checks added resources and their references, and inspects the document tree with the add-on’s own decoder. After removing the new layer, the document must equal the source. This fixed test expects a material with a Base Color channel.
+- [Image comparison](../tests/compare_projects.py) with `--local-only` checks the embedded paint, mask and current preview against the input and the Blender bake. It never substitutes a local result for a missing Painter reference.
+
+### Optional Painter comparison
+
+Use a trusted, licensed Painter installation with the Python layer stack API. No Painter component is needed to use the add-on. Keep all case files private. Start from a closed project, use the absolute path of the [reference script](../tests/painter_reference.py) and choose one generated case directory containing `case.json`. In Painter’s Python console, run the following with those paths filled in.
+
+```python
+import runpy
+reference = runpy.run_path(r"<absolute path to tests/painter_reference.py>")["run"]
+case = r"<absolute path to one case directory>"
+reference(case)
+```
+
+Wait for the saved comparison message. Inspect the disposable working project, then close it without saving. Run `reference(case, check_export=True)` with no other project open. The first invocation uses a separate copy of the original and applies the same paint and mask through Painter’s [fill layer](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/layerstack-module/layers-and-effects/fill) and [resource APIs](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/resource). The second opens a copy of Blender’s output without adding another layer. Both [render the same channel](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/export) and [save a separate project](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/project). Each requires a fresh output subdirectory.
+
+After both runs, close the disposable project and run the following command with the case’s actual directory. Use the parent folder once all cases have both references.
+
+```powershell
+.\test.ps1 -Script tests/compare_projects.py -Inputs 'work/cases/<case directory>'
+```
+
+This compares layer order, labels, visibility, masks, embedded images and 256 px Base Color. The pixel check allows one 8-bit level per component. It reports the mean, 95th percentile and maximum absolute difference before asserting. The encoded file bytes may differ because Painter can change internal IDs, metadata and storage layout. This reference procedure has not yet been run in Painter.

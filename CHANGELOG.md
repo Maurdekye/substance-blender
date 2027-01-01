@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.20.0
+
+- Add experimental **Export ▾ → Painter project (.spp)** for imported projects. Existing files are never replaced. Keep your original and a working Blender scene. Painter application compatibility remains unverified.
+- Keep source layers and supported edits, or bake the current channels into a fill above a folder containing the originals. Save paint, masks and decals as embedded bitmaps. Restore per-channel images and coverage on reimport.
+- Read an additional revision 81 class-table layout, honor origin-tile mask exceptions and match the roughness background used by the saved maps when rebuilding.
+- Open studio menus on button release so opening one near the window edge cannot accidentally trigger its first command.
+- Add [paired project tests](docs/testing.md#project-round-trips) for a fixed edit, independent HDF5 checking and an optional comparison on a trusted Painter installation.
+
 ## 0.19.4
 
 - Fix an error enabling the add-on in Preferences. Recover from classes that 0.18.0 left registered after an interrupted activation.

@@ -1,5 +1,6 @@
 """Project identity, original layer outline and matched saved channels."""
 from dataclasses import dataclass
+from hashlib import sha256
 from .archive import open_project
 from .document import Document
 from .scene import scene
@@ -16,6 +17,7 @@ class Project:
     normal: int
     version: int
     indexed: bool = False
+    fingerprint: str = ""
 
     def data(self, material, channel):
         return pixels(self.archive.dataset(self.cache[material.uid][channel]))
@@ -87,4 +89,4 @@ def load(archive):
         raise ValueError("Embedded material does not match a texture set")
     indexed = reader.indexed_channels()
     return Project(archive,surfaces,materials,sets,cache_sets(archive,root,indexed),
-                   doc["normalMapSyscoord"], reader.version, indexed)
+                   doc["normalMapSyscoord"], reader.version, indexed, sha256(reader.data).hexdigest())

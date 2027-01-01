@@ -155,6 +155,10 @@ The mask starts with its recorded initial value after unpacking. Use the eye con
 
 The importer doesn’t execute compiled Substance graphs. Smart materials, geometry masks, projection warping, brush-tip shapes, pressure, anchors, lighting effects and Painter’s channel blend rules can differ or be omitted. Large stacks, multi-tile projects and other file variants may fail or be incomplete. The original rig, animation and shape keys are absent from a new mesh.
 
+## Save a project copy
+
+For supported imported projects choose **Export ▾ → Painter project (.spp)**. The experimental writer supports both editable layers and a baked appearance. Keep the original project and the editable Blender scene. Read [Save a new Painter project](project-copy.md) before sharing a result. Live verification in Painter is pending.
+
 ## Export texture maps
 
 In Object Mode, use **Export Texture Maps**, choose an existing directory and select a size. Each set gets a fresh subfolder. Select all eight maps, base color, the selected layer’s combined mask, packed occlusion/roughness/metallic (RGB), metallic with smoothness in alpha, or base color with opacity in alpha. Turn on **All Painter materials on object** for a batch.

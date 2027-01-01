@@ -1,6 +1,7 @@
 """Turn a saved source outline into a switchable, editable layer group."""
 import json
 import bpy
+import numpy as np
 from . import graph, library, replay, effects, patterns, inks, modes, lighting, surface
 
 
@@ -79,6 +80,27 @@ def convert_row(mat,target,row,size):
             painted_channels=inks.apply(target,row,layer,size,commands)
             if not painted_channels and layer.paint is None:
                 notes.append("No paint hits")
+        for ref in row.inputs:
+            if ref.role!="Bitmap" or ref.projection!=0 or not ref.image:
+                continue
+            field = next((key for key,_,flag,*_ in graph.CHANNEL_INFO[1:]
+                          if str(flag)==ref.get("channel")),None)
+            if field is None:
+                continue
+            px = library.map_pixels(ref,size)
+            if field=="height":
+                px[:,:,:3] = px[:,:,:3]*2.-1.
+            if field=="normal" and mat.get("spp_dx"):
+                px[:,:,1] = 1.-px[:,:,1]
+            if np.any(px[:,:,3]<1.):
+                cover = patterns.mask_pixels(px[:,:,3])
+                setattr(layer,"cover_"+field,graph.packed(layer.name+" • "+field+" strokes",cover))
+                px[:,:,3] = 1.
+            image = graph.packed(layer.name+" • "+field,px,color=field=="glow",
+                                 floating=field in ("height","normal"))
+            setattr(layer,"map_"+field,image)
+            setattr(layer,"use_"+field,True)
+            painted_channels+=1
         if layer.paint:
             layer.use_color=True
         elif not row.fill and not layer.map_height and not painted_channels and not layer.finish_tile:
@@ -268,6 +290,9 @@ def build_rows(self,context,rows,spare="",batch=False):
             wm.progress_update(i)
             layer=convert_row(mat,target,row,size)
             layer.original_index=i
+            if not spare and "source_uid" in row:
+                from . import spp_export
+                spp_export.remember(layer,row)
             if spare:
                 report=mat.spp_report
                 layer.original_uid=report.spp_unassigned[report.spp_unassigned_index].uid

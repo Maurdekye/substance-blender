@@ -368,8 +368,10 @@ def project_row(p, context):
         p.button((w-181,8,31,31),"OPEN","Open a Painter project","open",size=18)
         p.button((w-147,8,31,31),"SAVE","Save as a Blender file","save",size=17)
     if w > 148:
-        p.button((w-108,8,95,31),("TOOL","EXPORT"),"Export texture maps    Ctrl Shift E",
-                 "export","Export",accent=True,size=16,text_size=13)
+        p.button((w-108,8,68,31),("TOOL","EXPORT"),"Export texture maps    Ctrl Shift E",
+                 label="Export",accent=True,text_size=13)
+        p.button((w-38,8,26,31),("MENU","export"),"Save a Painter project, Blender scene or texture maps",
+                 "down",accent=True,size=14)
     p.rect(0,46,w,1,BG)
 
 

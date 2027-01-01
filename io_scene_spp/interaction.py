@@ -623,6 +623,12 @@ class SPP_OT_pointer(bpy.types.Operator):
             elif hit.action and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
                 if drag.begin(self,context,event,hit) or shelf_drag.begin(self,context,event,hit):
                     return {"RUNNING_MODAL"}
+                if hit.action[0]=="MENU" and event.type=="LEFTMOUSE" and event.value=="PRESS":
+                    # A menu near the top of the window can land under the
+                    # pointer. Avoid activating its first row on button-up.
+                    self.menu_action = hit.action
+                    context.window_manager.modal_handler_add(self)
+                    return {"RUNNING_MODAL"}
                 if hit.action[0] == "SCROLL":
                     self.scroll = hit.action
                     self.update_scroll(context,y)
@@ -659,6 +665,16 @@ class SPP_OT_pointer(bpy.types.Operator):
                 return {"CANCELLED"}
         if event.type in {"ESC","WINDOW_DEACTIVATE"} or not supported(context):
             return {"CANCELLED"}
+        if getattr(self,"menu_action",None):
+            if event.type=="LEFTMOUSE" and event.value=="RELEASE":
+                data = region(context)
+                hit = drawkit.pick(data.get("hits",()),*local(context,event,data))
+                if hit and hit.action==self.menu_action:
+                    command(context,hit.action,event,hit)
+                return {"FINISHED"}
+            if event.type=="RIGHTMOUSE":
+                return {"CANCELLED"}
+            return {"RUNNING_MODAL"}
         if event.type in {"LEFTMOUSE","RIGHTMOUSE"} and event.value=="RELEASE":
             return {"FINISHED"}
         if event.type=="MOUSEMOVE":

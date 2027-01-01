@@ -61,7 +61,7 @@ def new_mesh(context, title, parts, materials, report, polygons=False):
     return obj
 
 
-def source_rows(mat, data, bitmaps):
+def source_rows(mat, data, bitmaps, directx=False):
     for stack in data["stacks"]:
         for depth, source in walk(stack["stack"]["items"]):
             row = mat.spp_source.add()
@@ -70,6 +70,12 @@ def source_rows(mat, data, bitmaps):
             row.depth = depth
             row.folder = "subStack" in source
             row.enabled = source.get("enabled",True)
+            if (len(data.get("uvTiles",()))>1 and source.get("enabledGeometryMask")
+                    and source.get("geometryMaskType")==0):
+                excluded = any(tuple(t["value"])==(0,0) for t in source.get("enabledUVTileList",()))
+                if excluded==source.get("enabledUVTileDefault",True):
+                    row.enabled = False
+                    row["outside_origin"] = True
             if "uid" in source:
                 row["source_uid"] = str(source["uid"])
             row.masked = bool(source.get("maskActions"))
@@ -126,14 +132,17 @@ def source_rows(mat, data, bitmaps):
                         name,values=effects.settings(value["procedural"])
                         surface.record(row,action,value,name,values)
                         if value["channelTypes"] & action["channelTypes"] & 2:
-                            data=effects.generator(action,value)
-                            if data:
-                                row.height_pattern=json.dumps(data)
+                            generator=effects.generator(action,value)
+                            if generator:
+                                row.height_pattern=json.dumps(generator)
                     if value["_class"]!="DataSourceUniform":
                         continue
                     for key,_,flag,default,_ in graph.CHANNEL_INFO:
                         if value["channelTypes"]==flag and action["channelTypes"] & flag:
-                            row[key] = list(value["color"]) if isinstance(default,tuple) else value["color"][0]
+                            data_value = list(value["color"]) if isinstance(default,tuple) else value["color"][0]
+                            if key=="normal" and directx:
+                                data_value[1] = 1.-data_value[1]
+                            row[key] = data_value
                             row.fill = True
 
 
@@ -172,6 +181,8 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
         before = [set(kind) for kind in owners]
         try:
             report = bpy.data.texts.new("SPP • "+title)
+            report["spp_file"] = str(Path(path).resolve())
+            report["spp_document"] = project.fingerprint
             report.write(project.report())
             report.write(f"\n\nImport cap {cap} px. Treated source normals as "+
                          ("DirectX." if directx else "OpenGL."))
@@ -188,7 +199,8 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                 mat.spp_report=report
                 mat.spp_set=name
                 mat.spp_uid=str(source.uid)
-                source_rows(mat,data,bitmaps)
+                mat["spp_tile_count"] = len(data.get("uvTiles",()))
+                source_rows(mat,data,bitmaps,directx)
                 mat["spp_dx"]=directx
                 if target in {"MATCH","PARTS"} or polygons:
                     # Keep the original set's UV faces for project-space ray casts.
@@ -229,7 +241,7 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                     spare.name=data["sceneMaterialName"] or "Unassigned"
                     spare.uid=str(uid)
                     try:
-                        source_rows(spare,data,bitmaps)
+                        source_rows(spare,data,bitmaps,directx)
                         report.write(f"\nUnassigned set • {spare.name} • {len(spare.spp_source)} rows")
                     except (KeyError,IndexError,ValueError,TypeError,RuntimeError) as exc:
                         report.write(f"\nUnassigned set {spare.name} incomplete. {str(exc)[:130]}")

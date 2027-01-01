@@ -191,6 +191,7 @@ class SPP_MT_project(bpy.types.Menu):
     def draw(self, context):
         from .ui import button
         layout = self.layout
+        layout.operator_context = "INVOKE_DEFAULT"
         layout.operator("import_scene.painter_spp", text="Import .spp", icon="IMPORT")
         layout.operator("spp.new_material", icon="MATERIAL")
         layout.prop(context.window_manager, "spp_keys", text="Painter shortcuts")
@@ -205,6 +206,7 @@ class SPP_MT_project(bpy.types.Menu):
         if material(context):
             button(layout, "SAVE", "Pack edited images", "PACKAGE")
             layout.operator("wm.save_as_mainfile", text="Save as .blend", icon="FILE_TICK")
+            layout.operator("export_scene.painter_spp",text="Save a copy as .spp",icon="DUPLICATE")
             layout.operator("spp.export_maps", text="Export textures", icon="EXPORT")
             layout.separator()
             layout.operator("spp.texture_set", text="Check UVs", icon="UV").action = "CHECK"

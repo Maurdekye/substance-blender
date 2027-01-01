@@ -51,6 +51,10 @@ class Library:
                         key=images.resource(src)
                         if not key:
                             continue
+                        if (slot=="sources" and stack=="actions" and
+                                (not act.get("enabled",True) or
+                                 not (src.get("channelTypes",0)&act.get("channelTypes",-1)))):
+                            continue
                         if slot=="sourceTransparent":
                             role="Brush tip"
                         elif slot=="sourceStencil":
@@ -62,9 +66,10 @@ class Library:
                         else:
                             role="Bitmap"
                         uid=str(act.get("uid")) if slot=="sources" else key if role=="Brush tip" else ""
-                        if (role,key,uid) in seen:
+                        channel = str(src.get("channelTypes",0))
+                        if (role,key,uid,channel) in seen:
                             continue
-                        seen.add((role,key,uid))
+                        seen.add((role,key,uid,channel))
                         if key not in self.loaded:
                             name=row.name.split("  [")[0]
                             self.loaded[key]=None
@@ -75,7 +80,9 @@ class Library:
                                 if self.cost>160_000_000:
                                     raise ValueError("Bitmap import budget reached")
                                 rgba=images.decode(blob,self.cap)
-                                self.loaded[key]=graph.packed("Source • "+name,rgba,color=True,alpha=True)
+                                high = role=="Bitmap" and meta["format"] in {"LUM16","RGBA16","RGBA16F"}
+                                self.loaded[key]=graph.packed("Source • "+name,rgba,color=not high,
+                                                              alpha=True,floating=high)
                                 del rgba
                             except (ValueError,KeyError,struct.error,RuntimeError,IndexError,ImportError) as exc:
                                 self.report.write(f"\nSkipped bitmap for {name}: {str(exc)[:120]}")
@@ -84,6 +91,7 @@ class Library:
                         ref=row.inputs.add()
                         ref.role=role
                         ref.action_uid=uid
+                        ref["channel"] = channel
                         ref.image=self.loaded[key]
                         ref.projection=act.get("projection",-1)
                         ref.wrap=act.get("uvSamplingWrap",0)
@@ -92,8 +100,8 @@ class Library:
                         ref.euler=act.get("dddEulerAngles",(0,0,0))
                         ref.depth=(act.get("dddGrid") or {}).get("depth",1)
                         ref.opacity=src.get("opacity",1)
-                        uv=act.get("uvTransformation") or {}
-                        ref.scale=uv.get("scaleFactors",(1,1))
+                        uv=act.get("uvTransformation") or act.get("uvTransformation0") or {}
+                        ref.scale=uv.get("scaleFactors",uv.get("scale",(1,1)))
                         ref.offset=uv.get("translation",(0,0))
                         ref.angle=uv.get("rotation",0)
 
@@ -104,6 +112,13 @@ class Library:
 def map_pixels(ref,size,mask=False):
     """Apply a 2D fill about its center. Other projections can be reused as stamps."""
     source=projection.rgba(ref.image)
+    if (source.shape[:2]==(size,size) and tuple(ref.scale)==(1.,1.) and
+            tuple(ref.offset)==(0.,0.) and ref.angle==0):
+        source[:,:,3]*=ref.opacity
+        if mask:
+            source[:,:,:3]=(source[:,:,:3]@np.array([.2126,.7152,.0722],np.float32))[:,:,None]*source[:,:,3:]
+            source[:,:,3]=1
+        return source
     out=np.empty((size,size,4),np.float32)
     c,s=np.cos(ref.angle),np.sin(ref.angle)
     sx,sy=ref.scale

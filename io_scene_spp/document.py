@@ -140,6 +140,15 @@ class Document:
         if self.number() != 0x1b7c2fdd:
             raise ValueError("Unknown document signature")
         self.version = self.number()
+        # One revision 81 project uses -1 for the class-table marker.
+        # Require its recorded root type, size and class count. Unknown
+        # versions still fail closed instead of guessing the encoding.
+        sentinel = self.version==0xffffffff
+        if (sentinel and len(self.data)>=24 and
+                struct.unpack_from("<II",self.data,8)==(81,18) and
+                0 < _U32.unpack_from(self.data,16)[0] <= 4096 and
+                _U32.unpack_from(self.data,20)[0]==len(self.data)):
+            self.version = 1
         if self.version == 1:
             self.pos = 20
         elif self.version == 0:
@@ -149,6 +158,8 @@ class Document:
         else:
             raise ValueError(f"Unsupported Painter document version {self.version}")
         doc = self.value(18, 0)
+        if sentinel and len(self.schemas)!=_U32.unpack_from(self.data,16)[0]:
+            raise ValueError("Class count mismatch for revision 81")
         if not doc or doc["_class"] != "DataDocument" or self.pos != len(self.data):
             raise ValueError("Incomplete Painter document")
         return doc

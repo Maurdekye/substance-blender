@@ -34,7 +34,10 @@ def rollback(ui):
     """
     if bpy.app.timers.is_registered(ui.deck.resume):
         bpy.app.timers.unregister(ui.deck.resume)
-    for menu,callback in ((bpy.types.TOPBAR_MT_file_import,ui.menu),
+    menus = []
+    if hasattr(ui,"spp_export"):
+        menus.append((bpy.types.TOPBAR_MT_file_export,ui.spp_export.menu))
+    for menu,callback in (*menus,(bpy.types.TOPBAR_MT_file_import,ui.menu),
                           (bpy.types.TOPBAR_MT_editor_menus,ui.deck.topbar),
                           (bpy.types.UI_MT_button_context_menu,ui.stack_tools.button_menu)):
         try:

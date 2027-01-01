@@ -5,7 +5,9 @@ from hashlib import sha256
 
 root = Path(__file__).resolve().parent
 package = root / "io_scene_spp"
-files = ["__init__.py", "activation.py", "unified.py", "archive.py", "document.py", "graph.py", "importer.py",
+files = ["__init__.py", "activation.py", "unified.py", "archive.py", "archive_write.py",
+         "spp_checksum.py", "document_write.py", "spp_layers.py", "spp_assets.py",
+         "spp_save.py", "spp_bridge.py", "spp_export.py", "document.py", "graph.py", "importer.py",
          "project.py", "projection.py", "replay.py", "scene.py", "textures.py",
          "channels.py", "effects.py", "exporter.py", "folders.py", "images.py",
          "library.py", "mask_tools.py", "mask_stack.py", "effect_ui.py", "patterns.py", "rebuild.py", "ui.py",
@@ -22,7 +24,7 @@ files = ["__init__.py", "activation.py", "unified.py", "archive.py", "document.p
          "deck.py", "interaction.py", "drawkit.py", "interface.py", "palette.py", "popups.py", "shapes.py", "stamp_preview.py",
          "region_raster.py", "region_components.py", "region_mesh.py", "region_paint.py", "region_gpu.py", "region_tool.py", "region_ui.py", "uv_repair.py",
          "hits.py", "drop.py", "shelf_drag.py", "uv_stamps.py", "drag.py", "order.py", "sheet.py", "sheet_shader.py", "sheet_render.py", "CREDITS.txt"]
-out = root / "dist" / "substance-blender-0.19.4.zip"
+out = root / "dist" / "substance-blender-0.20.0.zip"
 out.parent.mkdir(exist_ok=True)
 assert set(files)=={p.name for p in package.glob('*.py')}|{'CREDITS.txt'}
 with ZipFile(out, "w") as z:

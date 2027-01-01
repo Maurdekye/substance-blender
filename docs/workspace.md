@@ -14,6 +14,10 @@ Choose **Painter** in Blender’s top bar or import a trusted project with **Fil
 
 For larger projects, try a 512 px rebuild first. The import dialog offers 256, 512 and 1024 px for reconstruction. The map cap is separate. If the combined stack is too large, the importer keeps saved maps and you can rebuild one set at a time. A set marked **Fix UVs** needs usable UVs for painting. See [Prepare missing UVs](#prepare-missing-uvs).
 
+## Save or export
+
+The save icon keeps the working scene and its packed paint images in a `.blend`. **Export** opens the texture map controls. Click the arrow beside **Export** to choose **Painter project (.spp)**, **Blender scene (.blend)** or **Texture maps**. For project copies, see [Save a new Painter project](project-copy.md). The experimental writer requires the original imported file. Painter application compatibility remains unverified.
+
 ## Find the right control
 
 | Area | What it changes |

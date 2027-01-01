@@ -155,7 +155,7 @@ class Stack:
             for folder in starts.get(i,()):
                 below[folder] = field
                 if self.layers[folder].source == "REBUILD":
-                    field = color(default)
+                    field = color(.3 if key=="rough" else default)
             layer = self.layers[i]
             prior = below[i] if layer.folder else field
             amount = layer.opacity*getattr(layer,"opacity_"+key)

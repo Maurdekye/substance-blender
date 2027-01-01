@@ -1,7 +1,7 @@
 import traceback
 import bpy
 
-from . import unified
+from . import unified, spp_export
 from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProperty, FloatVectorProperty,
                        IntProperty, PointerProperty, StringProperty)
 from bpy_extras.io_utils import ImportHelper
@@ -592,6 +592,8 @@ class SPP_PT_layers(bpy.types.Panel):
             layout.operator("spp.bake_snapshot",icon="RENDER_STILL")
         button(layout,"SAVE","Pack edits now","PACKAGE")
         layout.operator("spp.export_maps",icon="EXPORT")
+        if spp_export.available(m):
+            layout.operator("export_scene.painter_spp",text="Save a copy as .spp",icon="DUPLICATE")
 
 
 class SPP_PT_stamps(bpy.types.Panel):
@@ -741,7 +743,7 @@ CLASSES=(smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
-         channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
+         channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,spp_export.SPP_OT_save_project,spp_export.SPP_MT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
          mesh_maps.SPP_MeshMap,mesh_maps.SPP_UL_mesh_maps,mesh_maps.SPP_OT_bake,mesh_maps.SPP_OT_mesh_load,
          mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,surface.SPP_OT_finish,surface.SPP_PT_materials,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned,*studio.CLASSES,
          tools.SPP_OT_tool,tools.SPP_OT_brush_popup,shortcuts.SPP_OT_shortcut,shortcuts.SPP_OT_layer_key,shortcuts.SPP_OT_rotate_light)
@@ -824,6 +826,7 @@ def register():
     bpy.types.Scene.spp_prior_brush=StringProperty(options={"HIDDEN"})
     bpy.types.Scene.spp_clip=PointerProperty(type=stencils.SPP_Clip)
     bpy.types.TOPBAR_MT_file_import.append(menu)
+    bpy.types.TOPBAR_MT_file_export.append(spp_export.menu)
     interaction.pattern_edit.register()
     bpy.app.handlers.save_pre.append(pack_edits)
     bpy.app.handlers.undo_post.append(targets.restore_session)
@@ -883,6 +886,7 @@ def unregister():
     del bpy.types.Text.spp_unassigned_index
     del bpy.types.Text.spp_unassigned
     bpy.types.TOPBAR_MT_file_import.remove(menu)
+    bpy.types.TOPBAR_MT_file_export.remove(spp_export.menu)
     for name in PROPS:
         delattr(bpy.types.Material,name)
     for cls in reversed(CLASSES):
