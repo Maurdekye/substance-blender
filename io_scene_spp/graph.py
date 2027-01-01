@@ -2,9 +2,10 @@
 import bpy
 import numpy as np
 from bpy.props import (BoolProperty, FloatProperty, FloatVectorProperty,
-                       StringProperty, EnumProperty, PointerProperty, IntProperty)
+                       StringProperty, EnumProperty, PointerProperty, IntProperty, CollectionProperty)
 
 from .textures import CHANNELS
+from . import folders
 
 # property, UI label, cache flag, default, Principled BSDF socket
 CHANNEL_INFO = (
@@ -14,9 +15,14 @@ CHANNEL_INFO = (
     ("height", "Height", 2, 0.0, None),
     ("glow", "Emission", 16, (0.0, 0.0, 0.0), "Emission Color"),
     ("alpha", "Opacity", 8, 1.0, "Alpha"),
+    ("normal", "Normal", 4194304, (.5,.5,1.), None),
+    ("ao", "Ambient Occlusion", 8388608, 1.0, None),
 )
 MODES = [(v,k,"") for v,k in (("MIX","Normal"),("MULTIPLY","Multiply"),
-          ("ADD","Add"),("SUBTRACT","Subtract"),("SCREEN","Screen"),("OVERLAY","Overlay"))]
+          ("ADD","Add"),("SUBTRACT","Subtract"),("SCREEN","Screen"),("OVERLAY","Overlay"),
+          ("DARKEN","Darken"),("LIGHTEN","Lighten"),("DIFFERENCE","Difference"),
+          ("DIVIDE","Divide"),("DODGE","Dodge"),("BURN","Burn"),("SOFT_LIGHT","Soft Light"),
+          ("HUE","Hue"),("SATURATION","Saturation"),("COLOR","Color"),("VALUE","Value"))]
 
 
 def selected(mat):
@@ -36,7 +42,22 @@ def rebuild(layer, context):
         build(mat)
 
 
+MASK_MODES=[(k,n,"") for k,n in (("MIX","Replace"),("MULTIPLY","Multiply"),
+            ("ADD","Add"),("SUBTRACT","Subtract"),("SCREEN","Screen"),
+            ("DARKEN","Darken"),("LIGHTEN","Lighten"),("DIFFERENCE","Difference"))]
+
+
+class SPP_Mask(bpy.types.PropertyGroup):
+    image: PointerProperty(type=bpy.types.Image,update=rebuild)
+    visible: BoolProperty(name="Visible",default=True,update=refresh)
+    opacity: FloatProperty(name="Strength",min=0,max=1,default=1,subtype="FACTOR",update=refresh)
+    blend: EnumProperty(name="Combine",items=MASK_MODES,default="MULTIPLY",update=refresh)
+    invert: BoolProperty(name="Invert",update=refresh)
+
+
 class SPP_Layer(bpy.types.PropertyGroup):
+    masks: CollectionProperty(type=SPP_Mask)
+    mask_index: IntProperty(min=0)
     visible: BoolProperty(name="Visible",default=True,update=refresh)
     opacity: FloatProperty(name="Opacity",min=0,max=1,default=1,subtype="FACTOR",update=refresh)
     blend: EnumProperty(name="Color blend",items=MODES,update=refresh)
@@ -45,7 +66,20 @@ class SPP_Layer(bpy.types.PropertyGroup):
     invert: BoolProperty(name="Invert mask",update=refresh)
     use_mask: BoolProperty(name="Use mask",default=True,update=refresh)
     source: StringProperty()
+    folder: BoolProperty()
+    depth: IntProperty(min=0)
+    note: StringProperty()
+    reference: PointerProperty(type=bpy.types.Image,update=rebuild)
+    match: FloatProperty(name="Saved color correction",default=1,min=0,max=1,update=refresh)
+    adjust: BoolProperty(name="Adjust color",default=False,update=rebuild)
+    hue: FloatProperty(name="Hue",default=.5,min=0,max=1,update=refresh)
+    saturation: FloatProperty(name="Saturation",default=1,min=0,max=2,update=refresh)
+    value: FloatProperty(name="Value",default=1,min=0,max=2,update=refresh)
+    show_controls: BoolProperty(name="Channel strengths")
     for key, label, flag, default, socket in CHANNEL_INFO:
+        if key!="color":
+            __annotations__["map_"+key]=PointerProperty(type=bpy.types.Image,update=rebuild)
+        __annotations__["opacity_"+key]=FloatProperty(name=label+" strength",min=0,max=1,default=1,update=refresh)
         __annotations__["use_"+key] = BoolProperty(name=label,default=key=="color",update=rebuild)
         if isinstance(default,tuple):
             __annotations__[key] = FloatVectorProperty(
@@ -173,7 +207,21 @@ def build(mat):
             fallback.outputs[0].default_value = as_rgba(mat.spp_diffuse if key=="color" else default)
             chain[key] = fallback.outputs[0]
 
+    starts={}
+    below={}
+    for i,layer in enumerate(mat.spp_layers):
+        if layer.folder:
+            starts.setdefault(folders.end(mat.spp_layers,i)-1,[]).append(i)
     for i in reversed(range(len(mat.spp_layers))):
+        for folder in starts.get(i,()):
+            below[folder]=chain.copy()
+            if mat.spp_layers[folder].source=="REBUILD":
+                # Reconstruct against a neutral base. The folder's visibility
+                # controls the comparison against the original cached channels.
+                for k,(key,_,_,default,_) in enumerate(CHANNEL_INFO):
+                    base=add("RGB",f"SPP {folder} base {key}",-1550-620*i,2200+k*215)
+                    base.outputs[0].default_value=as_rgba(default)
+                    chain[key]=base.outputs[0]
         layer = mat.spp_layers[i]
         x = -1000-620*i
         p = f"SPP {i} "
@@ -189,8 +237,23 @@ def build(mat):
         if layer.mask:
             mask = add("TexImage",p+"mask",x-60,970,"Mask • "+layer.name)
             mask.image = layer.mask
+            result=mask.outputs["Color"]
+            for j,item in enumerate(layer.masks):
+                if not item.image:
+                    continue
+                prefix=p+f"item {j} "
+                y=1400+420*j
+                raw=add("TexImage",prefix+"image",x-60,y,item.name)
+                raw.image=item.image
+                inv=add("Invert",prefix+"invert",x+210,y)
+                link(raw.outputs["Color"],inv.inputs["Color"])
+                combine=add("MixRGB",prefix+"mix",x+410,y,item.name)
+                combine.use_clamp=True
+                link(result,combine.inputs[1])
+                link(inv.outputs[0],combine.inputs[2])
+                result=combine.outputs[0]
             invert = add("Invert",p+"invert",x+240,970)
-            link(mask.outputs["Color"],invert.inputs["Color"])
+            link(result,invert.inputs["Color"])
             use = add("MixRGB",p+"use",x+240,760)
             use.inputs[1].default_value = (1,1,1,1)
             link(invert.outputs[0],use.inputs[2])
@@ -199,33 +262,84 @@ def build(mat):
         opacity.operation = 'MULTIPLY'
         link(factor.outputs[0],opacity.inputs[0])
         for row, (key,label,*_) in enumerate(CHANNEL_INFO):
-            if not getattr(layer,"use_"+key):
+            if layer.folder:
+                if below[i][key]==chain[key]:
+                    continue
+            elif not getattr(layer,"use_"+key):
                 continue
             mix = add("MixRGB",p+key,x+170,-350*row,layer.name+" • "+label)
-            link(opacity.outputs[0],mix.inputs[0])
-            link(chain[key],mix.inputs[1])
-            if key=="color" and image:
-                link(image.outputs[0],mix.inputs[2])
+            weight=add("Math",p+"weight "+key,x-40,-350*row,label+" strength")
+            weight.operation="MULTIPLY"
+            link(opacity.outputs[0],weight.inputs[0])
+            link(weight.outputs[0],mix.inputs[0])
+            if layer.folder:
+                link(below[i][key],mix.inputs[1])
+                raw=chain[key]
+                if key=="color" and layer.source=="REBUILD" and layer.reference:
+                    # Adjust the rebuilt result by the signed difference between
+                    # the saved cache and a frozen render of the original rebuild.
+                    src=tree.nodes.get("SPP Cache 1")
+                    if src:
+                        ref=add("TexImage",p+"reference",x-330,2650,"Frozen reconstruction")
+                        ref.image=layer.reference
+                        delta=add("MixRGB",p+"difference",x,2650,"Saved minus reconstructed")
+                        delta.blend_type="SUBTRACT"
+                        delta.inputs[0].default_value=1
+                        link(src.outputs["Color"],delta.inputs[1])
+                        link(ref.outputs["Color"],delta.inputs[2])
+                        adjust=add("MixRGB",p+"correction",x+230,2650,"Saved color correction")
+                        adjust.blend_type="ADD"
+                        adjust.use_clamp=True
+                        link(raw,adjust.inputs[1])
+                        link(delta.outputs[0],adjust.inputs[2])
+                        raw=adjust.outputs[0]
+                link(raw,mix.inputs[2])
+            else:
+                link(chain[key],mix.inputs[1])
+                source=image if key=="color" else None
+                if key!="color" and getattr(layer,"map_"+key):
+                    source=add("TexImage",p+"map "+key,x-340,-350*row,layer.name+" • "+label)
+                    source.image=getattr(layer,"map_"+key)
+                if key=="color" and layer.adjust:
+                    adjust=add("HueSaturation",p+"adjust",x-280,160,layer.name)
+                    if source:
+                        link(source.outputs[0],adjust.inputs["Color"])
+                    source=adjust
+                if source:
+                    link(source.outputs[0],mix.inputs[2])
             chain[key] = mix.outputs[0]
 
-    for key,_,flag,_,socket in CHANNEL_INFO:
+    for row,(key,_,flag,_,socket) in enumerate(CHANNEL_INFO):
+        # A stable named tap per channel for texture export, before lighting.
+        port=tree.nodes.new("NodeReroute")
+        port.name="SPP result "+key
+        port.location=(-500,-350*row)
+        port["spp_mixer"]=True
+        port.select=False
+        link(chain[key],port.inputs[0])
         if socket:
-            link(chain[key],bsdf.inputs[socket])
+            link(port.outputs[0],bsdf.inputs[socket])
+    if mat.spp_display_ao:
+        ao=add("MixRGB","SPP display AO",-260,220)
+        ao.blend_type="MULTIPLY"
+        ao.inputs[0].default_value=1
+        link(chain["color"],ao.inputs[1])
+        link(chain["ao"],ao.inputs[2])
+        link(ao.outputs[0],bsdf.inputs["Base Color"])
     bsdf.inputs["Emission Strength"].default_value = 1
-    normal = tree.nodes.get("SPP Cache 4194304")
-    if normal:
-        normal.location = (start-380,-2160)
-        tangent = add("NormalMap","SPP tangent",-650,-2100)
-        link(normal.outputs[0],tangent.inputs["Color"])
+    tangent = add("NormalMap","SPP tangent",-300,-2100)
+    link(chain["normal"],tangent.inputs["Color"])
     bump = add("Bump","SPP bump",-370,-1090)
     bump.inputs["Distance"].default_value = 0.002
     link(chain["height"],bump.inputs["Height"])
-    if normal:
-        link(tangent.outputs[0],bump.inputs["Normal"])
+    link(tangent.outputs[0],bump.inputs["Normal"])
     link(bump.outputs[0],bsdf.inputs["Normal"])
     update(mat)
     if mat.spp_preview:
-        mat.spp_preview=False
+        if selected(mat) and selected(mat).mask:
+            mask_preview(mat,None)
+        else:
+            mat.spp_preview=False
 
 
 def mask_preview(mat,context):
@@ -258,18 +372,38 @@ def update(mat):
         if p+"invert" in nodes:
             nodes[p+"invert"].inputs[0].default_value = float(layer.invert)
             nodes[p+"use"].inputs[0].default_value = float(layer.use_mask)
+            for j,item in enumerate(layer.masks):
+                prefix=p+f"item {j} "
+                mix=nodes.get(prefix+"mix")
+                if mix:
+                    nodes[prefix+"invert"].inputs[0].default_value=float(item.invert)
+                    mix.blend_type=item.blend
+                    mix.inputs[0].default_value=item.opacity if item.visible else 0
+        correction=nodes.get(p+"correction")
+        if correction:
+            correction.inputs[0].default_value=layer.match
+        adjust=nodes.get(p+"adjust")
+        if adjust:
+            adjust.inputs["Color"].default_value=as_rgba(layer.color)
+            adjust.inputs["Hue"].default_value=layer.hue
+            adjust.inputs["Saturation"].default_value=layer.saturation
+            adjust.inputs["Value"].default_value=layer.value
         for key,*_ in CHANNEL_INFO:
             mix = nodes.get(p+key)
             if mix:
+                weight=nodes.get(p+"weight "+key)
+                if weight:
+                    weight.inputs[1].default_value=getattr(layer,"opacity_"+key)
                 mix.blend_type = layer.blend if key=="color" else "MIX"
                 mix.inputs[2].default_value = as_rgba(getattr(layer,key))
 
 
-def add_layer(mat, name, paint=None, mask=None):
+def add_layer(mat, name, paint=None, mask=None,folder=False):
     mat.spp_ready = False
     try:
         layer = mat.spp_layers.add()
         layer.name = name
+        layer.folder = folder
         layer.paint = paint
         layer.mask = mask
         mat.spp_layers.move(len(mat.spp_layers)-1,0)

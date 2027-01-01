@@ -7,9 +7,11 @@ root = Path(__file__).resolve().parent
 package = root / "io_scene_spp"
 files = ["__init__.py", "archive.py", "document.py", "graph.py", "importer.py",
          "project.py", "projection.py", "replay.py", "scene.py", "textures.py",
-         "ui.py", "CREDITS.txt"]
-out = root / "dist" / "substance-blender-0.1.0.zip"
+         "channels.py", "effects.py", "exporter.py", "folders.py", "images.py",
+         "library.py", "mask_tools.py", "patterns.py", "rebuild.py", "ui.py", "CREDITS.txt"]
+out = root / "dist" / "substance-blender-0.2.0.zip"
 out.parent.mkdir(exist_ok=True)
+assert set(files)=={p.name for p in package.glob('*.py')}|{'CREDITS.txt'}
 with ZipFile(out, "w") as z:
     for name in files:
         data = (package / name).read_bytes()

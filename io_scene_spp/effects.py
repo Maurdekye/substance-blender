@@ -1,0 +1,200 @@
+"""Translate common Painter inputs to editable values and local mask operations."""
+import json
+import numpy as np
+from . import replay, library, patterns
+
+
+def settings(proc):
+    name=proc.get("urlToSbsRes","").split("?")[0].split("/")[-1]
+    values={t["identifier"]:t.get("value") for t in proc.get("tweaks",[])}
+    return name,values
+
+
+def fill_values(row,source,channels):
+    """Use exposed numeric values where possible. No compiled material graphs run."""
+    name,values=settings(source["procedural"])
+    for key,suffix,flag in (("color","color",1),("rough","roughness",128),("metal","metallic",8192)):
+        if not channels & flag or not values.get("channel_"+("basecolor" if flag==1 else suffix),1):
+            continue
+        for prefix in ("fabric","leather","rubber_raw","plastic","warp","base"):
+            v=values.get(prefix+"_"+suffix)
+            if key=="color" and isinstance(v,(list,tuple)) and len(v)>=3:
+                row[key]=list(v[:3])
+            elif key!="color" and isinstance(v,(float,int)):
+                row[key]=float(v)
+            else:
+                continue
+            row.fill=True
+            row["material_hint"]=name[:80]
+            break
+
+
+def generator(act,src):
+    name,v=settings(src["procedural"])
+    uv=act.get("uvTransformation") or {}
+    x,y=uv.get('scaleFactors',(1,1))
+    width=.5
+    kind=None
+    if name=="mg_uv_border_distance":
+        kind="BORDER"
+        width=max(.001,v.get("position",.1)*v.get("distance",.1))
+    elif name=="auto_stitcher":
+        kind="STITCH"
+        x=48/max(.25,v.get("stitch_length",.5))
+        width=max(.003,.012*v.get('stitch_size',.5))
+    elif name=="mg_fiber_glass_edge_wear":
+        kind="WEAR"
+        width=.018*v.get("Wear_Level",.5)
+    elif name=="mg_position":
+        kind=max(("Y","X","Z"),key=lambda axis:v.get("position_direction_"+
+                 {"X":"rightleft","Y":"topbottom","Z":"frontback"}[axis]+"_opacity",0))
+    elif name in ("ratio_checker_1","checker_1"):
+        kind="CHECKER"
+    elif name=="circles":
+        kind="DOTS"
+        x,y=x*v.get("tile",8),y*v.get("tile",8)
+        width=v.get("Balance",.5)
+    elif name=="tile_generator":
+        kind="TILES"
+        x,y=x*v.get("Number_X",8),y*v.get("Number_Y",8)
+        width=v.get("Size",.8)
+    elif name=="star_five_branch":
+        kind="STAR"
+        width=v.get("scale",1)
+    elif name=="ratio_stripes":
+        kind="STRIPES"
+        x*=v.get("Stripes",8)
+        width=v.get("Width",.5)
+    elif name in ("gradient_linear_1","gradient_linear_2"):
+        kind="GRADIENT"
+    elif name=="shape_gradient":
+        kind="RADIAL"
+    elif name=="gradient_weave_angle":
+        kind="WEAVE"
+        x,y=x*12,y*12
+    elif name.startswith(("cloth_fold","creases","ratio_creased")):
+        kind="FOLDS"
+        x,y=x*6,y*3
+    elif name.startswith(("ratio_directional","ratio_anisotropic","ratio_messy_fibers")):
+        kind="NOISE"
+        x,y=x*64,y*3
+    elif name.startswith(("3D_perlin_noise","ratio_clouds","ratio_grunge","grunge_")):
+        kind="NOISE"
+        x,y=x*8,y*8
+    if kind is None:
+        return
+    return {"kind":kind,"scale":[min(8192,max(.001,z)) for z in (x,y)],
+            "angle":uv.get("rotation",0),"offset":uv.get("translation",(0,0)),
+            "width":width,"seed":v.get("$randomseed",0),
+            "balance":v.get("global_balance",v.get('histogram_position',.5)),
+            "contrast":v.get("global_contrast",v.get("histogram_contrast",0)),
+            "invert":bool(v.get("invert",v.get("global_invert",False)))}
+
+
+def filter_settings(act):
+    name,v=settings(act.get("procedural") or {})
+    kind={"blur":"BLUR","invert":"INVERT","contrast_luminosity":"LEVELS",
+          "mask_outline":"OUTLINE","highpass":"HIGHPASS"}.get(name)
+    if not kind:
+        return
+    return {"kind":kind,"radius":(v.get("width",.01) if kind=="OUTLINE" else
+                                  v.get("intensity",1)/256),
+            "balance":.5+v.get("Luminosity",0),"contrast":v.get("Contrast",0)}
+
+
+def record_mask(row,stack):
+    # Interleave paint and effects in file order. Keep stroke records once,
+    # also usable by the independent Recover marks operator.
+    commands=[]
+    plan=[]
+    for act in replay.actions(stack):
+        cls=act["_class"]
+        kind="missing"
+        data=None
+        if cls in {"DataActionDecal","DataActionPaint","DataActionEraser"}:
+            instruction=replay.recipe({"items":[act]},True)
+            if instruction:
+                commands.extend(json.loads(instruction))
+                if plan and plan[-1][0]=="stroke":
+                    plan[-1][1]=len(commands)
+                else:
+                    plan.append(["stroke",len(commands),1,0])
+            elif act.get("strokes") or act.get("strokes3D") or act.get("hits"):
+                plan.append(["missing",None,1,0])
+            continue
+        if cls=="DataActionFill":
+            src=next(iter(act.get("sources") or []),{})
+            if src.get("_class")=="DataSourceBitmap":
+                data=next((i for i,ref in enumerate(row.inputs) if ref.role=="Mask"
+                          and ref.action_uid==str(act.get("uid")) and ref.projection in (0,4,7)),None)
+                if data is not None:
+                    kind="image"
+            elif src.get("_class")=="DataSourceProcedural":
+                data=generator(act,src)
+                if data:
+                    kind="pattern"
+            elif src.get("_class")=="DataSourceUniform":
+                kind,data="uniform",src["color"][0]
+        elif cls=="DataActionFilterProcedural":
+            data=filter_settings(act)
+            if data:
+                kind="filter"
+        elif cls=="DataActionAnchor":
+            continue
+        blend=next(iter(act.get("perChannelBlending") or []),{})
+        plan.append([kind,data,blend.get("opacity",1),blend.get("blendingMode",0)])
+    encode=lambda v:json.dumps(v,separators=(",",":")) if v else ""
+    row.mask_ops=encode(commands)
+    row.mask_plan=encode(plan)
+
+
+def render_mask(row,target,size,notes):
+    base=np.full((size,size),float(row.initial),np.float32)
+    commands=json.loads(row.mask_ops or "[]")
+    plan=json.loads(row.mask_plan or "[]")
+    if not plan and commands:
+        plan=[["stroke",len(commands),1,0]]
+    start=0
+    applied=False
+    for kind,data,opacity,mode in plan:
+        if kind=="stroke":
+            px=replay.replay(target,commands[start:data],size,row.initial,base)
+            start=data
+            if px is None:
+                continue
+            value=px[:,:,0].copy()
+        elif kind=="uniform":
+            value=data
+        elif kind=="image" and data<len(row.inputs) and row.inputs[data].image:
+            ref=row.inputs[data]
+            if ref.projection:
+                value=library.project_pixels(ref,target,size,True)[:,:,0].copy()
+                notes.append("Approximate projection")
+            else:
+                value=library.map_pixels(ref,size,True)[:,:,0].copy()
+        elif kind=="pattern":
+            inv,balance,contrast=(data.pop(k) for k in ("invert","balance","contrast"))
+            value=patterns.levels(patterns.pattern(size=size,target=target,**data),balance,contrast)
+            if inv:
+                value=1-value
+            notes.append("Generator approximation")
+        elif kind=="filter":
+            data["radius"]*=size
+            value=patterns.filtered(base,**data)
+            notes.append("Filter approximation")
+        else:
+            notes.append("Mask input omitted")
+            continue
+        # Mode numbers are not publicly specified. Use conservative equivalents
+        # for common mask combinations and flag them in the layer notes.
+        if mode not in (0,1,25):
+            notes.append("Approximate mask blend")
+            if mode in (2,29):
+                value=base*value
+            elif mode==4:
+                value=1-(1-base)*(1-value)
+        base+=np.clip(opacity,0,1)*(value-base)
+        applied=True
+    if not applied:
+        notes.append("Initial mask only" if plan else "Blank source mask")
+    return patterns.mask_pixels(np.clip(base,0,1))

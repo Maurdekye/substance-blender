@@ -24,13 +24,13 @@ def cache_sets(archive, root):
     return result
 
 
-def header(data):
+def properties(data):
     p = 0
 
-    def number():
+    def number(width=4):
         nonlocal p
-        n, = struct.unpack_from(">I",data,p)
-        p += 4
+        n, = struct.unpack_from(">Q" if width==8 else ">I",data,p)
+        p += width
         return n
 
     def string():
@@ -48,10 +48,16 @@ def header(data):
     for _ in range(count):
         name, kind = string(),number()
         p += 1
-        if kind not in (2,3,10):
+        if kind not in (2,3,4,5,10):
             raise ValueError("Unknown channel property")
-        props[name] = string() if kind==10 else number()
-    length = number()
+        props[name] = string() if kind==10 else number(8 if kind in (4,5) else 4)
+    return props,p
+
+
+def header(data):
+    props,p = properties(data)
+    length, = struct.unpack_from(">I",data,p)
+    p += 4
     if props["compression"] != "lz4" or p+length != len(data) or props["version"] != "v1":
         raise ValueError("Unsupported channel compression")
     return props,p

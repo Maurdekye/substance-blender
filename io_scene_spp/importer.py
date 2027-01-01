@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
 import bpy
 import numpy as np
 
-from . import graph, replay
+from . import graph, replay, library, effects
 from .project import load, open_project, walk, describe
 from .textures import CHANNELS, header, pixels
 
@@ -60,23 +61,48 @@ def new_mesh(context, title, parts, materials, report):
     return obj
 
 
-def source_rows(mat, data):
+def source_rows(mat, data, bitmaps):
     for stack in data["stacks"]:
         for depth, source in walk(stack["stack"]["items"]):
             row = mat.spp_source.add()
             row.name = describe(source)
+            bitmaps.collect(row,source)
             row.depth = depth
             row.folder = "subStack" in source
             row.enabled = source["enabled"]
             row.masked = bool(source.get("maskActions"))
+            row.mask_enabled = source.get("maskEnabled",True)
+            row.has_effect = any(a["_class"].startswith("DataActionFilter") or
+                                 any(s["_class"]=="DataSourceProcedural" for s in a.get("sources",[]))
+                                 for stack_name in ("actions",)
+                                 for a in replay.actions(source.get(stack_name)))
+            for blend in source.get("perChannelBlending",[]):
+                for key,_,flag,*_ in graph.CHANNEL_INFO:
+                    if blend["channelTypes"] & flag:
+                        row["strength_"+key]=blend["opacity"]
             row.initial = bool(source.get("maskInitial",0))
             row.paint_ops = replay.recipe(source.get("actions"),False)
-            row.mask_ops = replay.recipe(source.get("maskActions"),True)
+            effects.record_mask(row,source.get("maskActions"))
+            row.blank = not row.folder and not any(replay.actions(source.get("actions")))
             # Retain solid fill settings for a reusable editable layer.
             for action in source["actions"]["items"]:
-                if action["_class"]!="DataActionFill" or not action["enabled"]:
+                if not action["enabled"]:
+                    continue
+                if action["_class"]=="DataActionFilterProcedural":
+                    name,values=effects.settings(action.get("procedural") or {})
+                    if name=="hsl_perceptive":
+                        row["hsv"]=[values.get("hue",.5),2*values.get("saturation",.5),
+                                    2*values.get("luminosity",.5)]
+                    continue
+                if action["_class"]!="DataActionFill":
                     continue
                 for value in action["sources"]:
+                    if value["_class"]=="DataSourceProcedural":
+                        effects.fill_values(row,value,action["channelTypes"])
+                        if value["channelTypes"] & action["channelTypes"] & 2:
+                            data=effects.generator(action,value)
+                            if data:
+                                row.height_pattern=json.dumps(data)
                     if value["_class"]!="DataSourceUniform":
                         continue
                     for key,_,flag,default,_ in graph.CHANNEL_INFO:
@@ -104,7 +130,7 @@ def destinations(context, project, target):
     return found
 
 
-def apply(context, path, cap, target, normals):
+def apply(context, path, cap, target, normals, inputs=True):
     with open_project(path) as archive:
         project = load(archive)
         dest = destinations(context,project,target)
@@ -123,6 +149,7 @@ def apply(context, path, cap, target, normals):
             report.write(project.report())
             report.write(f"\n\nImport cap {cap} px. Treated source normals as "+
                          ("DirectX." if directx else "OpenGL."))
+            bitmaps=library.Library(archive,cap,report,inputs)
             budget=0
             for step,(index,slots) in enumerate(dest.items()):
                 wm.progress_update(step)
@@ -134,7 +161,7 @@ def apply(context, path, cap, target, normals):
                 mat.spp_report=report
                 mat.spp_set=name
                 mat.spp_uid=str(source.uid)
-                source_rows(mat,data)
+                source_rows(mat,data,bitmaps)
                 textures={}
                 for flag,addr in project.cache.get(source.uid,{}).items():
                     if flag not in CHANNELS:
@@ -152,6 +179,7 @@ def apply(context, path, cap, target, normals):
                 graph.initialize(mat,textures,source.diffuse)
                 if 1 in textures:
                     mat.spp_size=str(min(4096,max(256,2**(max(textures[1].size).bit_length()-1))))
+            bitmaps.finish()
             if target in {"NEW","PARTS"}:
                 if target=="PARTS":
                     by_name={}

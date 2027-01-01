@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -18,14 +18,21 @@ def material(context):
 
 
 class SPP_Source(bpy.types.PropertyGroup):
+    inputs: CollectionProperty(type=library.SPP_Input)
     depth: IntProperty()
     folder: BoolProperty()
     enabled: BoolProperty()
     masked: BoolProperty()
+    mask_enabled: BoolProperty(default=True)
+    has_effect: BoolProperty()
+    opacity: FloatProperty(min=0,max=1,default=1)
     fill: BoolProperty()
     initial: BoolProperty()
     paint_ops: StringProperty(options={'HIDDEN'})
     mask_ops: StringProperty(options={'HIDDEN'})
+    mask_plan: StringProperty(options={'HIDDEN'})
+    blank: BoolProperty()
+    height_pattern: StringProperty(options={"HIDDEN"})
 
 
 class SPP_OT_import(bpy.types.Operator,ImportHelper):
@@ -39,6 +46,8 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
         ("PARTS","Separate objects","Group the original mesh parts by object name"),
         ("MATCH","Active mesh • matching slots","Use object-level materials for exact names with cached maps only")])
     size: EnumProperty(name="Maximum map size",items=SIZES+[("8192","8192 px","High memory usage")],default="2048")
+    inputs: BoolProperty(name="Pack original layer images",default=True,
+                         description="Keep embedded bitmaps, masks and brush images alongside saved maps")
     normals: EnumProperty(name="Normal format",items=[
         ("AUTO","Infer from project","Interpret normalMapSyscoord 0 as DirectX and 1 as OpenGL"),
         ("DX","DirectX","Invert green for Blender"),("GL","OpenGL","Use green as stored")])
@@ -49,7 +58,7 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
 
     def execute(self,context):
         try:
-            obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals)
+            obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals,self.inputs)
         except Exception as exc:
             traceback.print_exc()
             self.report({"ERROR"},f"Cannot read project: {str(exc)[:230]}")
@@ -80,13 +89,18 @@ def end_paint(context):
             mesh.update()
 
 
-def start_paint(context, mat, mask):
+def start_paint(context, mat, mask, item=None,channel="color"):
     layer=selected(mat)
-    image=layer.mask if mask else layer.paint
+    image=layer.masks[item].image if item is not None else layer.mask if mask else layer.paint
+    if channel!="color":
+        image=getattr(layer,"map_"+channel)
     if not image:
         raise ValueError("No paint target")
     nodes=mat.node_tree.nodes
-    n=nodes[f"SPP {mat.spp_index} "+("mask" if mask else "paint")]
+    key=f"item {item} image" if item is not None else "mask" if mask else "paint"
+    if channel!="color":
+        key="map "+channel
+    n=nodes[f"SPP {mat.spp_index} "+key]
     for other in nodes:
         other.select=False
     nodes.active=n
@@ -119,6 +133,7 @@ def start_paint(context, mat, mask):
 
 
 ACTIONS = [
+    ("DUPLICATE","Duplicate layer or folder"),("FOLDER","New folder"),("INDENT","Move inside the folder above"),("OUTDENT","Move out of folder"),
     ("PAINT","Paint layer"),("FILL","Fill layer"),("MASK_BLACK","Black mask"),
     ("MASK_WHITE","White mask"),("UP","Move up"),("DOWN","Move down"),("DELETE","Delete layer"),
     ("BRUSH","Paint color"),("MASK","Paint mask"),("SAVE","Pack edits"),
@@ -133,7 +148,7 @@ def pack_edits(_path=None):
         if m.library or not m.spp_ready:
             continue
         for layer in m.spp_layers:
-            for im in (layer.paint,layer.mask):
+            for im in (layer.paint,layer.mask,*channels.channel_images(layer),*(item.image for item in layer.masks)):
                 if im and im.is_dirty and im.packed_file and not im.library:
                     im.pack()
                     count+=1
@@ -169,7 +184,9 @@ class SPP_OT_edit(bpy.types.Operator):
                 start_paint(context,mat,action=="MASK")
             else:
                 end_paint(context)
-                if action=="PAINT":
+                if action=="FOLDER":
+                    graph.add_layer(mat,"Folder",folder=True)
+                elif action=="PAINT":
                     image=graph.make_image(mat.spp_set+" • Paint",size)
                     graph.add_layer(mat,"Paint",paint=image)
                 elif action=="FILL":
@@ -188,17 +205,14 @@ class SPP_OT_edit(bpy.types.Operator):
                     self.report({"INFO"},"Copied solid values only. Original masks and effects are not applied.")
                 elif not layer:
                     return {"CANCELLED"}
+                elif action=="DUPLICATE":
+                    channels.duplicate(mat)
                 elif action in {"MASK_WHITE","MASK_BLACK"} and not layer.mask:
                     layer.mask=graph.make_image(layer.name+" • Mask",size,float(action=="MASK_WHITE"))
-                elif action in {"UP","DOWN","DELETE"}:
-                    i=mat.spp_index
-                    if action=="DELETE":
-                        mat.spp_layers.remove(i)
-                        mat.spp_index=max(0,min(i,len(mat.spp_layers)-1))
-                    else:
-                        j=min(len(mat.spp_layers)-1,max(0,i+(1 if action=="DOWN" else -1)))
-                        mat.spp_layers.move(i,j)
-                        mat.spp_index=j
+                elif action in {"UP","DOWN","DELETE","INDENT","OUTDENT"}:
+                    if layer.source=="REBUILD" and action=="DELETE":
+                        raise ValueError("Hide the rebuilt folder to compare. Delete individual rows to remove them.")
+                    folders.move(mat,action)
                     graph.build(mat)
         except Exception as exc:
             traceback.print_exc()
@@ -210,7 +224,12 @@ class SPP_OT_edit(bpy.types.Operator):
 class SPP_UL_layers(bpy.types.UIList):
     def draw_item(self,context,layout,data,item,icon,active_data,active_propname,index):
         layout.prop(item,"visible",text="",icon="HIDE_OFF" if item.visible else "HIDE_ON",emboss=False)
-        layout.prop(item,"name",text="",emboss=False,icon="BRUSH_DATA" if item.paint else "COLOR")
+        if item.depth:
+            layout.separator(factor=min(item.depth,6)*1.5)
+        icon="FILE_FOLDER" if item.folder else ("BRUSH_DATA" if item.paint else "COLOR")
+        layout.prop(item,"name",text="",emboss=False,icon=icon)
+        if item.note and item.source!="REBUILD":
+            layout.label(text="",icon="INFO")
         if item.mask:
             layout.label(text="",icon="MOD_MASK")
 
@@ -241,7 +260,8 @@ class SPP_PT_layers(bpy.types.Panel):
         if ob and ob.type=="MESH" and len(ob.material_slots)>1:
             layout.template_list("MATERIAL_UL_matslots","spp",ob,"material_slots",ob,"active_material_index",rows=3)
         if not m:
-            layout.label(text="Select an imported material.")
+            layout.label(text="Choose a UV mesh or import a project.")
+            layout.operator("spp.new_material",icon="MATERIAL")
             return
         layout.label(text=m.spp_set,icon="MATERIAL")
         if not graph.get_image(m,1):
@@ -260,12 +280,16 @@ class SPP_PT_layers(bpy.types.Panel):
         row=layout.row(align=True)
         button(row,"PAINT","Paint layer","BRUSH_DATA")
         button(row,"FILL","Fill layer","COLOR")
+        button(row,"FOLDER","","NEWFOLDER")
         if m.spp_layers:
             row=layout.row()
             row.template_list("SPP_UL_layers","",m,"spp_layers",m,"spp_index",rows=4)
             col=row.column(align=True)
             button(col,"UP","","TRIA_UP")
             button(col,"DOWN","","TRIA_DOWN")
+            button(col,"INDENT","","TRIA_RIGHT")
+            button(col,"OUTDENT","","TRIA_LEFT")
+            button(col,"DUPLICATE","","DUPLICATE")
             button(col,"DELETE","","X")
         layer=selected(m)
         if layer:
@@ -273,32 +297,59 @@ class SPP_PT_layers(bpy.types.Panel):
             if m.spp_preview and not layer.mask:
                 box.prop(m,"spp_preview",text="Turn off mask preview",toggle=True)
             box.prop(layer,"opacity",slider=True)
-            if layer.use_color:
+            if layer.note:
+                for note in layer.note.split(" • "):
+                    box.label(text=note,icon="INFO")
+            if layer.source=="REBUILD" and graph.get_image(m,1):
+                if layer.reference:
+                    box.prop(layer,"match",slider=True)
+                    box.label(text="Retains some original detail",icon="INFO")
+                else:
+                    box.operator("spp.match_color",icon="IMAGE_DATA")
+                    box.label(text="Use before editing this folder")
+            if layer.use_color or layer.folder:
                 box.prop(layer,"blend",text="")
-            for key,label,*_ in graph.CHANNEL_INFO:
+            for key,label,*_ in (() if layer.folder else graph.CHANNEL_INFO):
                 row=box.row(align=True)
                 row.prop(layer,"use_"+key,text=label)
                 if getattr(layer,"use_"+key):
-                    if key=="color" and layer.paint:
-                        button(row,"BRUSH","Paint","BRUSH_DATA")
-                    else:
+                    image=layer.paint if key=="color" else getattr(layer,"map_"+key)
+                    if not image:
                         row.prop(layer,key,text="")
+                    op=row.operator("spp.channel",text="Paint" if image else "",icon="BRUSH_DATA")
+                    op.channel=key
+                    if image:
+                        op=row.operator("spp.channel",text="",icon="X")
+                        op.channel=key
+                        op.action="CLEAR"
+            if not layer.folder and layer.use_color:
+                box.prop(layer,"adjust")
+                if layer.adjust:
+                    for key in ("hue","saturation","value"):
+                        box.prop(layer,key,slider=True)
+            box.prop(layer,"show_controls",toggle=True)
+            if layer.show_controls:
+                for key,label,*_ in graph.CHANNEL_INFO:
+                    if layer.folder or getattr(layer,"use_"+key):
+                        box.prop(layer,"opacity_"+key,text=label,slider=True)
             if layer.mask:
                 row=box.row(align=True)
                 row.prop(layer,"use_mask")
                 row.prop(layer,"invert")
                 box.prop(m,"spp_preview",toggle=True)
-                button(box,"MASK","Paint mask","MOD_MASK")
+                button(box,"MASK","Paint base mask" if layer.masks else "Paint mask","MOD_MASK")
             else:
                 row=box.row(align=True)
                 button(row,"MASK_WHITE","+ White mask")
                 button(row,"MASK_BLACK","+ Black mask")
                 box.operator("spp.mask_selection",icon="FACESEL")
+        layout.prop(m,"spp_display_ao")
         layout.label(text="Saved composite",icon="IMAGE_DATA")
         base=graph.get_image(m,1)
         summary=f"{base.size[0]} px • " if base else ""
         layout.label(text=summary+str(sum(bool(graph.get_image(m,f)) for f in graph.CHANNELS))+" maps")
         button(layout,"SAVE","Pack edits now","PACKAGE")
+        layout.operator("spp.export_maps",icon="EXPORT")
 
 
 class SPP_PT_stamps(bpy.types.Panel):
@@ -352,10 +403,23 @@ class SPP_PT_reference(bpy.types.Panel):
     def draw(self,context):
         m=material(context)
         layout=self.layout
-        layout.label(text="Reference • saved result is combined")
+        if not any(layer.source=="REBUILD" for layer in m.spp_layers):
+            layout.prop(m,"spp_rebuild_size")
+            layout.operator("spp.rebuild_stack",icon="FILE_REFRESH")
+            layout.label(text="Approximation • compare with saved maps")
+        layout.label(text="Source layers")
         layout.template_list("SPP_UL_source","",m,"spp_source",m,"spp_source_index",rows=7)
         if m.spp_source:
             row=m.spp_source[m.spp_source_index]
+            for idx,ref in enumerate(row.inputs):
+                if ref.image:
+                    box=layout.box()
+                    box.label(text=ref.role+" • "+ref.image.name,icon="IMAGE_DATA")
+                    bar=box.row(align=True)
+                    for action,label in (("LAYER","New layer"),("STAMP","Use as stamp")):
+                        op=bar.operator("spp.bitmap",text=label)
+                        op.index=idx
+                        op.action=action
             if row.paint_ops or row.mask_ops:
                 button(layout,"RECOVER","Recover marks as new layer","BRUSH_DATA")
                 layout.label(text="Approximate • omits effects")
@@ -370,9 +434,10 @@ def menu(self,context):
     self.layout.operator("import_scene.painter_spp",text="Substance Painter Project (.spp)")
 
 
-CLASSES=(graph.SPP_Layer,SPP_Source,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Source,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
-         SPP_PT_layers,SPP_PT_stamps,SPP_PT_reference)
+         channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
+         SPP_PT_layers,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference)
 PROPS={
     "spp_layers":CollectionProperty(type=graph.SPP_Layer),
     "spp_preview":BoolProperty(name="Preview mask only",update=graph.mask_preview),
@@ -383,9 +448,11 @@ PROPS={
     "spp_width":FloatProperty(name="Width / model",default=.15,min=.001,max=2,subtype="FACTOR"),
     "spp_depth":FloatProperty(name="Depth / width",default=.4,min=.001,max=4),
     "spp_angle":FloatProperty(name="Angle",default=0,subtype="ANGLE"),
+    "spp_display_ao":BoolProperty(name="Multiply AO in preview",update=graph.rebuild),
     "spp_ready":BoolProperty(default=False),
     "spp_set":StringProperty(),
     "spp_uid":StringProperty(),
+    "spp_rebuild_size":EnumProperty(name="Rebuild size",items=SIZES,default="512"),
     "spp_size":EnumProperty(name="New layer size",items=SIZES,default="2048"),
     "spp_diffuse":FloatVectorProperty(size=3,subtype="COLOR"),
     "spp_report":PointerProperty(type=bpy.types.Text),

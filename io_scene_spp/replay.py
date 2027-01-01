@@ -34,7 +34,7 @@ def recipe(stack,mask):
                 end=hit.get("position1")
                 if not p:
                     continue
-                if hit["granularity"] not in (0,2,3):
+                if hit["granularity"] not in (0,1,2,3):
                     continue
                 matrix=hit["projViewInvMatrix"] if hit["viewType"] else None
                 mirror=hit["duplicateMatrix"] if hit["duplicateCount"] else None
@@ -43,12 +43,30 @@ def recipe(stack,mask):
         elif kind in {"DataActionPaint","DataActionEraser"}:
             erase=kind=="DataActionEraser"
             src=next((s for s in a.get("sourceColor",[]) if
-                      s["_class"]=="DataSourceUniform" and s["channelTypes"]==1),None)
+                      s["_class"]=="DataSourceUniform" and (s["channelTypes"]==1 or (mask and s["channelTypes"]==0))),None)
+            color=src["color"] if src else None
             if not erase and not src:
-                continue
+                # Some material brushes expose a constant thread color.
+                for s in a.get("sourceColor",[]):
+                    proc=s.get("procedural") or {}
+                    if mask and proc.get("urlToSbsRes","").split("?")[0].endswith("/shape_paraboloid"):
+                        color=(1,1,1)
+                    for tweak in proc.get("tweaks",[]):
+                        if tweak["identifier"]=="color" and isinstance(tweak["value"],(tuple,list)):
+                            color=tweak["value"][:3]
+                if color is None:
+                    continue
             brush=a.get("brush")
             if not brush:
                 continue
+            for stroke in a.get("strokes3D",[]):
+                knots=stroke["points"]
+                if len(knots)<4 or len(knots)%3!=1:
+                    continue
+                path=[p["position"] for p in knots]
+                mirror=stroke["duplicateMatrix"] if stroke["duplicateCount"] else None
+                result.append([-2,color,"path",mirror,path,brush["brushSize"],
+                               a.get("opacity",1)*brush["flow"]])
             for stroke in a.get("strokes",[]):
                 points=[pt["position"] for pt in stroke["points"]]
                 if not points:
@@ -62,7 +80,7 @@ def recipe(stack,mask):
                         matrix=np.linalg.inv(proj@view).T.ravel().tolist()
                     except np.linalg.LinAlgError:
                         continue
-                result.append([-1,None if erase else src["color"],matrix,mirror,
+                result.append([-1,color,matrix,mirror,
                                points,brush["brushSize"],a.get("opacity",1)*brush["flow"]])
     return json.dumps(result,separators=(",",":")) if result else ""
 
@@ -76,6 +94,32 @@ class Target:
         self.co[:,:,2]*=-1
         self.bvhs={}
         self.groups={}
+        self.basis=None
+        self.raster_cache={}
+        self.raster_budget=4_000_000
+
+    def prepare_mapping(self):
+        a,b,c=self.co.transpose(1,0,2)
+        u,v,w=self.uv.transpose(1,0,2)
+        n=np.cross(b-a,c-a)
+        denom=np.maximum(np.sum(n*n,axis=1),1e-22)
+        # Rows of the world-space to barycentric transform, then UV-space delta.
+        basis=np.stack((np.cross(c-a,n),np.cross(n,b-a)),axis=1)/denom[:,None,None]
+        self.basis=np.stack((v-u,w-u),axis=2)@basis
+        e,f=v-u,w-u
+        self.scale=2*np.sqrt(abs(e[:,0]*f[:,1]-e[:,1]*f[:,0])/np.sqrt(denom))
+
+    def raster(self,face,size):
+        key=(face,size)
+        if key in self.raster_cache:
+            yield self.raster_cache[key]
+            return
+        for y,x,_ in fragments(self.uv[face],size):
+            # A small triangle fits into one strip. Larger ones stream by row.
+            if len(x)<=128 and self.raster_budget>len(x) and np.ptp(self.uv[face,:,1])*size<62:
+                self.raster_cache[key]=(y,x)
+                self.raster_budget-=len(x)
+            yield y,x
 
     def bvh(self,screen):
         if screen not in self.bvhs:
@@ -84,6 +128,26 @@ class Target:
             self.bvhs[screen]=BVHTree.FromPolygons(coords.reshape(-1,3).tolist(),
                                                   tri.tolist(),all_triangles=True)
         return self.bvhs[screen]
+
+    def path_hits(self,points,mirror,width,size):
+        """Follow cubic segments over the mesh, mapping surface samples to UVs."""
+        tree=self.bvh(True)
+        if self.basis is None:
+            self.prepare_mapping()
+        pts=np.array(points,dtype=float)
+        if mirror:
+            pts=(np.column_stack((pts,np.ones(len(pts))))@np.asarray(mirror).reshape(4,4))[:,:3]
+        for i in range(0,len(pts)-3,3):
+            curve=pts[i:i+4]
+            length=np.linalg.norm(np.diff(curve,axis=0),axis=1).sum()
+            n=int(np.clip(np.ceil(length/max(1/size,width*.2)),3,4096))
+            t=np.linspace(0,1,n+1)[:,None]
+            samples=np.hstack(((1-t)**3,3*t*(1-t)**2,3*t*t*(1-t),t**3))@curve
+            for point in samples:
+                p,_,idx,d=tree.find_nearest(Vector(point),max(.025,width*3))
+                if idx is not None:
+                    pt=self.uv[idx,0]+self.basis[idx]@(np.asarray(p)-self.co[idx,0])
+                    yield idx,pt,self.scale[idx]
 
     def hits(self,points,matrix,mirror):
         """Yield triangle, interpolated UV and local texel scale."""
@@ -113,18 +177,10 @@ class Target:
                 continue
             uv=self.uv[idx]
             if screen:
-                a,b,c=self.co[idx]
-                normal=np.cross(b-a,c-a)
-                denom=normal@normal
-                if denom<1e-22:
-                    continue
-                d=np.asarray(p)-a
-                ub=np.cross(d,c-a)@normal/denom
-                uc=np.cross(b-a,d)@normal/denom
-                pt=uv[0]*(1-ub-uc)+ub*uv[1]+uc*uv[2]
-                e,f=uv[1:]-uv[0]
-                scale=np.sqrt(abs(e[0]*f[1]-e[1]*f[0])/np.sqrt(denom))
-                yield idx,pt,scale*2
+                if self.basis is None:
+                    self.prepare_mapping()
+                pt=uv[0]+self.basis[idx]@(np.asarray(p)-self.co[idx,0])
+                yield idx,pt,self.scale[idx]
             else:
                 yield idx,origin[:2],.15
 
@@ -145,7 +201,8 @@ class Target:
             yield i,None,0
 
     def connected(self,idx,kind):
-        if kind==0:
+        if kind in (0,1):
+            # Polygon selections can only target the stored triangles here.
             return [idx]
         if kind not in self.groups:
             # UV islands or connected geometry. Shared edges join triangles.
@@ -185,14 +242,16 @@ def draw_round(out,point,radius,color,opacity):
     region+=strength*(color-region)
 
 
-def replay(target,commands,size,initial=None):
+def replay(target,commands,size,initial=None,under=None):
     """Recover painted marks as editable pixels. Round brush, first symmetry copy only."""
     mask=initial is not None
     bg=np.array([initial]*3+[1] if mask else [0,0,0,0],dtype=np.float32)
     out=np.empty((size,size,4),np.float32)
     out[:]=bg
+    if under is not None:
+        out[:,:,:3]=under[:,:,None]
     hits=0
-    for kind,rgb,matrix,mirror,points,width,opacity in json.loads(commands):
+    for kind,rgb,matrix,mirror,points,width,opacity in (json.loads(commands) if isinstance(commands,str) else commands):
         color=bg.copy()
         if rgb is not None:
             linear=np.clip(np.array(rgb),0,1)
@@ -204,18 +263,22 @@ def replay(target,commands,size,initial=None):
             last=None
             cast=target.rectangle if kind>=0 and len(points)>1 else target.hits
             filled=set()
-            for idx,pt,scale in cast(points,matrix,symmetric):
+            samples=(target.path_hits(points,symmetric,width,size) if kind==-2 else
+                     cast(points,matrix,symmetric))
+            for idx,pt,scale in samples:
                 if kind>=0:
                     if idx is None or idx in filled:
                         continue
                     faces=target.connected(idx,kind)
                     filled.update(faces)
                     for face in faces:
-                        for y,x,_ in fragments(target.uv[face],size):
+                        for y,x in target.raster(face,size):
                             out[y,x]=color
                             hits+=len(y)
                 else:
                     radius=max(.7/size,scale*width*.5)
+                    if last is not None and opacity>=.999 and np.max(np.abs(pt-last))<radius*.15:
+                        continue
                     steps=1
                     if last is not None:
                         distance=np.linalg.norm(pt-last)
@@ -226,7 +289,7 @@ def replay(target,commands,size,initial=None):
                         draw_round(out,center,radius,color,opacity)
                     last=pt
                     hits+=1
-    if not hits or not np.any(out!=bg):
+    if not hits or (under is None and not np.any(out!=bg)):
         return None
     return out
 
