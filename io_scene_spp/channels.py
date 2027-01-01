@@ -1,4 +1,5 @@
 """Independent channel canvases, duplicate layers and a blank material entry point."""
+import uuid
 import bpy
 import numpy as np
 from bpy.props import EnumProperty
@@ -24,6 +25,7 @@ def duplicate(mat,replace_projection=None):
     i=mat.spp_index
     stop=folders.end(layers,i)
     start=len(layers)
+    remap={l.anchor_id:uuid.uuid4().hex for l in layers[i:stop] if l.anchor_id}
     if any(layers[j].source=="REBUILD" for j in range(i,stop)):
         raise ValueError("Duplicate individual layers inside a rebuilt folder")
     mat.spp_ready=False
@@ -37,6 +39,8 @@ def duplicate(mat,replace_projection=None):
                 if prop.is_readonly or key=="masks":
                     continue
                 value=getattr(src,key)
+                if key=="anchor_id":
+                    value=remap.get(value,"")
                 if key=="projector":
                     continue
                 if replace_projection is not None and key==("paint" if src.source=="DECAL" else "mask"):
@@ -49,6 +53,7 @@ def duplicate(mat,replace_projection=None):
             for item in src.masks:
                 new=dst.masks.add()
                 new.name=item.name
+                new.anchor=remap.get(item.anchor,item.anchor)
                 new.blend=item.blend
                 new.visible=item.visible
                 new.opacity=item.opacity

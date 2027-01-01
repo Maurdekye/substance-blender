@@ -145,7 +145,7 @@ def destinations(context, project, target):
     return found
 
 
-def apply(context, path, cap, target, normals, inputs=True, maps=0):
+def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=True):
     with open_project(path) as archive:
         project = load(archive)
         dest = destinations(context,project,target)
@@ -209,6 +209,19 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0):
                 graph.initialize(mat,textures,source.diffuse)
                 if 1 in textures:
                     mat.spp_size=str(min(4096,max(256,2**(max(textures[1].size).bit_length()-1))))
+            if unassigned:
+                in_scene={source.uid for source in project.materials}
+                for uid,data in project.sets.items():
+                    if uid in in_scene:
+                        continue
+                    spare=report.spp_unassigned.add()
+                    spare.name=data["sceneMaterialName"] or "Unassigned"
+                    spare.uid=str(uid)
+                    try:
+                        source_rows(spare,data,bitmaps)
+                        report.write(f"\nUnassigned set • {spare.name} • {len(spare.spp_source)} rows")
+                    except (KeyError,IndexError,ValueError,TypeError,RuntimeError) as exc:
+                        report.write(f"\nUnassigned set {spare.name} incomplete. {str(exc)[:130]}")
             bitmaps.finish()
             if target in {"NEW","PARTS"}:
                 if target=="PARTS":

@@ -79,51 +79,86 @@ class SPP_OT_rebuild(bpy.types.Operator):
                     and not any(l.source=="REBUILD" for l in mat.spp_layers))
 
     def execute(self,context):
-        obj=context.active_object
-        mat=obj.active_material
-        size=int(mat.spp_rebuild_size)
-        if len(mat.spp_source)>500 or len(mat.spp_source)*size*size>180_000_000:
-            self.report({"ERROR"},"Set too large to reconstruct at this resolution")
-            return {"CANCELLED"}
-        previous=len(mat.spp_layers)
-        before=set(bpy.data.images)
-        wm=context.window_manager
-        wm.progress_begin(0,len(mat.spp_source))
+        return build_rows(self,context,context.active_object.active_material.spp_source)
+
+
+class SPP_OT_unassigned(bpy.types.Operator):
+    bl_idname="spp.copy_unassigned"
+    bl_label="Copy Set as Hidden Folder"
+    bl_description="Reconstruct a separate copy above the active material. The source has no matching embedded mesh"
+    bl_options={"UNDO"}
+
+    @classmethod
+    def poll(cls,context):
+        obj=context.object
+        mat=obj.active_material if obj and obj.type=="MESH" else None
+        report=mat.spp_report if mat and mat.spp_ready else None
+        return bool(context.mode=="OBJECT" and report and report.spp_unassigned_index<len(report.spp_unassigned)
+                    and report.spp_unassigned[report.spp_unassigned_index].spp_source)
+
+    def execute(self,context):
+        report=context.object.active_material.spp_report
+        item=report.spp_unassigned[report.spp_unassigned_index]
+        return build_rows(self,context,item.spp_source,item.name)
+
+
+def build_rows(self,context,rows,spare=""):
+    obj=context.active_object
+    mat=obj.active_material
+    size=int(mat.spp_rebuild_size)
+    if len(rows)>500 or len(rows)*size*size>180_000_000:
+        self.report({"ERROR"},"Set too large to reconstruct at this resolution")
+        return {"CANCELLED"}
+    previous=len(mat.spp_layers)
+    selected=mat.spp_index
+    before=set(bpy.data.images)
+    wm=context.window_manager
+    wm.progress_begin(0,len(rows))
+    mat.spp_ready=False
+    moved=0
+    try:
+        target=replay.Target(obj,recorded=not spare)
+        effects.capture_anchors(rows,target,size)
+        root=mat.spp_layers.add()
+        root.name=("Unassigned • "+spare if spare else "Rebuilt • "+mat.spp_set)
+        root.folder=True
+        root.source="OTHER" if spare else "REBUILD"
+        root.visible=not spare
+        root["resolution"]=size
+        root.note=("Unassigned source • Check UVs" if spare else "Hide to compare with the saved composite")
+        partial=0
+        for i,row in enumerate(rows):
+            wm.progress_update(i)
+            layer=convert_row(mat,target,row,size)
+            partial+=bool(layer.note)
+        if spare:
+            for i in range(1+len(rows)):
+                mat.spp_layers.move(previous+i,i)
+                moved+=1
+        mat.spp_index=0 if spare else previous
+        mat.spp_ready=True
+        graph.build(mat)
+        self.report({"INFO"},f"Reconstructed {len(rows)} rows, {partial} with notes. Compare before use.")
+        return {"FINISHED"}
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
         mat.spp_ready=False
-        try:
-            target=replay.Target(obj,recorded=True)
-            root=mat.spp_layers.add()
-            root.name="Rebuilt • "+mat.spp_set
-            root.folder=True
-            root.source="REBUILD"
-            root["resolution"]=size
-            root.note="Hide to compare with the saved composite"
-            partial=0
-            for i,row in enumerate(mat.spp_source):
-                wm.progress_update(i)
-                layer=convert_row(mat,target,row,size)
-                partial+=bool(layer.note)
-            mat.spp_index=previous
-            mat.spp_ready=True
-            graph.build(mat)
-            self.report({"INFO"},f"Reconstructed {len(mat.spp_source)} rows, {partial} with notes. Compare before use.")
-            return {"FINISHED"}
-        except Exception as exc:
-            import traceback
-            traceback.print_exc()
-            mat.spp_ready=False
-            while len(mat.spp_layers)>previous:
-                mat.spp_layers.remove(len(mat.spp_layers)-1)
-            mat.spp_index=0
-            mat.spp_ready=True
-            for image in set(bpy.data.images)-before:
-                bpy.data.images.remove(image)
-            graph.build(mat)
-            self.report({"ERROR"},str(exc)[:200])
-            return {"CANCELLED"}
-        finally:
-            mat.spp_ready=True
-            wm.progress_end()
+        for _ in range(moved):
+            mat.spp_layers.remove(0)
+        while len(mat.spp_layers)>previous:
+            mat.spp_layers.remove(len(mat.spp_layers)-1)
+        mat.spp_index=selected
+        mat.spp_ready=True
+        for image in set(bpy.data.images)-before:
+            bpy.data.images.remove(image)
+        graph.build(mat)
+        self.report({"ERROR"},str(exc)[:200])
+        return {"CANCELLED"}
+    finally:
+        mat.spp_ready=True
+        wm.progress_end()
+
 
 class SPP_OT_match(bpy.types.Operator):
     bl_idname="spp.match_color"
@@ -156,3 +191,38 @@ class SPP_OT_match(bpy.types.Operator):
         except Exception as exc:
             self.report({"ERROR"},str(exc)[:180])
             return {"CANCELLED"}
+
+
+class SPP_OT_discard(bpy.types.Operator):
+    bl_idname="spp.discard_folder"
+    bl_label="Discard Folder and Contents"
+    bl_description="Remove this reconstructed group, including hand edits still inside it. Other layers and saved maps stay"
+    bl_options={"UNDO"}
+
+    @classmethod
+    def poll(cls,context):
+        obj=context.object
+        mat=obj.active_material if obj and obj.type=="MESH" else None
+        layer=graph.selected(mat) if mat and mat.spp_ready else None
+        return bool(context.mode=="OBJECT" and layer and layer.source in {"REBUILD","OTHER"})
+
+    def invoke(self,context,event):
+        return context.window_manager.invoke_confirm(self,event,
+                title="Discard this folder and all edits inside it?",confirm_text="Discard folder")
+
+    def execute(self,context):
+        from . import anchors,folders
+        mat=context.object.active_material
+        start=mat.spp_index
+        stop=folders.end(mat.spp_layers,start)
+        for k in range(start,stop):
+            anchors.release(mat.spp_layers[k])
+        mat.spp_ready=False
+        try:
+            for i in range(start,stop):
+                mat.spp_layers.remove(start)
+            mat.spp_index=max(0,min(start,len(mat.spp_layers)-1))
+        finally:
+            mat.spp_ready=True
+        graph.build(mat)
+        return {"FINISHED"}

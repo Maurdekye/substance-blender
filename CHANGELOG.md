@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.4.0
+
+- Click the model to add, subtract or replace masks by face, UV island, connected part or the whole material on that object.
+- Link masks across layers, navigate to the source, or keep an independent copy. Collapse folders to navigate larger stacks.
+- Browse unassigned texture sets and try them as hidden folders. Replay marks on a different material by explicit choice. Discard a rebuilt stack with its contents after confirmation.
+- Interpret selected mask anchor references and grayscale Levels filters during reconstruction. Imported references use snapshots.
+
 ## 0.3.0
 
 - Read project mesh maps at import or on demand for an individual texture set. Bake new position, object normals, curvature, ambient occlusion and thickness maps. Use maps for channel layers and ID, edge, position or intensity masks.

@@ -48,6 +48,7 @@ MASK_MODES=[(k,n,"") for k,n in (("MIX","Replace"),("MULTIPLY","Multiply"),
 
 
 class SPP_Mask(bpy.types.PropertyGroup):
+    anchor: StringProperty()
     image: PointerProperty(type=bpy.types.Image,update=rebuild)
     visible: BoolProperty(name="Visible",default=True,update=refresh)
     opacity: FloatProperty(name="Strength",min=0,max=1,default=1,subtype="FACTOR",update=refresh)
@@ -56,6 +57,8 @@ class SPP_Mask(bpy.types.PropertyGroup):
 
 
 class SPP_Layer(bpy.types.PropertyGroup):
+    anchor_id: StringProperty()
+    show_links: BoolProperty(name="Link another mask")
     masks: CollectionProperty(type=SPP_Mask)
     mask_index: IntProperty(min=0)
     visible: BoolProperty(name="Visible",default=True,update=refresh)
@@ -67,6 +70,7 @@ class SPP_Layer(bpy.types.PropertyGroup):
     use_mask: BoolProperty(name="Use mask",default=True,update=refresh)
     source: StringProperty()
     folder: BoolProperty()
+    folded: BoolProperty(name="Collapse folder")
     depth: IntProperty(min=0)
     note: StringProperty()
     reference: PointerProperty(type=bpy.types.Image,update=rebuild)
@@ -210,6 +214,7 @@ def build(mat):
             fallback.outputs[0].default_value = as_rgba(mat.spp_diffuse if key=="color" else default)
             chain[key] = fallback.outputs[0]
 
+    pending=[]
     starts={}
     below={}
     for i,layer in enumerate(mat.spp_layers):
@@ -242,14 +247,17 @@ def build(mat):
             mask.image = layer.mask
             result=mask.outputs["Color"]
             for j,item in enumerate(layer.masks):
-                if not item.image:
+                if not (item.image or item.anchor):
                     continue
                 prefix=p+f"item {j} "
                 y=1400+420*j
-                raw=add("TexImage",prefix+"image",x-60,y,item.name)
-                raw.image=item.image
                 inv=add("Invert",prefix+"invert",x+210,y)
-                link(raw.outputs["Color"],inv.inputs["Color"])
+                if item.anchor:
+                    pending.append((item,inv.inputs["Color"]))
+                else:
+                    raw=add("TexImage",prefix+"image",x-60,y,item.name)
+                    raw.image=item.image
+                    link(raw.outputs["Color"],inv.inputs["Color"])
                 combine=add("MixRGB",prefix+"mix",x+410,y,item.name)
                 combine.use_clamp=True
                 link(result,combine.inputs[1])
@@ -312,6 +320,9 @@ def build(mat):
                     link(source.outputs[0],mix.inputs[2])
             chain[key] = mix.outputs[0]
 
+    if pending:
+        from . import anchors
+        anchors.sockets(tree,pending,mat)
     for row,(key,_,flag,_,socket) in enumerate(CHANNEL_INFO):
         # A stable named tap per channel for texture export, before lighting.
         port=tree.nodes.new("NodeReroute")

@@ -8,7 +8,7 @@ import numpy as np
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import io_scene_spp as addon
-from io_scene_spp import graph, projection, patterns, mask_tools, replay
+from io_scene_spp import graph, projection, patterns, mask_tools, replay, folders
 addon.register()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version=0
@@ -52,6 +52,10 @@ assert state()==[("Top",0),("Outer",0),("A",1),("B",0),("Bottom",0)],state()
 mat.spp_index=1
 outer=graph.selected(mat)
 outer.opacity=.5
+outer.folded=True
+assert list(folders.visibility(mat.spp_layers))==[True,True,False,True,True]
+outer.folded=False
+assert all(folders.visibility(mat.spp_layers))
 nodes=mat.node_tree.nodes
 assert nodes["SPP 1 color"].inputs[1].links[0].from_node==nodes["SPP 3 color"]
 assert nodes["SPP 1 color"].inputs[2].links[0].from_node==nodes["SPP 2 color"]

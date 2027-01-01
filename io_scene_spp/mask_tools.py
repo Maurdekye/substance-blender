@@ -2,7 +2,7 @@
 import bpy
 import numpy as np
 from bpy.props import EnumProperty, FloatProperty, IntProperty
-from . import graph, projection, patterns, replay
+from . import graph, projection, patterns, replay, anchors
 
 
 GENERATORS=(("WHITE","White"),("BLACK","Black"),("BORDER","UV borders"),
@@ -18,13 +18,20 @@ LABELS=dict(GENERATORS+FILTERS)
 MESH={"X","Y","Z","BORDER","WEAR","STITCH"}
 
 
-def coverage(layer):
+def coverage(layer,parents=None):
     """Combined mask before whole-mask invert and enable switches."""
-    result=projection.rgba(layer.mask)[:,:,0].copy()
+    if parents is None:
+        parents=set()
+    if layer.as_pointer() in parents or len(parents)>32:
+        raise ValueError("Invalid mask link chain")
+    parents=parents|{layer.as_pointer()}
+    luma=np.array([.2126,.7152,.0722],np.float32)
+    result=projection.rgba(layer.mask)[:,:,:3]@luma
     for item in layer.masks:
-        if not (item.image and item.visible and item.opacity):
+        if not ((item.image or item.anchor) and item.visible and item.opacity):
             continue
-        b=projection.rgba(item.image)[:,:,0]
+        b=(anchors.value(layer,item,parents) if item.anchor else
+           projection.rgba(item.image)[:,:,:3]@luma)
         if item.invert:
             b=1-b
         if b.shape!=result.shape:
@@ -172,6 +179,7 @@ class SPP_OT_mask_edit(bpy.types.Operator):
         items=layer.masks
         i=layer.mask_index
         if self.action=="REMOVE":
+            anchors.release(layer)
             items.clear()
             layer.mask_index=0
             layer.mask=None
@@ -179,6 +187,9 @@ class SPP_OT_mask_edit(bpy.types.Operator):
         if i>=len(items):
             return {"CANCELLED"}
         if self.action=="PAINT":
+            if items[i].anchor:
+                self.report({"WARNING"},"Make this mask independent or paint its source")
+                return {"CANCELLED"}
             from .ui import start_paint
             try:
                 start_paint(context,mat,True,i)
@@ -228,6 +239,7 @@ class SPP_PT_masks(bpy.types.Panel):
             layout.label(text="Return to Object Mode to edit")
         row=layout.row(align=True)
         row.operator("spp.make_mask",text="Add mask",icon="ADD")
+        anchors.draw(layout,layer)
         if not layer.mask:
             return
         row.operator("spp.make_mask",text="Add filter",icon="MODIFIER").kind="BLUR"
@@ -245,6 +257,11 @@ class SPP_PT_masks(bpy.types.Panel):
                 row.prop(item,"blend",text="")
                 row.prop(item,"invert")
                 layout.prop(item,"opacity",slider=True)
-                layout.operator("spp.mask_item",text="Paint selected mask",icon="BRUSH_DATA").action="PAINT"
+                if item.anchor:
+                    bar=layout.row(align=True)
+                    bar.operator("spp.mask_link",text="Go to source").action="GO"
+                    bar.operator("spp.mask_link",text="Make independent").action="FREEZE"
+                else:
+                    layout.operator("spp.mask_item",text="Paint selected mask",icon="BRUSH_DATA").action="PAINT"
             layout.operator("spp.mask_item",text="Merge into base mask").action="MERGE"
         layout.operator("spp.mask_item",text="Remove all masks",icon="X").action="REMOVE"

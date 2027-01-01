@@ -133,19 +133,42 @@ def record_mask(row,stack):
                 data=generator(act,src)
                 if data:
                     kind="pattern"
+                    for inp in src["procedural"].get("sourcesInputs",[]):
+                        ref=(inp.get("source") or {}).get("reference") or {}
+                        if ref.get("source") and (inp.get("input") or {}).get("identifier")=="position":
+                            data["anchor"]=str(ref["source"][0])
+            elif src.get("_class")=="DataSourceReference":
+                ref=src.get("reference") or {}
+                if ref.get("source"):
+                    kind,data="reference",str(ref["source"][0])
             elif src.get("_class")=="DataSourceUniform":
                 kind,data="uniform",src["color"][0]
         elif cls=="DataActionFilterProcedural":
             data=filter_settings(act)
             if data:
                 kind="filter"
+        elif cls=="DataActionFilterLevels":
+            levels=act.get("levels") or {}
+            kind="levels"
+            data=[levels.get(k,[v])[0] for k,v in (("inputMinimum",0),("inputMaximum",1),
+                   ("gamma",1),("outputMinimum",0),("outputMaximum",1))]
         elif cls=="DataActionAnchor":
-            continue
+            kind,data="anchor",str(act["uid"])
+            row["has_anchor"]=True
         blend=next(iter(act.get("perChannelBlending") or []),{})
         plan.append([kind,data,blend.get("opacity",1),blend.get("blendingMode",0)])
     encode=lambda v:json.dumps(v,separators=(",",":")) if v else ""
     row.mask_ops=encode(commands)
     row.mask_plan=encode(plan)
+
+
+def capture_anchors(rows,target,size):
+    target.anchors={}
+    # Source layers lie below their consumers. Freeze the value at the anchor
+    # action, before processing any effects placed above it on the same mask.
+    for row in reversed(list(rows)):
+        if row.get("has_anchor"):
+            render_mask(row,target,size,[])
 
 
 def render_mask(row,target,size,notes):
@@ -157,7 +180,19 @@ def render_mask(row,target,size,notes):
     start=0
     applied=False
     for kind,data,opacity,mode in plan:
-        if kind=="stroke":
+        if kind=="anchor":
+            if (len(target.anchors)+1)*size*size<=32_000_000:
+                target.anchors[data]=base.copy()
+            continue
+        if kind=="reference" and data in target.anchors:
+            value=target.anchors[data]
+            notes.append("Anchor snapshot")
+        elif kind=="levels":
+            lo,hi,gamma,low,high=data
+            value=np.clip((base-lo)/max(.00001,hi-lo),0,1)
+            value=low+(high-low)*np.power(value,1/max(.01,gamma))
+            notes.append("Levels approximation")
+        elif kind=="stroke":
             px=replay.replay(target,commands[start:data],size,row.initial,base)
             start=data
             if px is None:
@@ -174,7 +209,15 @@ def render_mask(row,target,size,notes):
                 value=library.map_pixels(ref,size,True)[:,:,0].copy()
         elif kind=="pattern":
             inv,balance,contrast=(data.pop(k) for k in ("invert","balance","contrast"))
-            value=patterns.levels(patterns.pattern(size=size,target=target,**data),balance,contrast)
+            ref=data.pop("anchor",None)
+            if ref in target.anchors:
+                raw=target.anchors[ref]
+                notes.append("Anchor snapshot")
+            else:
+                raw=patterns.pattern(size=size,target=target,**data)
+                if ref:
+                    notes.append("Missing anchor")
+            value=patterns.levels(raw,balance,contrast)
             if inv:
                 value=1-value
             notes.append("Generator approximation")

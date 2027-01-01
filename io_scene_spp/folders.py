@@ -57,3 +57,14 @@ def move(mat,action):
         for _ in range(stop-i):
             layers.move(i,new_end-1)
     mat.spp_index=dest
+
+
+def visibility(layers):
+    """Yield false for descendants of folded folders without changing shading."""
+    hide_children_of=None
+    for layer in layers:
+        if hide_children_of is not None and layer.depth>hide_children_of:
+            yield False
+            continue
+        hide_children_of=layer.depth if layer.folder and layer.folded else None
+        yield True
