@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.4.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.5.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.4.0/substance-blender-0.4.0.zip) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.5.0/substance-blender-0.5.0.zip) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
@@ -56,6 +56,15 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 
 Projection rasterizes onto UVs at placement time. It uses the evaluated mesh and a front-facing depth slab. Nearby overlapping faces can also receive the projection. Apply the decal in the intended pose. Quad-view and nonuniform object scale can affect placement.
 
+### Paint with a custom brush tip
+
+1. Switch to **Texture Paint** using a layer, mask or channel button in the Painter sidebar. Pick a Draw brush such as Paint Hard. The **Brush Tips** panel appears in this mode.
+2. For your own image, choose a stamp there. **Brightness** uses brightness multiplied by transparency. **Alpha** only uses the transparency channel. A fully opaque grayscale image needs Brightness.
+3. To reuse a project brush, select a paint or mask row in **Original Painter Stack**. Look in **Brush Tips** for the recorded shapes, hardness and spacing available for that row. Select one to create and activate a local brush. Reimport the project in 0.5 or later to collect the presets. Embedded pictures need **Pack original layer images** enabled.
+4. Adjust spacing, angle, stroke direction and pen pressure on the local brush. **Restore prior brush** returns to the previous brush. The new asset lives in this `.blend` and appears in **Brushes in this file**. Each creation makes a separate copy. To reuse one, choose its name in that list.
+
+The new brush inherits the active Draw brush’s falloff and paint settings. Recorded tips provide an approximate shape, spacing, rotation and pressure switches. The radius and color remain under Blender control. A brush tip follows the cursor, while the stencil controls above restrict where it can paint. You can use both together.
+
 ### Work with mesh maps
 
 1. To load baked maps from a project, choose a **Mesh map cap** during import or open **Mesh Maps → Read Mesh Maps From .spp** later for the active texture set. The default skips these extra images for speed. The loader recognizes project-embedded color ID, ambient occlusion, curvature, object normals, position, thickness and tangent normals. It leaves previously loaded entries in place.
@@ -74,6 +83,7 @@ Projection rasterizes onto UVs at placement time. It uses the evaluated mesh and
 - Use **Try marks on another set** on a recorded paint row to replay it on a different Painter material on the same object. A successful copy switches to that slot. No hits leaves the source active. Check the result closely. An intersection alone cannot tell whether a mark belongs there.
 - Import with **Read unassigned sets** to list stacks with no corresponding material in the embedded scene. Open **Unassigned Texture Sets** and use **Copy Set as Hidden Folder** to try a stack on the active material without replacing any slots. Check that the UVs make sense before enabling it. The original geometry or cached maps may be unavailable.
 - Some saved mask anchors and grayscale Levels filters contribute snapshots to the rebuilt masks. Edit the resulting images directly or create a live mask link in Blender.
+- Recovered marks use pressure and flow where recorded, with approximate spacing, soft round, cone, rectangular and embedded image tips. Symmetry in the UV view uses the 3D reflection matrix to look for a matching surface. Unmatched points are skipped.
 - Stroke colors are available as swatches when present. Click **+** beside a swatch to create a fill in that color with a black mask and paint the mask white. This lets you redraw a feature if the recorded stroke missed the embedded geometry.
 - Blender’s Text Editor contains a report named **SPP •** followed by the project name. A texture set with no saved maps starts with a fallback color. Rebuild it to see what recorded actions are available.
 
@@ -81,9 +91,13 @@ The importer doesn’t execute compiled Substance graphs. Smart materials, geome
 
 ### Export texture maps
 
-In Object Mode, use **Export Texture Maps**, choose an existing directory and select a size. Each set gets a fresh subfolder. Select all eight maps, base color, the selected layer’s combined mask, packed occlusion/roughness/metallic (RGB), or metallic with smoothness in alpha. Turn on **All Painter materials on object** for a batch.
+In Object Mode, use **Export Texture Maps**, choose an existing directory and select a size. Each set gets a fresh subfolder. Select all eight maps, base color, the selected layer’s combined mask, packed occlusion/roughness/metallic (RGB), metallic with smoothness in alpha, or base color with opacity in alpha. Turn on **All Painter materials on object** for a batch.
 
-Blender’s Cycles CPU baker evaluates the layer mixer on a temporary UV plane. Base color and emission are sRGB PNGs. Scalar outputs and normals use raw values. Height is a 16-bit PNG with zero at mid-gray. Normal maps are OpenGL by default, with an option to flip green for DirectX. Normal and height export separately. The viewport’s height bump is not included in the normal PNG. All channels clip to the PNG range. Export covers a single UV tile without padding or scene lighting.
+Choose **Avatar textures** to write five PNGs together. These are base color with straight opacity in alpha, metallic with smoothness in alpha, normal, ambient occlusion and emission. The opacity channel comes from the material. Paint coverage alone does not make a material transparent.
+
+**UV padding (px)** extends edge colors into unused pixels to help with seams at lower mip levels. For example, try 8 or 16 px. Zero keeps the full texture unchanged. The border uses the active UV map on every mesh in the scene sharing the material, including hidden objects. It uses the base geometry before modifiers. Overlapping islands still share pixels.
+
+Blender’s Cycles CPU baker evaluates the layer mixer on a temporary UV plane. Base color and emission are sRGB PNGs. Scalar outputs and normals use raw values. Height is a 16-bit PNG with zero at mid-gray. Normal maps are OpenGL by default, with an option to flip green for DirectX. Normal and height export separately. The viewport’s height bump is not included in the normal PNG. All channels clip to the PNG range. Export covers a single UV tile without scene lighting.
 
 ## Develop and test
 
@@ -101,8 +115,10 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/pick_test.py
 .\test.ps1 -Script tests/anchor_test.py
 .\test.ps1 -Script tests/transfer_test.py
+.\test.ps1 -Script tests/tip_test.py
+.\test.ps1 -Script tests/padding_test.py
 ```
 
-To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. No project files are distributed.
+To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. No project files are distributed.
 
 Independent project. See [credits and references](io_scene_spp/CREDITS.txt).

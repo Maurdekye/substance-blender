@@ -7,8 +7,8 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from bpy.props import BoolProperty, EnumProperty, StringProperty
-from . import graph, projection
+from bpy.props import BoolProperty, EnumProperty, StringProperty, IntProperty
+from . import graph, projection, padding
 
 
 def write_png(path,data,bits=8,srgb=False):
@@ -125,16 +125,35 @@ def baker(context,source,size):
         bpy.data.scenes.remove(scene)
 
 
-def export(context,mat,folder,size,mode="PBR",dx=False):
+def export(context,mat,folder,size,mode="PBR",dx=False,margin=0):
+    mapping=padding.border(padding.coverage(context.scene,mat,size),margin) if margin else ()
     dest=fresh_folder(folder,mat.spp_set or mat.name)
-    with baker(context,mat,size) as read:
+    with baker(context,mat,size) as bake:
+        def read(key):
+            return padding.apply(bake(key),mapping)
+
         if mode=="MASK":
             write_png(dest/"Mask.png",read("mask"))
             return dest
         if mode=="COLOR":
             write_png(dest/"BaseColor.png",read("color"),srgb=True)
             return dest
-        if mode in {"ORM","UNITY"}:
+        if mode in {"RGBA","AVATAR"}:
+            a=np.empty((size,size,4),np.float32)
+            a[:,:,:3]=read("color")
+            a[:,:,3]=read("alpha")
+            write_png(dest/"BaseColorOpacity.png",a,srgb=True)
+            del a
+            if mode=="RGBA":
+                return dest
+            n=read("normal")
+            if dx:
+                n[:,:,1]=1-n[:,:,1]
+            write_png(dest/"Normal.png",n)
+            del n
+            write_png(dest/"Emission.png",read("glow"),srgb=True)
+            write_png(dest/"AmbientOcclusion.png",read("ao"))
+        if mode in {"ORM","UNITY","AVATAR"}:
             a=np.empty((size,size,3 if mode=="ORM" else 4),np.float32)
             if mode=="ORM":
                 a[:,:,0]=read("ao")
@@ -165,11 +184,15 @@ class SPP_OT_export(bpy.types.Operator):
 
     directory: StringProperty(name="Output folder",subtype="DIR_PATH")
     mode: EnumProperty(name="Maps",items=[("PBR","All eight channels",""),
-         ("COLOR","Base color",""),("MASK","Selected mask",""),
+         ("AVATAR","Avatar textures","Base color + opacity, normal, emission, AO and metallic + smoothness"),
+         ("COLOR","Base color",""),("RGBA","Base color + opacity","Straight RGBA"),
+         ("MASK","Selected mask",""),
          ("ORM","Occlusion / Roughness / Metallic","RGB channel packing"),
          ("UNITY","Metallic + Smoothness","Metallic RGB, smoothness alpha")])
     size: EnumProperty(name="Map size",items=[(str(2**n),str(2**n)+" px","") for n in range(8,13)],
                        default="2048")
+    margin: IntProperty(name="UV padding (px)",min=0,max=64,default=0,
+        description="Extend island edges into nearby unused pixels on all meshes in this scene sharing the material")
     dx: BoolProperty(name="DirectX normals",default=False)
     all_sets: BoolProperty(name="All Painter materials on object",default=False)
 
@@ -187,7 +210,8 @@ class SPP_OT_export(bpy.types.Operator):
     def draw(self,context):
         self.layout.prop(self,"mode")
         self.layout.prop(self,"size")
-        if self.mode=="PBR":
+        self.layout.prop(self,"margin")
+        if self.mode in {"PBR","AVATAR"}:
             self.layout.prop(self,"dx")
         if self.mode!="MASK":
             self.layout.prop(self,"all_sets")
@@ -212,7 +236,7 @@ class SPP_OT_export(bpy.types.Operator):
         try:
             for i,m in enumerate(materials):
                 wm.progress_update(i)
-                dest=export(context,m,folder,int(self.size),self.mode,self.dx)
+                dest=export(context,m,folder,int(self.size),self.mode,self.dx,self.margin)
         except Exception as exc:
             import traceback
             traceback.print_exc()

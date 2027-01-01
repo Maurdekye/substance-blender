@@ -19,7 +19,9 @@ def fill_values(row,source,channels):
         for prefix in ("fabric","leather","rubber_raw","plastic","warp","base"):
             v=values.get(prefix+"_"+suffix)
             if key=="color" and isinstance(v,(list,tuple)) and len(v)>=3:
-                row[key]=list(v[:3])
+                # These procedural material swatches behave like sRGB in the
+                # sampled files. Uniform fill values are already linear.
+                row[key]=[c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4 for c in v[:3]]
             elif key!="color" and isinstance(v,(float,int)):
                 row[key]=float(v)
             else:
@@ -193,7 +195,7 @@ def render_mask(row,target,size,notes):
             value=low+(high-low)*np.power(value,1/max(.01,gamma))
             notes.append("Levels approximation")
         elif kind=="stroke":
-            px=replay.replay(target,commands[start:data],size,row.initial,base)
+            px=replay.replay(target,commands[start:data],size,row.initial,base,row.inputs)
             start=data
             if px is None:
                 continue

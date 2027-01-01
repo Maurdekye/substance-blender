@@ -61,7 +61,7 @@ class Library:
                             role="Color"
                         else:
                             role="Bitmap"
-                        uid=str(act.get("uid")) if slot=="sources" else ""
+                        uid=str(act.get("uid")) if slot=="sources" else key if role=="Brush tip" else ""
                         if (role,key,uid) in seen:
                             continue
                         seen.add((role,key,uid))

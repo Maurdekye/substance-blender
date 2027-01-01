@@ -3,7 +3,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from . import graph, replay, library, effects, mesh_maps
+from . import graph, replay, library, effects, mesh_maps, tips
 from .project import load, open_project, walk, describe
 from .textures import CHANNELS, header, pixels
 
@@ -98,6 +98,7 @@ def source_rows(mat, data, bitmaps):
                         if len(seen)>=24:
                             break
             effects.record_mask(row,source.get("maskActions"))
+            row.tip_settings=tips.presets(row)
             row.blank = not row.folder and not any(replay.actions(source.get("actions")))
             # Retain solid fill settings for a reusable editable layer.
             for action in source["actions"]["items"]:

@@ -84,10 +84,10 @@ def inventory():
 before=inventory()
 with tempfile.TemporaryDirectory(dir=root/"work") as folder:
     old=set()
-    for mode in ("PBR","COLOR","MASK","ORM","UNITY"):
+    for mode in ("PBR","COLOR","MASK","ORM","UNITY","RGBA","AVATAR"):
         if mode=="MASK":
             a.masks[0].visible=True
-        assert bpy.ops.spp.export_maps(directory=folder,size="256",mode=mode,dx=True)=={"FINISHED"}
+        assert bpy.ops.spp.export_maps(directory=folder,size="256",mode=mode,dx=True,margin=8 if mode=="AVATAR" else 0)=={"FINISHED"}
         dirs=set(Path(folder).iterdir())
         assert len(dirs-old)==1
         dest=(dirs-old).pop()
@@ -98,6 +98,17 @@ with tempfile.TemporaryDirectory(dir=root/"work") as folder:
             px=read("Mask")
             assert px[128,1]<.03 and px[128,254]>.97
             a.masks[0].visible=False
+        elif mode in {"RGBA","AVATAR"}:
+            px=read("BaseColorOpacity")[128,128]
+            assert abs(float(px[3])-.6)<.01
+            assert np.allclose(px[:3]/px[3],[.798,.349,.349],atol=.015) or np.allclose(
+                px[:3],[.798,.349,.349],atol=.015),px
+            if mode=="AVATAR":
+                assert len(list(dest.glob("*.png")))==5
+                assert np.allclose(read("Normal")[128,128],[.5,.25,1],atol=.012)
+                assert np.allclose(read("Emission")[128,128],[0,0,1],atol=.012)
+                assert np.allclose(read("AmbientOcclusion")[128,128],.4,atol=.012)
+                assert abs(float(read("MetallicSmoothness")[128,128,3])-.75)<.01
         elif mode=="ORM":
             assert np.allclose(read("OcclusionRoughnessMetallic")[128,128],[.4,.25,.8],atol=.012)
         elif mode=="UNITY":

@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.5.0
+
+- Create reusable local Blender Draw brushes from stamp brightness, transparency or recorded project tips. Restore the prior brush or select a saved tip in the file.
+- Use pressure curves, spacing, hardness, a subset of tip shapes and embedded bitmap tips when replaying brushwork. Transfer UV-view symmetry through the mesh in 3D.
+- Interpret procedural fabric, leather, rubber and plastic color parameters as sRGB. This is inferred from the tested files.
+- Add optional UV edge padding and straight RGBA export. Write five common avatar textures in one operation.
+
 ## 0.4.0
 
 - Click the model to add, subtract or replace masks by face, UV island, connected part or the whole material on that object.

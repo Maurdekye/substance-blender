@@ -44,7 +44,7 @@ def convert_row(mat,target,row,size):
         elif row.blank:
             layer.paint=graph.make_image(layer.name+" • Blank",size)
         elif row.paint_ops:
-            px=replay.replay(target,row.paint_ops,size)
+            px=replay.replay(target,row.paint_ops,size,inputs=row.inputs)
             if px is not None:
                 layer.paint=graph.packed(layer.name+" • Paint",px,color=True,alpha=True)
             else:

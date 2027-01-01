@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 
 from .projection import geometry, fragments
-from . import graph
+from . import graph, tips
 
 
 def actions(stack):
@@ -59,6 +59,7 @@ def recipe(stack,mask):
             brush=a.get("brush")
             if not brush:
                 continue
+            tip=tips.settings(a)
             for stroke in a.get("strokes3D",[]):
                 knots=stroke["points"]
                 if len(knots)<4 or len(knots)%3!=1:
@@ -66,7 +67,7 @@ def recipe(stack,mask):
                 path=[p["position"] for p in knots]
                 mirror=stroke["duplicateMatrix"] if stroke["duplicateCount"] else None
                 result.append([-2,color,"path",mirror,path,brush["brushSize"],
-                               a.get("opacity",1)*brush["flow"]])
+                               a.get("opacity",1)*brush["flow"],tips.pressure(stroke,tip,True)])
             for stroke in a.get("strokes",[]):
                 points=[pt["position"] for pt in stroke["points"]]
                 if not points:
@@ -81,7 +82,7 @@ def recipe(stack,mask):
                     except np.linalg.LinAlgError:
                         continue
                 result.append([-1,color,matrix,mirror,
-                               points,brush["brushSize"],a.get("opacity",1)*brush["flow"]])
+                               points,brush["brushSize"],a.get("opacity",1)*brush["flow"],tips.pressure(stroke,tip)])
     return json.dumps(result,separators=(",",":")) if result else ""
 
 
@@ -98,6 +99,7 @@ class Target:
         self.co[:,:,2]*=-1
         self.bvhs={}
         self.groups={}
+        self.uv_basis=None
         self.basis=None
         self.raster_cache={}
         self.raster_budget=4_000_000
@@ -133,11 +135,12 @@ class Target:
                                                   tri.tolist(),all_triangles=True)
         return self.bvhs[screen]
 
-    def path_hits(self,points,mirror,width,size):
+    def path_hits(self,points,mirror,width,size,tip=None):
         """Follow cubic segments over the mesh, mapping surface samples to UVs."""
         tree=self.bvh(True)
         if self.basis is None:
             self.prepare_mapping()
+        pressure=tip.get("pressure") if tip else None
         pts=np.array(points,dtype=float)
         if mirror:
             pts=(np.column_stack((pts,np.ones(len(pts))))@np.asarray(mirror).reshape(4,4))[:,:3]
@@ -146,14 +149,18 @@ class Target:
             length=np.linalg.norm(np.diff(curve,axis=0),axis=1).sum()
             n=int(np.clip(np.ceil(length/max(1/size,width*.2)),3,4096))
             t=np.linspace(0,1,n+1)[:,None]
-            samples=np.hstack(((1-t)**3,3*t*(1-t)**2,3*t*t*(1-t),t**3))@curve
-            for point in samples:
+            weights=np.hstack(((1-t)**3,3*t*(1-t)**2,3*t*t*(1-t),t**3))
+            samples=weights@curve
+            values=weights@pressure[i:i+4] if pressure else None
+            for k,point in enumerate(samples):
                 p,_,idx,d=tree.find_nearest(Vector(point),max(.025,width*3))
                 if idx is not None:
                     pt=self.uv[idx,0]+self.basis[idx]@(np.asarray(p)-self.co[idx,0])
-                    yield idx,pt,self.scale[idx]
+                    yield idx,pt,self.scale[idx],values[k] if values is not None else 1.
+                else:
+                    yield None,None,0.,1.
 
-    def hits(self,points,matrix,mirror):
+    def hits(self,points,matrix,mirror,tip=None):
         """Yield triangle, interpolated UV and local texel scale."""
         screen=matrix is not None
         tree=self.bvh(screen)
@@ -173,20 +180,53 @@ class Target:
         else:
             origins=np.column_stack((points,np.ones(len(points))))
             directions=np.broadcast_to([0,0,-1],origins.shape)
-        for origin,direction in zip(origins,directions):
+        pressure=tip.get("pressure") if tip else None
+        for k,(origin,direction) in enumerate(zip(origins,directions)):
+            value=pressure[k] if pressure else 1.
             p,_,idx,_=tree.ray_cast(Vector(origin),Vector(direction))
             if idx is None:
                 if not screen:
-                    yield None,np.asarray(origin[:2]),.15
+                    yield None,np.asarray(origin[:2]),.15,value
+                elif tip:
+                    yield None,None,0.,value
                 continue
             uv=self.uv[idx]
             if screen:
                 if self.basis is None:
                     self.prepare_mapping()
                 pt=uv[0]+self.basis[idx]@(np.asarray(p)-self.co[idx,0])
-                yield idx,pt,self.scale[idx]
+                yield idx,pt,self.scale[idx],value
             else:
-                yield idx,origin[:2],.15
+                yield idx,origin[:2],.15,value
+
+    def mirror_uv(self,samples,mirror):
+        """A UV view still records symmetry in 3D. Cross the model before returning to UVs."""
+        if self.uv_basis is None:
+            if self.basis is None:
+                self.prepare_mapping()
+            u,v,w=self.uv.transpose(1,0,2)
+            e,f=v-u,w-u
+            determinant=e[:,0]*f[:,1]-e[:,1]*f[:,0]
+            den=np.where(abs(determinant)>1e-14,determinant,np.inf)
+            a,b,c=self.co.transpose(1,0,2)
+            du=((b-a)*f[:,1:2]-(c-a)*e[:,1:2])/den[:,None]
+            dv=((c-a)*e[:,0:1]-(b-a)*f[:,0:1])/den[:,None]
+            self.uv_basis=np.stack((du,dv),axis=1)
+        matrix=np.array(mirror).reshape(4,4)
+        tree=self.bvh(True)
+        for idx,uv,scale,p in samples:
+            if idx is None:
+                yield None,None,0,p
+                continue
+            point=(self.co[idx].mean(0) if uv is None else
+                   self.co[idx,0]+(uv-self.uv[idx,0])@self.uv_basis[idx])
+            reflected=point@matrix[:3,:3]+matrix[3,:3]
+            hit,_,face,_=tree.find_nearest(Vector(reflected),.01)
+            if face is None:
+                yield None,None,0,p
+                continue
+            target=self.uv[face,0]+self.basis[face]@(np.asarray(hit)-self.co[face,0])
+            yield face,target,scale,p
 
     def rectangle(self,points,matrix,mirror):
         if matrix:
@@ -202,7 +242,7 @@ class Target:
             pos=self.uv.mean(1)
         lower,upper=np.min(points,axis=0),np.max(points,axis=0)
         for i in np.flatnonzero(((pos>=lower)&(pos<=upper)).all(1)):
-            yield i,None,0
+            yield i,None,0,1.
 
     def connected(self,idx,kind):
         if kind in (0,1):
@@ -246,8 +286,8 @@ def draw_round(out,point,radius,color,opacity):
     region+=strength*(color-region)
 
 
-def replay(target,commands,size,initial=None,under=None):
-    """Recover painted marks as editable pixels. Round brush, first symmetry copy only."""
+def replay(target,commands,size,initial=None,under=None,inputs=()):
+    """Recover painted marks as editable pixels. Legacy records use circles. Supports one symmetry copy."""
     mask=initial is not None
     bg=np.array([initial]*3+[1] if mask else [0,0,0,0],dtype=np.float32)
     out=np.empty((size,size,4),np.float32)
@@ -255,7 +295,11 @@ def replay(target,commands,size,initial=None,under=None):
     if under is not None:
         out[:,:,:3]=under[:,:,None]
     hits=0
-    for kind,rgb,matrix,mirror,points,width,opacity in (json.loads(commands) if isinstance(commands,str) else commands):
+    cache={}
+    styled=False
+    for command in (json.loads(commands) if isinstance(commands,str) else commands):
+        kind,rgb,matrix,mirror,points,width,opacity=command[:7]
+        tip=command[7] if len(command)>7 else None
         color=bg.copy()
         if rgb is not None:
             linear=np.clip(np.array(rgb),0,1)
@@ -263,13 +307,26 @@ def replay(target,commands,size,initial=None,under=None):
                 linear=np.where(linear<=.0031308,12.92*linear,1.055*linear**(1/2.4)-.055)
             color[:3]=linear
             color[3]=1
-        for symmetric in ([None,mirror] if matrix and mirror else [None]):
+        for symmetric in ([None,mirror] if mirror else [None]):
             last=None
             cast=target.rectangle if kind>=0 and len(points)>1 else target.hits
             filled=set()
+            if tip and kind<0:
+                samples=(target.path_hits(points,symmetric,width,size,tip) if kind==-2 else
+                         target.hits(points,matrix,symmetric,tip))
+                if symmetric and matrix is None:
+                    samples=target.mirror_uv(samples,symmetric)
+                hits+=tips.line(out,samples,width,color,opacity,tip,tips.bitmap(tip,inputs,cache))
+                styled=True
+                continue
             samples=(target.path_hits(points,symmetric,width,size) if kind==-2 else
                      cast(points,matrix,symmetric))
-            for idx,pt,scale in samples:
+            if symmetric and matrix is None:
+                samples=target.mirror_uv(samples,symmetric)
+            for idx,pt,scale,_ in samples:
+                if pt is None and kind<0:
+                    last=None
+                    continue
                 if kind>=0:
                     if idx is None or idx in filled:
                         continue
@@ -295,6 +352,10 @@ def replay(target,commands,size,initial=None,under=None):
                     hits+=1
     if not hits or (under is None and not np.any(out!=bg)):
         return None
+    if styled and not mask:
+        # Paint images store straight alpha. Keep a soft edge from darkening twice.
+        alpha=out[:,:,3:4]
+        np.divide(out[:,:,:3],alpha,out=out[:,:,:3],where=alpha>0)
     return out
 
 
@@ -303,8 +364,8 @@ def recover(obj,row):
     size=int(mat.spp_size)
     target=Target(obj,recorded=True)
     name=row.name.split("  [")[0]
-    mask=replay(target,row.mask_ops,size,row.initial) if row.mask_ops else None
-    paint=replay(target,row.paint_ops,size) if row.paint_ops else None
+    mask=replay(target,row.mask_ops,size,row.initial,inputs=row.inputs) if row.mask_ops else None
+    paint=replay(target,row.paint_ops,size,inputs=row.inputs) if row.paint_ops else None
     if row.mask_ops and mask is None and paint is None and row.fill:
         raise ValueError("The marks do not hit this mesh. Copy the fill settings separately.")
     if mask is None and paint is None:

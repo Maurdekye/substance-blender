@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -56,6 +56,7 @@ class SPP_Source(bpy.types.PropertyGroup):
     opacity: FloatProperty(min=0,max=1,default=1)
     fill: BoolProperty()
     initial: BoolProperty()
+    tip_settings: StringProperty(options={'HIDDEN'})
     paint_ops: StringProperty(options={'HIDDEN'})
     mask_ops: StringProperty(options={'HIDDEN'})
     mask_plan: StringProperty(options={'HIDDEN'})
@@ -545,10 +546,10 @@ def menu(self,context):
 
 
 CLASSES=(graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
-         anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
+         brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
          channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
          mesh_maps.SPP_MeshMap,mesh_maps.SPP_UL_mesh_maps,mesh_maps.SPP_OT_bake,mesh_maps.SPP_OT_mesh_load,
-         mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned)
+         mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned)
 PROPS={
     "spp_mesh_maps":CollectionProperty(type=mesh_maps.SPP_MeshMap),
     "spp_mesh_index":IntProperty(min=0),
@@ -584,6 +585,7 @@ def register():
         setattr(bpy.types.Material,name,prop)
     bpy.types.Text.spp_unassigned=CollectionProperty(type=SPP_Unassigned)
     bpy.types.Text.spp_unassigned_index=IntProperty(min=0)
+    bpy.types.Scene.spp_prior_brush=StringProperty(options={"HIDDEN"})
     bpy.types.Scene.spp_clip=PointerProperty(type=stencils.SPP_Clip)
     bpy.types.TOPBAR_MT_file_import.append(menu)
     bpy.app.handlers.save_pre.append(pack_edits)
@@ -594,6 +596,7 @@ def unregister():
     for scene in bpy.data.scenes:
         if not scene.library:
             stencils.clear(scene)
+    del bpy.types.Scene.spp_prior_brush
     del bpy.types.Scene.spp_clip
     del bpy.types.Text.spp_unassigned_index
     del bpy.types.Text.spp_unassigned
