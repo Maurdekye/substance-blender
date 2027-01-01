@@ -7,12 +7,13 @@ For the dedicated Painter workspace, see [workspace and shortcuts](workspace.md)
 Choose **Painter** above the viewport, then **Open .spp** or **Paint selected mesh**. On an imported saved-map project, choose a texture set on the right and try one of these edits.
 
 - **Fill a cuff** by Ctrl-dragging the material to the sleeve and pressing **4**. Choose **Island** and click its UV island. For a thinner stripe, use **Loop** and drag across one or two rows of quads. **X** switches between reveal and hide. **1** resumes painting.
+- **Try an embroidered emblem** on a new paint layer. Choose **Brushes → Stitch**, then drag **Stencils → Heart** to the chest. Right-click the model and open **Stencil**. Adjust **Width**. Use **Brush** to set spacing and test a line at the top. Paint rows across the shape, then close the stencil with **×**. [See the brush controls](workspace.md#brush-stencil-or-decal).
 - **Add contrast stitching** by creating a fill, setting its color and clicking **Masks → Topstitch**. Right-click the mask thumbnail to [save it for reuse](workspace.md#reuse-a-smart-mask).
 - **Lay out a print** by choosing **Masks → Halftone** on a fill. Drag **Repeat** for density, then choose [UV → Transform](workspace.md#place-a-pattern). Drag a corner for size or the round handle for rotation. Use **Done** to leave the handles.
 - **Weather a cuff** by clicking the mask thumbnail and choosing the sparkles beside **Effects**. Select **Noise** and **Multiply**. Add **Levels** and drag the gray handle. Add a transparent [paint step](workspace.md#edit-mask-effects) for touch-ups.
 - **Paint a seam** by choosing **Brushes → Stitch**, then dragging on the model. Adjust Size and Spacing at the top.
 - **Add a patch** by clicking an image under **Decals**, moving onto the sleeve, scrolling for size and clicking once. Use **Reposition as copy** to try another location.
-- **Paint through a shape** by selecting a mask thumbnail, clicking **Reveal**, then choosing the shape under **Stencils**. Hold S and middle-drag to move it.
+- **Paint through a shape** by selecting a mask thumbnail, clicking **Reveal**, then choosing the shape under **Stencils**. Hold S and middle-drag to move it. For a single emblem, leave **Tile X** and **Tile Y** off. They repeat a design along a sleeve or across a fabric.
 - **Refine an edge** with **F1**. Paint a mask on the model and watch the combined channel update in the 2D view. Switch from **Stack** to **Target** for just the mask. Click **Islands** to see internal edges and click **Wire** to hide them.
 - **Reuse a mask** by dragging its thumbnail onto another layer or folder without a mask. Each copy can be painted separately.
 - **Inspect original layers** by clicking **Saved maps** in the stack. Rebuild at 512 px for a quick comparison.
@@ -70,6 +71,8 @@ To select colors from the edited result instead, first use **Bake Editable Snaps
 4. To paint your own color into the badge shape instead, project an **Alpha** stencil. Click **Paint** and then **Clip strokes to selected mask**. This limits actual brush writes to a snapshot of the mask. Click the clip control again after editing the mask.
 
 ## Brush through a movable stencil
+
+In the [Painter workspace](workspace.md#brush-stencil-or-decal), drag a stencil to the model. The following steps use Blender’s standard keymap in the sidebar.
 
 Start **Paint strokes** or **Paint mask** and select a Draw brush. In **Brush Tips**, load an image. Under **Stencil fixed to the screen**, choose **Alpha** for transparency or **Brightness** for a black and white design. Use Alt and the right mouse button to drag it over the model. Add Shift to resize or Ctrl to turn it. These are the default key bindings. If the stencil moves out of view, click **Center and fit**. Paint, then choose **Restore prior brush**.
 

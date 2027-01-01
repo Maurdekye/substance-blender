@@ -2,6 +2,8 @@
 import json
 
 import bpy
+
+from . import unified
 import numpy as np
 from bpy.props import EnumProperty
 
@@ -9,10 +11,15 @@ from . import channels, graph, mask_history, patterns, replay, inks
 
 
 def stroke_color(scene,reveal):
-    prefs=scene.tool_settings.image_paint.unified_paint_settings
+    paint = scene.tool_settings.image_paint
+    prefs = paint.unified_paint_settings
     if "_spp_previous_ink" not in scene:
-        scene["_spp_previous_ink"]=[float(prefs.use_unified_color),*prefs.color,*prefs.secondary_color]
-    prefs.use_unified_color=True
+        shared = 0. if unified.per_brush() else float(prefs.use_unified_color)
+        scene["_spp_previous_ink"]=[shared,*prefs.color,*prefs.secondary_color]
+    if unified.per_brush():
+        unified.mask_brush(scene)
+    else:
+        prefs.use_unified_color=True
     prefs.color=(float(reveal),)*3
     prefs.secondary_color=(float(not reveal),)*3
 
@@ -24,7 +31,9 @@ def restore_colors(scene):
             prefs=scene.tool_settings.image_paint.unified_paint_settings
             prefs.color=previous[1:4]
             prefs.secondary_color=previous[4:7]
-            prefs.use_unified_color=bool(previous[0])
+            if not unified.per_brush():
+                prefs.use_unified_color=bool(previous[0])
+        unified.restore_brush(scene)
         del scene["_spp_previous_ink"]
 
 

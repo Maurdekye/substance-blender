@@ -1,5 +1,7 @@
 """Painter-style native brush switching and preview commands for the dedicated layout."""
 import bpy
+
+from . import unified
 from bpy.props import EnumProperty
 
 from . import graph, targets, workspace, brush_assets, paint_history
@@ -95,6 +97,7 @@ def use_tool(context, action, restore=None):
                 raise ValueError("Choose a brush in Blender's asset shelf")
     if not settings.brush:
         raise ValueError("No active brush")
+    unified.mask_brush(context.scene)
 
 
 def restore_stencil(scene):
@@ -120,10 +123,12 @@ def toggle_stencil(context):
 
 
 def end_eraser(context):
+    from . import tip_stack
     state = context.scene.spp_paint
     if state.eraser and context.mode == "PAINT_TEXTURE":
         brush = context.tool_settings.image_paint.brush
         if brush and brush.blend == "ERASE_ALPHA":
+            tip_stack.finish_erase(context,brush)
             try:
                 use_tool(context, "PAINT", state.draw_brush)
             except (ValueError, RuntimeError):
@@ -155,7 +160,7 @@ def ensure_canvas(context, mat):
 
 
 def brush_mode(context, mat, action):
-    from . import deck, pattern_transform, region_tool
+    from . import deck, pattern_transform, region_tool, tip_stack
     if deck.active(context) and pattern_transform.active(context):
         pattern_transform.stop(context)
     region_tool.stop(context)
@@ -169,10 +174,16 @@ def brush_mode(context, mat, action):
     layer = graph.selected(mat)
     alpha = (not state.quick and mat.spp_target=="EFFECT" and layer and layer.mask_index<len(layer.masks)
              and layer.masks[layer.mask_index].use_alpha)
+    if current and tip_stack.ERASING in current:
+        if action=="ERASE" and (not gray or alpha):
+            return
+        tip_stack.finish_erase(context,current)
     if action == "ERASE" and gray and not alpha:
         if not current or current.image_brush_type != "DRAW" or current.blend == "ERASE_ALPHA":
             use_tool(context, "PAINT", state.draw_brush)
         paint_history.stroke_color(context.scene, False)
+    elif action=="ERASE" and deck.active(context) and tip_stack.for_eraser(context,state.draw_brush):
+        pass
     elif action == "PAINT":
         if not current or current.image_brush_type != "DRAW" or current.blend == "ERASE_ALPHA":
             use_tool(context, action, state.draw_brush)
@@ -259,7 +270,6 @@ def command(context, action):
         return
     settings = context.tool_settings.image_paint
     brush = settings.brush
-    prefs = settings.unified_paint_settings
     if action == "MIRROR":
         settings.use_symmetry_x = not settings.use_symmetry_x
         if s:=region_tool.active(context):
@@ -271,7 +281,7 @@ def command(context, action):
         if mat.spp_target=="EFFECT" and brush.blend=="ERASE_ALPHA":
             brush_mode(context,mat,"PAINT")
             brush = settings.brush
-        owner = prefs if prefs.use_unified_color else brush
+        owner = unified.owner(settings,"color")
         if targets.current(mat)[2] or context.scene.spp_paint.quick:
             gray = 1.0 - sum(owner.color) / 3
             owner.secondary_color = tuple(owner.color)
@@ -282,7 +292,7 @@ def command(context, action):
     elif action == "LAZY":
         brush.use_smooth_stroke = not brush.use_smooth_stroke
     elif action in {"LARGER", "SMALLER"}:
-        owner = prefs if prefs.use_unified_size else brush
+        owner = unified.owner(settings,"size")
         step = max(1, round(owner.size * .1))
         owner.size = max(1, owner.size + (step if action == "LARGER" else -step))
     elif action == "STENCIL":

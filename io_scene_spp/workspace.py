@@ -51,6 +51,41 @@ def canvas(context):
     return graph.get_image(mat, flag) or graph.get_image(mat, 1), False
 
 
+def new_image_view(context,previous):
+    """Record a dedicated UV view just before replacing a generated texture."""
+    if bpy.app.version < (5,3,0) or not dedicated(context) or not context.screen:
+        return
+    for area in context.screen.areas:
+        if area.type!="IMAGE_EDITOR":
+            continue
+        space = area.spaces.active
+        if space.use_image_pin or space.image!=previous:
+            continue
+        region = next((r for r in area.regions if r.type=="WINDOW"),None)
+        if not region or not region.width or not region.height:
+            continue
+        view = region.view2d
+        lo = view.region_to_view(0,0)
+        hi = view.region_to_view(region.width,region.height)
+        # Blender 5.3 centers the first texel half a pixel from the origin.
+        offset = tuple(((a+b-1)*n-1)*.5 for a,b,n in zip(lo,hi,previous.size))
+        return area,space.zoom[0],offset
+
+
+def apply_new_view(context,view,image):
+    """5.3 stores zoom and pan per image. Only seed the newly created ID."""
+    if view is None:
+        return
+    area,zoom,offset = view
+    space = area.spaces.active
+    if space.type!="IMAGE_EDITOR" or space.image!=image or space.use_image_pin:
+        return
+    with override(context,area):
+        if bpy.ops.image.view_zoom_ratio.poll() and bpy.ops.image.view_pan.poll():
+            bpy.ops.image.view_zoom_ratio(ratio=zoom)
+            bpy.ops.image.view_pan(offset=offset)
+
+
 def sync(context):
     if not dedicated(context) or not context.screen:
         return

@@ -293,7 +293,8 @@ class Adjustment:
             return False
         layer = self.layer
         mat = self.mat
-        from . import pattern_transform
+        from . import pattern_transform, workspace
+        view = workspace.new_image_view(ctx,self.image)
         placed = deck.active(ctx) and pattern_transform.active(ctx)
         token = self.image.get("_spp_tuned")
         backup = not (token and token==stamp(self.image,self.record))
@@ -309,6 +310,7 @@ class Adjustment:
                 bpy.data.images.remove(result)
             raise
         targets.changed(mat,ctx)
+        workspace.apply_new_view(ctx,view,result)
         if placed:
             pattern_transform.begin(ctx,mat)
         if not backup and not self.image.users and not self.image.use_fake_user:

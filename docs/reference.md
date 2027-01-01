@@ -71,7 +71,7 @@ For example, paint a glossy stripe over a matte sleeve without changing its colo
 
 For a quick decal, drag a card from **Decals** onto the model or UV tile. Dropping on a 3D surface selects its texture set. Dropping on the UV tile uses a flat image on the active set. You can also click a card and place it with a second click. In Split, clicking a card starts on the model. Use **Import** to add an image to the shelf. Scroll to resize the preview, Shift-scroll to rotate and Ctrl-scroll to set its depth. Click to place it or press Esc. **Reposition as copy** starts a new projection with the original artwork. A committed copy hides the previous layer. The preview is a guide. Check the UV seams and the other side of the mesh after placement.
 
-For a movable brush stencil, click **Stencils** and choose a shape. Hold **S** and drag with the middle mouse button to move it, the left to rotate or the right to resize.
+For a movable brush stencil, click **Stencils** and choose a shape. Hold **S** and drag with the middle mouse button to move it, the left to rotate or the right to resize. Click the stencil name to open its settings, then choose **Position** to work with handles instead. Leave **Tile X** and **Tile Y** off for one copy.
 
 The following instructions use the native panels for additional projection controls.
 
@@ -108,6 +108,8 @@ The twelve built-in materials use original patterns created locally with NumPy. 
 A regular image fill can carry one mapped destination channel. Paint other channels as usual. Generated pixels outside the image area are empty. Inspect opacity separately when working with images that use their alpha for packed data.
 
 ## Paint with a custom brush tip
+
+In the studio, [open the brush inspector](workspace.md#brush-stencil-or-decal) for a test pad, stroke controls and a separate stencil. Use **Save brush** to keep a tip and its settings in the active file. The workflow below covers the sidebar, including images and brush tips read from a project.
 
 1. Switch to **Texture Paint** using a layer, mask or channel button in the Painter sidebar. Pick a Draw brush such as Paint Hard. The **Brush Tips** panel appears in this mode.
 2. For your own image, choose a stamp there. **Brightness** uses brightness multiplied by transparency. **Alpha** only uses the transparency channel. A fully opaque grayscale image needs Brightness.

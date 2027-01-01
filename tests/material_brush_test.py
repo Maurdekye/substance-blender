@@ -15,13 +15,14 @@ mat.spp_size="256"
 
 settings=bpy.context.tool_settings.image_paint
 prefs=settings.unified_paint_settings
-prefs.use_unified_color=False
+if not addon.unified.per_brush():
+    prefs.use_unified_color=False
 prefs.color=(.2,.5,.7)
 prefs.secondary_color=(.4,.3,.6)
 assert bpy.ops.spp.material_strokes(mode="NEW")=={"FINISHED"}
 layer=graph.selected(mat)
 assert layer.use_color and layer.use_rough and not layer.mask and layer.coverage
-assert settings.canvas==layer.coverage and prefs.use_unified_color and min(prefs.color)>.99
+assert settings.canvas==layer.coverage and addon.unified.shared(settings,'color') and min(prefs.color)>.99
 assert bpy.ops.spp.material_strokes(mode="BLACK")=={"FINISHED"} and max(prefs.color)<.01
 assert bpy.ops.spp.material_strokes(mode="WHITE")=={"FINISHED"}
 area=next(a for a in bpy.context.screen.areas if a.type=='VIEW_3D')
@@ -41,7 +42,19 @@ pixels=projection.rgba(layer.coverage)
 ink=pixels[:,:,0]
 assert ink.max()>.3 and ink.min()==0
 bpy.ops.spp.edit(action="EXIT")
-assert not prefs.use_unified_color and np.allclose(prefs.color,(.2,.5,.7))
+if not addon.unified.per_brush():
+    assert not prefs.use_unified_color
+else:
+    # With a private brush, toggling mask ink must restore both the switch
+    # and the original private color, including a change of paint target.
+    brush = settings.brush
+    brush.use_unified_color = False
+    original = tuple(brush.color)
+    assert bpy.ops.spp.material_strokes(mode="PAINT")=={"FINISHED"}
+    assert settings.brush==brush and brush.use_unified_color
+    bpy.ops.spp.edit(action="EXIT")
+    assert not brush.use_unified_color and tuple(brush.color)==original
+assert np.allclose(prefs.color,(.2,.5,.7))
 assert np.allclose(prefs.secondary_color,(.4,.3,.6))
 layer.color=(1.,.1,.1)
 layer.use_metal=True

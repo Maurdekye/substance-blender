@@ -83,6 +83,14 @@ class Document:
         return [{"_class":name, "type":k, "value":v, "x":x} for k,v,x in rows]
 
     def value(self, typ, depth):
+        if typ == 22 and self.version == 1:
+            # Newer files use all 16 bytes for channel flags. Preserve high bits.
+            end = self.pos+16
+            if end>len(self.data):
+                raise ValueError("Truncated 128-bit channel field")
+            flags = int.from_bytes(self.data[self.pos:end],"little")
+            self.pos = end
+            return flags
         if typ == 16:
             return self.string()
         if typ in (18,20):
@@ -119,6 +127,14 @@ class Document:
         value = fmt.unpack_from(self.data,self.pos)
         self.pos += fmt.size
         return value if len(value)>1 else value[0]
+
+    def indexed_channels(self):
+        """DataChannel.type is an enum index in new files, a bit field in older ones."""
+        tags = {kind for name,fields in self.schemas if name=="DataChannel"
+                for key,kind in fields if key=="type"}
+        if tags-{9,21} or len(tags)>1:
+            raise ValueError("Ambiguous channel numbering")
+        return tags=={9}
 
     def parse(self):
         if self.number() != 0x1b7c2fdd:

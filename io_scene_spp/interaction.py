@@ -3,10 +3,11 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform
+from . import region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform, brush_panel
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
 from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
+from . import stencil_view, stencil_move, tip_stack
 
 _handles = []
 _items = []
@@ -34,6 +35,10 @@ def draw():
     if context.area and context.area.type in {"VIEW_3D","IMAGE_EDITOR"}:
         sheet_render.refresh(context)
     if not supported(context):
+        if (context.window and context.area and context.area.type in brush_panel.CANVAS
+                and context.mode=="PAINT_TEXTURE" and stencil_view.enabled(tip_stack.active(context))):
+            cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
+            stencil_view.draw(context,cache)
         return
     area = deck.kind(context.area)
     data = region(context)
@@ -41,12 +46,21 @@ def draw():
         r = context.region
         page = drawkit.Page(r.width, r.height, context.preferences.system.ui_scale, data.get("hover"))
         item = state(context).get("carry")
+        cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
+        if area in brush_panel.CANVAS and brush_panel.eligible(context):
+            forced = bool(stencil_move.active(context))
+            host = state(context).get("stencil_host")
+            if forced or not host or host==context.area.as_pointer() or not any(
+                    a.as_pointer()==host and a.type in brush_panel.CANVAS for a in context.screen.areas):
+                stencil_view.draw(context,cache,forced)
         if area=="IMAGE_EDITOR":
             region_tool.overlay(context)
         shelf_drag.uv(context,item)
         interface.render(page, context, state(context), area)
-        cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
         page.paint(cache, r.as_pointer())
+        if area in brush_panel.CANVAS:
+            brush_panel.draw(page,context,cache)
+            stencil_move.draw(page,context,cache)
         if item:
             shelf_drag.badge(context,item,cache)
         else:
@@ -63,6 +77,7 @@ def draw():
 
 @persistent
 def reset(*_):
+    stencil_view.reset()
     for fn in _hints.values():
         if bpy.app.timers.is_registered(fn):
             bpy.app.timers.unregister(fn)
@@ -89,6 +104,7 @@ def register():
 
 
 def unregister():
+    stencil_view.release_all()
     sheet_render.unregister()
     if reset in bpy.app.handlers.load_pre:
         bpy.app.handlers.load_pre.remove(reset)
@@ -299,6 +315,10 @@ def command(context, action, event, hit):
     data = state(context)
     wm = context.window_manager
     mat = studio.material(context)
+    if cmd=="SLIDE" and args[0] in {"size","strength","spacing"} and brush_panel.eligible(context):
+        return brush_panel.action(context,"BR_VALUE",args,event,hit)
+    if cmd.startswith("BR_"):
+        return brush_panel.action(context,cmd,args,event,hit)
     if event.type == "RIGHTMOUSE":
         if cmd in {"HANDLE","POSITION","POSITION_CENTER"}:
             return pattern_transform.stop(context)
@@ -357,6 +377,8 @@ def command(context, action, event, hit):
     elif cmd == "MODE":
         wm.spp_finish_mode = args[0]
     elif cmd == "POP":
+        if args[0]=="BRUSH" and brush_panel.toggle(context):
+            return
         bpy.ops.spp.options("INVOKE_DEFAULT",section=args[0])
     elif cmd == "MENU":
         bpy.ops.wm.call_menu(name="SPP_MT_"+args[0])
@@ -563,6 +585,11 @@ class SPP_OT_pointer(bpy.types.Operator):
         owned = deck.kind(context.area) in {deck.DOCK,deck.SHELF}
         if event.type == "MOUSEMOVE":
             hover(context,data,hit)
+            if not owned and tip_stack.active(context):
+                s = state(context)
+                if s.get("stencil_host")!=context.area.as_pointer():
+                    s["stencil_host"] = context.area.as_pointer()
+                    deck.refresh(context)
             region_tool.hover(context,event,owned or hit is not None)
             return {"PASS_THROUGH"}
         if not hit:
@@ -656,6 +683,7 @@ def register_inputs():
                     ("Image Paint","EMPTY"),("Object Mode","EMPTY")):
         km = cfg.keymaps.new(name=name,space_type=st,region_type="WINDOW")
         _items.append((km,km.keymap_items.new("spp.end_transform","ESC","PRESS",head=True)))
+        _items.append((km,km.keymap_items.new("spp.close_brush","ESC","PRESS",head=True)))
         for key,event,mods in (("ESC","PRESS",{}),("A","PRESS",{"shift":True}),("A","RELEASE",{"any":True})):
             _items.append((km,km.keymap_items.new("spp.region_key",key,event,head=True,**mods)))
         for key in ("LEFTMOUSE","MIDDLEMOUSE","RIGHTMOUSE","WHEELUPMOUSE","WHEELDOWNMOUSE","MOUSEMOVE"):
@@ -667,4 +695,4 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)

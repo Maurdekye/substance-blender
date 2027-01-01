@@ -84,7 +84,19 @@ On the bottom shelf, click **Materials** and choose **Fill** to cover the set, *
 
 ## Brush, stencil or decal
 
-Choose a thumbnail under **Brushes** for a reusable local brush. Spacing controls how often the shape repeats. Choose a **Stencil** to paint through a shape that stays on the screen as you orbit. Use **N** to suspend the stencil or choose a regular brush to return to freehand paint.
+Choose a paint layer or a mask, then pick a tip on **Brushes**. Right-click the canvas or choose **Settings** on the shelf to open the inspector. Drag its title to move it. Right-click again, click the close button or press Esc to put it away. In Split you can open it over either view.
+
+- **Try a stroke.** Draw in the test area above the tabs. The test stays off your model. Right-click the pad to restore the sample curve. The sketch approximates spacing, angle, hardness and pressure at a reduced size. Check the actual result on the model.
+- **Brush** sets size, flow, spacing, hardness and tip angle. Drag a value, hold Shift for precision, or click to type. Esc cancels a drag. Pen icons control pressure. With **Follow path** active the tip turns as you draw.
+- **Stroke** sets position and angle jitter, buildup and the stabilizer. Increase the radius and smoothing to steady a long line. Reduce them for tight corners.
+- **Save brush** stores a copy of the tip and stroke settings in this file. It appears on **Brushes**. Save your `.blend` to keep it. Color and the screen stencil remain separate.
+- **Stencil** sets the size, rotation and guide opacity of a shape that stays put as the model moves. Drag a stencil onto the canvas. **Fit** centers it in that view.
+- **Position** opens handles on the canvas. Drag the center to move, a corner to resize or the circle to rotate. Use the wheel to zoom, the arrows to nudge, Shift with arrows to move ten pixels and Home to reset. Enter or **Done** keeps the placement. Esc restores the previous one, including repeat settings.
+- **Hold S** to adjust while painting. Drag with the left mouse button to rotate, middle to move or right to zoom. Shift snaps a turn to 90° steps. Ctrl slows a drag. Release S to keep the change.
+- **Tile X** and **Tile Y** start off, so the stencil appears once. Select one for a strip or both for a repeating pattern. The outline frames the center copy. The repeats turn with that copy. These are guides until you paint.
+- **Keep stencil** lets you switch brush tips while the stencil stays in place. Press **2** to erase through it, then **1** to draw. Hold **N** to bypass it temporarily. The eye by the stencil name mutes or restores the mask. The eye by **Overlay** hides only the guide. Click **×** beside the name to return to freehand paint.
+
+The inspector works with Draw brushes and their paired local erasers. Other tools and very small views use Blender’s brush controls. A brush tip controls each dab. The stencil limits the full stroke. A decal gets its own layer.
 
 For a separate image layer, drag from **Decals** to the model or UVs. While holding the card, scroll to resize, Shift-scroll to turn or Ctrl-scroll to adjust 3D depth. Release to place. With a trackpad or tablet you can also click a card, adjust it and click again to place. A card click uses the model in Split and the tile in 2D. Right-click or press Esc to cancel.
 
@@ -203,8 +215,8 @@ Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled
 | Ctrl + Shift-click | Constrain the line to 45° increments |
 | L / D | Mirror along X / stabilize strokes |
 | U / I / Y | Edit or use the quick mask / invert / clear |
-| Hold S + left, middle or right drag | Rotate, move or scale the screen stencil |
-| N | Mute or restore the local screen stencil |
+| Hold S + left, middle or right drag | Rotate, move or scale the screen stencil. Shift snaps a turn in 90° steps. |
+| Hold N | Ignore the screen stencil until release in the dedicated workspace |
 | C / Shift+C / M | Next channel / previous channel / material |
 | B / Shift+B | Next or previous available mesh map |
 | F1 / F2 / F3 / F4 | Split / 3D / 2D / swap views |
@@ -216,4 +228,4 @@ Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled
 
 With a layer selected and the pointer over the dock, **Ctrl+C / X / V** copy, cut and paste layers. An active [mask effect](#edit-mask-effects) has its own copy, cut, paste, duplicate, move and delete commands. **Ctrl+Shift+C / V** copy and paste content or a mask, depending on the current target. **Ctrl+D** duplicates, **Ctrl+G** groups and **Delete** removes the selection. Use the menus for the same operations without enabling the shortcuts.
 
-The interaction model draws on Adobe’s [shortcut reference](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/settings/shortcuts), [layer stack](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/layer-stack), [masking controls](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/masking-and-effects) and [effect stack](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/effects/effects). Brush behavior, projection and reconstruction use this add-on and Blender’s tools. See [test results and limitations](format.md).
+The interaction model draws on Adobe’s [brush and stencil guide](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/painting/paint-tools/paint-brush), [eraser guide](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/painting/paint-tools/eraser), [shortcut reference](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/settings/shortcuts), [layer stack](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/layer-stack), [masking controls](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/masking-and-effects) and [effect stack](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/effects/effects). Brush behavior, projection and reconstruction use this add-on and Blender’s tools. See [test results and limitations](format.md).

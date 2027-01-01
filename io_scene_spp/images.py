@@ -13,6 +13,14 @@ FORMATS = {"BGRA8": ("u1",4), "RGBA16": ("<u2",4), "LUM8": ("u1",1),
 JP2 = b"\x00\x00\x00\x0cjP  \r\n\x87\n"
 
 
+def sources(action,slot):
+    """Some Painter versions store alpha and stencil as single objects."""
+    value = action.get(slot)
+    if isinstance(value,dict):
+        return (value,)
+    return value or ()
+
+
 def resource(source):
     url = (source.get("bitmap") or {}).get("urlToBitmapRes", "")
     match = re.search(r"[?&]version=([a-f0-9]{40}\.image)(?:&|$)",url)

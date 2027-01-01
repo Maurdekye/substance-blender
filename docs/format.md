@@ -7,10 +7,13 @@ This is a read-only implementation for a subset of Painter projects. No Adobe SD
 - The [HDF5 container](https://support.hdfgroup.org/documentation/hdf5/latest/_f_m_t4.html) used superblock version 0, 64-bit addresses, symbol-table groups, v1 object headers and byte datasets with contiguous or chunked v3 layouts. `archive.py` reads only this subset. It does not follow external links.
 - `paint/scene.assbin` contained an Assimp-derived binary model. Mesh records had indexed triangles, position arrays, normals, optional colors and UV channels. After the mesh records, the material property records included `?mat.name` and `$mat.uid`. Each mesh material index led to a UID that matched a document texture set and texture-cache group. No name similarity is necessary inside the project.
 - `paint/document.bin` began with little-endian `0x1b7c2fdd`. The samples had two document encodings. Version 0 repeated tagged fields, with null markers and absolute end offsets. Version 1 used class schemas and instances. The reader validated the object end offsets and reached the exact end of each tested document. The encoding version is distinct from the Painter application version.
-- `texture-cache/<UID>/<group>/<channel>` stored Qt-style properties and a raw LZ4 block for each available channel. Cached colors and emission used 8-bit sRGB, roughness and metal used pairs of bytes, and height and normals used half floats. Channels can be absent even in a valid texture set. The composite is a snapshot of the last cached result.
+- Additional schema-based documents used a 16-byte field for channel flags. In those files `DataChannel.type` used property type 9, with base color at 0, height at 1, roughness at 7, metallic at 13 and normals at 22. The new cache keys have the same indices. The older property type 21 and tagged files use flags such as 1 for color, 2 for height and 128 for roughness. Treating the newer numbers as flags can silently put height in the color slot. A brush alpha or stencil can be a single object or a list.
+- `texture-cache/<UID>/<group>/<channel>` stored Qt-style properties and a raw LZ4 block for each available channel. Cached colors and emission used 8-bit sRGB, roughness and metal used pairs of bytes, and height and normals used half floats. The additional samples included RG32F heights and RGBA16 normals. The reader also understands RG16 pixels. Channels can be absent even in a valid texture set. The composite is a snapshot of the last cached result.
 - Some source bitmaps are addressed by a version token ending in `.image` in the resources group. Direct data and short `.S4TID` redirects were observed. The supported v2 payloads contain Qt-style properties followed by raw LZ4 pixels or rectangular JPEG 2000 tiles. Decoding a JPEG 2000 resource uses Blender’s OpenImageIO bindings and one temporary tile file. Imported resources are packed as byte images with a vertically reversed row order. This can lose precision and cannot reproduce arbitrary color profiles. The resource reader doesn't follow external URLs.
 - `DataStroke3D` records in these projects appear to have cubic control points grouped in sets of three after the starting point. The add-on samples the curves, looks up nearby mesh triangles and paints supported brush tips at the mapped UVs. A sampled point far from the active mesh can be skipped.
 - The parser uses [SubCraft’s format notes](https://github.com/Aalzard/subcraft/blob/2f235b5029882f3802634aa6f246f6ba7ac1326e/docs/spp-research.md) and its [mesh layout research](https://github.com/Aalzard/subcraft/blob/2f235b5029882f3802634aa6f246f6ba7ac1326e/crates/mesh/src/spp/assbin.rs) as references. [Material Painter](https://github.com/alla2001/material-painter/blob/master/docs/substance-painter-import.md) also documents support for older project files. The add-on has its own Python readers.
+
+With multiple cache groups the importer looks for `3864292196`, the group consistently present in the single-origin samples. Its association with tile 1001 in a multi-tile document is an inference. No other tile is assigned. Inspect coverage in Blender before painting. A mesh that spans multiple tiles can show incorrect repeated colors.
 
 ## Interpretation and approximations
 
@@ -24,7 +27,7 @@ For common procedural sources the add-on reads exposed numeric parameters and bu
 
 ## Blender window tests
 
-Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first six drive Blender with simulated events. The last compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
+Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first command exercises the add-on loader in a temporary folder. The others simulate input or compare the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
 
 ```text
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
@@ -33,8 +36,33 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.19.4.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/brush_gui.py -- --brush-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/stencil_gui.py -- --stencil-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Validation for v0.19.4
+
+[Add-on loader](../tests/enable_gui.py). Blender restricts data access while enabling add-ons. Workspace recovery now starts on the next event loop. The test enables, immediately disables, enables again, creates a workspace and checks that a second disable and enable restores it. Append `--previous dist/substance-blender-0.18.0.zip` to the loader command to test a retry after the original activation failure. This option accepts only the verified 0.18.0 release ZIP.
+
+[Channel coverage](../tests/reader_test.py). A saved scalar map can have two components. The first holds the contribution of the painted channel and the second its coverage. At an unpainted pixel the first may read zero even on a solid object. For opacity and ambient occlusion we add the uncovered fraction, and for roughness we add 30% of it, following [Adobe’s published sampler](<https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/scripting-and-development/shader-api-reference/libraries-shader-api/lib-sampler-shader-api>). We test fully painted, untouched, intentionally transparent and partially covered samples at full and reduced size. Other custom shaders can choose different defaults.
+
+A separate 2048 × 2048 project had seven saved maps, 19 original rows and two mesh parts. In Blender 5.3.1 the add-on opened the workspace, added a controlled patch to a new paint layer, saved the scene and reopened it. All seven saved map files survived byte for byte. Opacity, roughness and ambient occlusion matched the published sampling rules at all 12,582,912 pixels across the three maps. The check used Painter’s stored data and the project’s shader selection. Rendered lighting and a live comparison in Painter remain unverified.
+
+[Empty folders](../tests/action_test.py). Some stack entries have children and no actions field. They remain in the source list and their children can be rebuilt.
+
+[Brush window test](../tests/brush_gui.py) in Blender 5.1.2 on Windows. The test opened the inspector over a sphere, drew in the pad, checked the canvas stayed unchanged, moved the panel, toggled pressure, canceled a drag, saved a brush and changed the tip under a stencil. It also tested undo and redo and releasing **N** during a stroke in either view.
+
+[Stencil window test](../tests/stencil_gui.py) and [native stroke checks](../tests/stencil_view_test.py) exercised the handles, reset, cancel, S gestures, snapping, drawing and erasing in both views. Stripe tests covered horizontal and vertical repetition, negative offsets, a quarter turn, saving and reopening. Tool switches with and without the mask kept texture and image counts stable.
+
+The stencil uses a separate screen-space guide behind the controls. A shader failure falls back to Blender’s overlay. The repeating mask is finite. It uses odd repeat counts up to 511 on each axis so the original copy stays centered. The guide samples the same image, but filtering at subpixel edges can differ.
+
+[Coverage check](../tests/tip_stack_test.py). In the paired local tool a half-strength tip through a half-strength screen stencil gave about 25% coverage at full flow and 12.5% at half flow in 3D and 2D. A displaced stencil blocked the mark. The alpha eraser initially squared the combined input, so that tool uses separate square-root textures and adjusts the Blender strength. These checks cover constant single dabs. Edge interpolation, falloff, pressure and overlapping dabs can differ. The sketch pad illustrates the settings with a synthetic stroke and an approximate taper. Blender’s native texture brush determines the final pixels. Separate stroke opacity, object-relative radius, tangent wrapping and the complete Painter brush engine are outside this test.
+
+[Additional project check](../tests/compat_test.py). Eight further documents, five with the new numbering, opened at 256 px. Across 13 assigned materials Blender packed 42 supported maps and reconstructed 214 source rows. Four materials in two projects had no cached maps. The test checks channel identity, image dimensions, finite data and row counts. It does not compare images against a live Painter session. An intentionally unsupported document version of 4294967295 was rejected. The additional files are private test data.
+
+No hardware tablet or other graphics driver was tested. In a separate diagnostic, quitting during stencil painting sometimes reported one unreleased 512-byte GLTexture. A factory-startup test without the add-on reproduced the same message.
 
 ## Validation for v0.18.0
 

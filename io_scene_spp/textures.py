@@ -4,12 +4,20 @@ import numpy as np
 
 # Internal GL format -> (dtype, number of components)
 FORMATS = {35907: ("u1",4), 33323: ("u1",2), 33327: ("<f2",2), 34842: ("<f2",4),
-           32856: ("u1",4)}
+           32856: ("u1",4), 33328: ("<f4",2), 33324: ("<u2",2), 32859: ("<u2",4)}
 CHANNELS = {1:"Base Color", 2:"Height", 8:"Opacity", 16:"Emissive", 128:"Roughness",
             8192:"Metallic", 4194304:"Normal", 8388608:"Ambient Occlusion"}
 
 
-def cache_sets(archive, root):
+def channel_flag(value, indexed):
+    if not indexed:
+        return value
+    if not 0<=value<128:
+        raise ValueError("Invalid channel index")
+    return 1 << value
+
+
+def cache_sets(archive, root, indexed=False):
     if "texture-cache" not in root:
         return {}
     result = {}
@@ -17,10 +25,15 @@ def cache_sets(archive, root):
         if not uid.isdecimal():
             continue
         entries = archive.group(addr)
-        if len(entries) != 1:
+        if len(entries)==1:
+            addr = next(iter(entries.values()))
+        elif "3864292196" in entries:
+            # Common origin entry seen in single-tile and multi-tile caches.
+            addr = entries["3864292196"]
+        else:
             continue
-        channels = archive.group(next(iter(entries.values())))
-        result[int(uid)] = {int(k):v for k,v in channels.items() if k.isdecimal()}
+        channels = archive.group(addr)
+        result[int(uid)] = {channel_flag(int(k),indexed):v for k,v in channels.items() if k.isdecimal()}
     return result
 
 

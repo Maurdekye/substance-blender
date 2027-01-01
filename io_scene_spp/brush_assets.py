@@ -3,6 +3,8 @@ import json
 import math
 
 import bpy
+
+from . import unified
 import numpy as np
 from bpy.props import EnumProperty, IntProperty, StringProperty
 
@@ -33,6 +35,7 @@ def activate(context,brush):
     status=bpy.ops.brush.asset_activate(asset_library_type="LOCAL",relative_asset_identifier="Brush/"+brush.name)
     if status!={"FINISHED"} or settings.brush!=brush:
         raise ValueError("Cannot activate local brush here")
+    unified.mask_brush(context.scene)
     if previous:
         context.scene.spp_prior_brush=previous
 
@@ -51,7 +54,8 @@ def fit(context,brush):
         raise ValueError("Missing stencil image")
     scale=.35*min(region.width/w,region.height/h)
     brush.mask_stencil_pos=(region.width*.5,region.height*.5)
-    brush.mask_stencil_dimension=(max(1,w*scale),max(1,h*scale))
+    from . import stencil_view
+    stencil_view.resize(brush,(max(1,w*scale),max(1,h*scale)))
     brush.mask_texture_slot.angle=0
 
 
@@ -73,6 +77,8 @@ def create(context,name,coverage,tip=None,screen=False):
         texture.extension="CLIP"
         texture.use_alpha=False
         brush=base.copy()
+        from . import tip_stack
+        tip_stack.reset_tags(brush)
         brush.name=name
         brush["spp_local_tip"]=True
         if not brush.asset_data:
@@ -82,9 +88,13 @@ def create(context,name,coverage,tip=None,screen=False):
         brush.mask_texture_slot.mask_map_mode="STENCIL" if screen else "VIEW_PLANE"
         brush.use_secondary_overlay=screen
         if screen:
+            brush[tip_stack.SCREEN]=True
             brush.use_secondary_overlay_override=False
             brush.mask_overlay_alpha=45
             fit(context,brush)
+            from . import deck, stencil_view
+            if deck.active(context):
+                stencil_view.manage(brush)
         brush.mask_texture_slot.angle=0
         brush.mask_texture_slot.use_rake=False
         brush.mask_texture_slot.use_random=False
@@ -194,7 +204,11 @@ class SPP_PT_tips(bpy.types.Panel):
                     box.prop(brush,"mask_stencil_dimension",text="Size")
                     box.prop(brush.mask_texture_slot,"angle",text="Rotation")
                     box.prop(brush,"use_secondary_overlay",text="Show overlay")
-                    box.prop(brush,"mask_overlay_alpha",text="Overlay opacity",slider=True)
+                    from . import stencil_view
+                    if stencil_view.enabled(brush):
+                        box.operator("spp.brush_value",text=f"Overlay opacity  {stencil_view.opacity(brush)}%").key="overlay"
+                    else:
+                        box.prop(brush,"mask_overlay_alpha",text="Overlay opacity",slider=True)
                     box.operator("spp.brush_tip",text="Center and fit").mode="FIT"
                 else:
                     layout.prop(brush.mask_texture_slot,"angle",text="Tip angle")
@@ -223,7 +237,7 @@ class SPP_PT_tips(bpy.types.Panel):
                 source_ui(layout,row)
             else:
                 layout.label(text="Select a paint row in Original Painter Stack")
-        local=[b for b in bpy.data.brushes if not b.library and b.get("spp_local_tip") and b.asset_data]
+        local=[b for b in bpy.data.brushes if not b.library and b.get("spp_local_tip") and b.asset_data and not b.get("_spp_working_tip")]
         if local:
             layout.label(text="Brushes in this file")
             for b in local:

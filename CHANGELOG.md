@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.19.4
+
+- Fix an error enabling the add-on in Preferences. Recover from classes that 0.18.0 left registered after an interrupted activation.
+- Open stacks with folders that omit the actions field. Preserve opaque regions without opacity strokes and the deliberately transparent parts of the same texture. Account for partial channel coverage when reading opacity, roughness and ambient occlusion.
+- Use Blender 5.3’s per-brush switches for shared paint settings. Continue using the older settings on Blender 5.1. Keep the same pan and zoom when committing the result of a pattern edit on the UV canvas.
+
+- Right-click the model or UVs to test a stroke and adjust brush, pressure, jitter and smoothing settings. Save a local brush on the shelf.
+- Keep a brush tip and a screen stencil together. Switch tips, bypass with N, erase with the same shapes and return to the brush. Manage the stencil from either half of Split.
+- Position a single stencil using handles or hold S to move, rotate and zoom it. Turn on Tile X or Tile Y for a repeating pattern. The guide stays behind the controls.
+- Read additional project schemas with 128-bit masks, indexed cache channels, single brush sources, 16-bit integer and 32-bit float texture data. For multi-tile sets, check the origin tile before editing.
+
 ## 0.18.0
 
 - Adjust mask patterns and filters in the dock. Drag, hold Shift for precision, or click to enter a number. Preview the change on the model and UV canvas before committing at full size.

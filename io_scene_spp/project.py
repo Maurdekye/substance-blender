@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from .archive import open_project
 from .document import Document
 from .scene import scene
-from .textures import cache_sets, CHANNELS, pixels
+from .textures import cache_sets, channel_flag, CHANNELS, pixels
 
 
 @dataclass
@@ -15,6 +15,7 @@ class Project:
     cache: dict
     normal: int
     version: int
+    indexed: bool = False
 
     def data(self, material, channel):
         return pixels(self.archive.dataset(self.cache[material.uid][channel]))
@@ -30,9 +31,11 @@ class Project:
             names = [CHANNELS.get(k,f"unsupported ({k})") for k in channels]
             lines += ["", data["sceneMaterialName"] + "  /  " + str(mat.uid),
                       "Saved maps: "+(", ".join(names) or "none (material fallback)")]
+            if len(data.get("uvTiles",()))>1:
+                lines.append("Multiple UV tiles. Only the origin cache is considered. Check tile placement.")
             for stack in data["stacks"]:
-                expected = [CHANNELS.get(x["type"],str(x["type"])) for x in stack["channels"]
-                            if x["type"] not in channels]
+                flags = (channel_flag(x["type"],self.indexed) for x in stack["channels"])
+                expected = [CHANNELS.get(k,str(k)) for k in flags if k not in channels]
                 if expected:
                     lines.append("Uncached: "+", ".join(expected))
                 for depth, layer in walk(stack["stack"]["items"]):
@@ -46,6 +49,14 @@ def walk(items, depth=0):
         yield from walk((item.get("subStack") or {}).get("items",[]),depth+1)
 
 
+def direct_actions(layer):
+    """Some rows only carry a folder or a reference, with no local operations."""
+    stack = layer.get("actions")
+    if isinstance(stack,dict):
+        return stack.get("items") or ()
+    return ()
+
+
 def describe(layer):
     tags = []
     if not layer.get("enabled",True):
@@ -54,9 +65,12 @@ def describe(layer):
         tags.append("folder")
     if layer.get("maskActions"):
         tags.append("mask" if layer.get("maskEnabled") else "mask off")
-    for action in layer["actions"]["items"]:
+    if layer.get("actions") is None and "subStack" not in layer:
+        tags.append(layer.get("_class","Layer").removeprefix("DataLayer") or "Layer")
+        tags.append("no local actions")
+    for action in direct_actions(layer):
         tags.append(action["_class"].removeprefix("DataAction").replace("Group","Paint"))
-    name = layer["label"] or "(untitled)"
+    name = layer.get("label") or "(untitled)"
     return name + ("  ["+", ".join(dict.fromkeys(tags))+"]" if tags else "")
 
 
@@ -71,5 +85,6 @@ def load(archive):
     sets = {m["sceneMaterialUID"]:m for m in doc["materials"]}
     if any(m.uid not in sets for m in materials):
         raise ValueError("Embedded material does not match a texture set")
-    return Project(archive,surfaces,materials,sets,cache_sets(archive,root),
-                   doc["normalMapSyscoord"], reader.version)
+    indexed = reader.indexed_channels()
+    return Project(archive,surfaces,materials,sets,cache_sets(archive,root,indexed),
+                   doc["normalMapSyscoord"], reader.version, indexed)

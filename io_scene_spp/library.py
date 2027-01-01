@@ -47,7 +47,7 @@ class Library:
         for stack in ("actions","maskActions"):
             for _,act in walk((source.get(stack) or {}).get("items",[])):
                 for slot in ("sources","sourceColor","sourceStencil","sourceTransparent"):
-                    for src in act.get(slot,[]) or []:
+                    for src in images.sources(act,slot):
                         key=images.resource(src)
                         if not key:
                             continue

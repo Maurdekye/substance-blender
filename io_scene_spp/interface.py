@@ -1,9 +1,11 @@
 """Responsive controls for the dedicated Painter canvas, layer stack and shelf."""
 import bpy
+
+from . import unified
 import numpy as np
 
 from . import region_tool, region_ui, effect_ui, mask_stack, mask_history, pattern_edit, pattern_panel
-from . import pattern_transform
+from . import pattern_transform, brush_panel
 from . import deck, finishes, folders, graph, sets, stack_tools, studio, targets, tools, workspace
 from .drawkit import (BG, PANEL, RAISED, FIELD, LINE, SUBTLE, MUTED, INK, ACCENT,
                       ACTIVE, HOVER, ALERT, DARK, rgb, fade, srgb, raw_chip)
@@ -32,10 +34,7 @@ def subject(context):
 
 def brush_prop(context, name):
     paint = context.tool_settings.image_paint
-    prefs = paint.unified_paint_settings
-    prop = "color" if name == "secondary_color" else name
-    use = getattr(prefs, "use_unified_" + prop, False)
-    return prefs if use else paint.brush
+    return unified.owner(paint,name)
 
 
 def paint_color(context):
@@ -178,7 +177,8 @@ def viewbar(p, context, mat):
         p.text(start,22,label,MUTED,12,right-start-8)
     elif painting:
         size = brush_prop(context, "size").size
-        strength = brush_prop(context, "strength").strength
+        from . import gestures
+        strength = gestures.flow(context.tool_settings.image_paint)
         spacing = settings.brush.spacing
         fields = [("Size",size,"size"," px",size/300),("Flow",strength,"strength","%",strength),
                   ("Spacing",spacing*.01,"spacing","%",spacing/100)]
@@ -187,7 +187,8 @@ def viewbar(p, context, mat):
         for name,val,prop,unit,f in fields[:count]:
             bar(p,start,8,width-7,name,val,prop,unit,f,28)
             start += width
-        for action,tip,icon,on in ((("POP","BRUSH"),"Brush settings    Right-click","adjust",False),
+        for action,tip,icon,on in ((("POP","BRUSH"),"Brush settings    Right-click","adjust",
+                                 brush_panel.state(context).get("brush_host")==context.area.as_pointer()),
                                    (("TOOL","MIRROR"),"Mirror across X    L","mirror",settings.use_symmetry_x)):
             if start+33 <= right:
                 p.button((start,7,31,30),action,tip,icon,active=on,size=18)
@@ -245,6 +246,7 @@ def canvas(p, context, state):
         pattern_transform.bar(p,context,mat)
         uvbar(p,context,state,mat)
         if workspace.viewport(context):
+            brush_panel.status(p,context,mat)
             return
     enabled = context.window_manager.spp_keys
     active = tools.mode(context)
@@ -272,6 +274,7 @@ def canvas(p, context, state):
             p.rect(left,y+8,2,size-16,ACCENT,1)
         y += size
 
+    brush_panel.status(p,context,mat)
     room = p.w-(198 if context.area.type=="IMAGE_EDITOR" else 35)
     if room > 64 and p.h > 250:
         if polygon:
@@ -587,8 +590,8 @@ def layers(p,ctx,state,mat,top,limit):
         p.icon("right",w-25,y+19,ACCENT,14)
 
 
-def ink(p,context,y,painting):
-    pad,col = 15,(p.w-38)/2
+def ink(p,context,y,painting,left=15,width=None):
+    pad,col = left,((width if width is not None else p.w-30)-8)/2
     on = painting and min(paint_color(context)[:3]) > .5
     for j,(key,label,c) in enumerate((("WHITE","Reveal",INK),("BLACK","Hide",rgb("08090c")))):
         x = pad+j*(col+8)
@@ -822,6 +825,9 @@ def shelf(p, context, state):
     elif tab=="MASK":
         from . import smart_ui
         smart_ui.header(p,context,x)
+    elif tab=="BRUSH" and w-x>116 and brush_panel.eligible(context):
+        p.button((w-124,6,107,29),("BR_OP","SAVE"),"Save your tip and stroke settings",
+                 "save","Save brush",bg=RAISED,size=15)
     elif tab != "BRUSH" and w-x > 116:
         p.button((w-124,6,107,29),("LOAD",tab),"Load an image from disk","open","Import",bg=RAISED)
     if tab == "IMAGE" and w-x > 535:

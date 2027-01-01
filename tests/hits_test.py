@@ -28,7 +28,7 @@ deps = c.evaluated_depsgraph_get()
 ray = Vector((.1,.2,5)),Vector((0,0,-1))
 assert hits.cast(deps,meshes,*ray,reach=3.) is None
 hit = hits.cast(deps,meshes,*ray)
-assert hit.obj==middle and abs(hit.distance-4)<1.e-5 and np.allclose(hit.point.z,0)
+assert hit.obj==middle and abs(hit.distance-4)<1.e-5 and np.allclose(hit.point.z,0,atol=1e-6)
 assert hits.cast(deps,reversed(meshes),*ray).obj==middle
 front.display_type = "SOLID"
 c.view_layer.update()

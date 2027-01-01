@@ -234,7 +234,8 @@ def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
     else:
         palette.select_brush(ctx,mat,tab,key,stencil=stencil)
         brush = ctx.tool_settings.image_paint.brush
-        if dest.xy is not None and brush and brush.mask_texture and brush.mask_texture_slot.mask_map_mode=="STENCIL":
+        if (tab.startswith("STENCIL") and dest.xy is not None and brush and brush.mask_texture
+                and brush.mask_texture_slot.mask_map_mode=="STENCIL"):
             brush.mask_stencil_pos = dest.xy
     finish(ctx)
 

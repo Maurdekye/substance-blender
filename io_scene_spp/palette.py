@@ -1,9 +1,11 @@
 """Reusable local shelf assets."""
 import bpy
+
+from . import unified
 import numpy as np
 from bpy.props import StringProperty
 
-from . import (finishes, studio, graph, shapes, tools, brush_assets, tips, targets, workspace)
+from . import (finishes, studio, graph, shapes, tools, brush_assets, tips, targets, workspace, tip_stack, deck)
 from .drawkit import raw_chip
 
 
@@ -21,18 +23,26 @@ def entries(context, state, tab):
         return [(v.label,("material",k),("FINISH",k),bool(layer and layer.finish == k),verb+" "+v.label)
                 for k,v in finishes.FINISHES.items()
                 if (query in (k+" "+v.category+" "+v.label).casefold() if query else category in {"ALL",v.category})]
-    brush = context.tool_settings.image_paint.brush
+    brush = tip_stack.painter(context.tool_settings.image_paint.brush)
     selected = brush.get("_spp_asset","") if brush and context.mode=="PAINT_TEXTURE" else ""
     current = mat.spp_stamp if mat else None
     stock = current.get("_spp_patch","") if current else ""
     if tab=="BRUSH":
+        if tip_stack.screen(brush):
+            brush = tip_stack.plain(brush)
+            selected = brush.get("_spp_asset","") if brush else ""
         result = [(label,("tip",k),("ASSET","BRUSH",k),selected==k,label+" brush")
                   for k,(label,*_) in shapes.TIPS.items()]
         for item in bpy.data.brushes:
-            if item.get("spp_local_tip") and not item.library and not item.get("_spp_asset"):
+            if (item.get("spp_local_tip") and not item.library and not item.get("_spp_asset")
+                    and not item.get(tip_stack.WORKING) and not tip_stack.screen(item)):
                 tex = item.mask_texture
                 chip = raw_chip(tex.image) if tex and tex.type=="IMAGE" else None
-                result.append((item.name.removeprefix("Painter • "),chip,
+                if item.get(tip_stack.SHAPE) in shapes.TIPS:
+                    chip = ("tip",item[tip_stack.SHAPE])
+                elif item.get(tip_stack.CUSTOM) and not chip:
+                    chip = ("tip","ROUND")
+                result.insert(0,(item.name.removeprefix("Painter • "),chip,
                                ("ASSET","LOCAL",item.name),brush==item,item.name))
         return result
     result = []
@@ -41,8 +51,9 @@ def entries(context, state, tab):
             key = str(image.session_uid)
             desc = "Project " if tab=="IMAGE" else "Stencil • "
             name = image.name
+            checked = bool(brush and tip_stack.screen(brush) and brush.get(tip_stack.IMAGE)==image)
             result.append((name,raw_chip(image),("ASSET",tab+"_FILE",key),
-                           current==image if tab=="IMAGE" else selected=="FILE:"+key, desc+name))
+                           current==image if tab=="IMAGE" else checked,desc+name))
     if tab=="STENCIL":
         result += [(label,("shape",k),("ASSET","STENCIL",k),selected=="STENCIL:"+k,
                     "Paint through "+label) for k,label in shapes.STAMPS.items()]
@@ -112,47 +123,81 @@ def patch(key,pixels=None):
     return image
 
 
-def select_brush(context, mat, tab, key, *, stencil=None):
+def select_brush(context,mat,tab,key,*,stencil=None,retain=True):
+    erasing = deck.active(context) and tools.mode(context)=="ERASE"
     tools.brush_mode(context,mat,"PAINT")
+    muted = context.scene.spp_paint.muted_brush
     tools.restore_stencil(context.scene)
-    if tab=="LOCAL":
-        brush_assets.activate(context,bpy.data.brushes.get((key,None)))
-        return
-    tag = {"BRUSH":"","STENCIL":"STENCIL:","STENCIL_FILE":"FILE:"}[tab]+key
-    brush = next((b for b in bpy.data.brushes if b.get("_spp_asset")==tag and
-                  b.get("spp_local_tip") and b.asset_data and not b.library),None)
-    screen = tab!="BRUSH"
-    if brush:
-        brush_assets.activate(context,brush)
-    else:
-        if tab=="BRUSH":
-            name,spacing,rake,random = shapes.TIPS[key]
-            pixels = shapes.tip(key,*shapes.grid(512))
-        elif tab=="STENCIL":
-            name = "Stencil • "+shapes.STAMPS[key]
-            pixels = shapes.pattern(key)
-        else:
-            image = stencil or user_image(mat,key)
-            name = "Stencil • "+image.name
-            pixels = tips.channel(image)
-            if float(np.max(pixels))<.002:
-                pixels = tips.channel(image,alpha=True)
-        brush = brush_assets.create(context,name,pixels,screen=screen)
-        brush["_spp_asset"] = tag
-        brush.blend = "MIX"
-        brush.stroke_method = "SPACE"
-        brush.spacing = 9 if screen else round(spacing*100)
-        if not screen:
-            slot = brush.mask_texture_slot
-            slot.use_rake = rake
-            slot.use_random = random
-            if random:
-                slot.random_angle = 6.283185
-            if "CONSTANT" in brush.bl_rna.properties["curve_distance_falloff_preset"].enum_items.keys():
-                brush.curve_distance_falloff_preset = "CONSTANT"
+    paint = context.tool_settings.image_paint
+    previous = paint.brush
+    screen = tab in {"STENCIL","STENCIL_FILE"}
+    was_screen = tip_stack.screen(previous)
+    previous_tip = tip_stack.plain(previous)
     data = context.scene.spp_paint
+    if was_screen:
+        tip_stack.sync(previous)
+    if tab=="LOCAL":
+        brush = bpy.data.brushes.get((key,None))
+        brush_assets.activate(context,brush)
+        if brush.get(tip_stack.CUSTOM):
+            prefs = paint.unified_paint_settings
+            if unified.shared(paint,"size"):
+                prefs.size = brush.size
+            if unified.shared(paint,"strength"):
+                prefs.strength = brush.strength
+    else:
+        tag = {"BRUSH":"","STENCIL":"STENCIL:","STENCIL_FILE":"FILE:"}[tab]+key
+        source = (stencil or user_image(mat,key)) if tab=="STENCIL_FILE" else None
+        brush = next((b for b in bpy.data.brushes if
+            (b.get(tip_stack.IMAGE)==source if source else b.get("_spp_asset")==tag) and
+            b.get("spp_local_tip") and b.asset_data and not b.library and tip_stack.ERASING not in b),None)
+        if brush:
+            brush_assets.activate(context,brush)
+        else:
+            if tab=="BRUSH":
+                name,spacing,rake,random = shapes.TIPS[key]
+                pixels = shapes.tip(key,*shapes.grid(512))
+            elif tab=="STENCIL":
+                name = "Stencil • "+shapes.STAMPS[key]
+                pixels = shapes.pattern(key)
+            else:
+                name = "Stencil • "+source.name
+                pixels = tips.channel(source)
+                if float(np.max(pixels))<.002:
+                    pixels = tips.channel(source,alpha=True)
+            brush = brush_assets.create(context,name,pixels,screen=screen)
+            brush["_spp_asset"] = tag
+            if source:
+                brush[tip_stack.IMAGE] = source
+            brush.blend = "MIX"
+            brush.stroke_method = "SPACE"
+            brush.spacing = 9 if screen else round(spacing*100)
+            if not screen:
+                slot = brush.mask_texture_slot
+                slot.use_rake = rake
+                slot.use_random = random
+                if random:
+                    slot.random_angle = 6.283185
+                if "CONSTANT" in brush.bl_rna.properties["curve_distance_falloff_preset"].enum_items.keys():
+                    brush.curve_distance_falloff_preset = "CONSTANT"
+                if "spp_hardness" in brush:
+                    del brush["spp_hardness"]
+    if screen and previous_tip and not previous_tip.texture:
+        tip_stack.mount(brush,previous_tip)
+    elif (retain and not screen and was_screen and deck.active(context)
+          and previous.get(tip_stack.KEEP,True) and tip_stack.plain(brush) and not brush.texture):
+        tip_stack.mount(previous,brush)
+        brush_assets.activate(context,previous)
+        brush = previous
+        if muted==brush:
+            tools.toggle_stencil(context)
+    if deck.active(context) and tip_stack.screen(brush):
+        from . import stencil_view
+        stencil_view.manage(brush)
     data.draw_brush = brush
     data.eraser = False
+    if erasing:
+        tools.brush_mode(context,mat,"ERASE")
 
 
 class SPP_OT_asset(bpy.types.Operator):

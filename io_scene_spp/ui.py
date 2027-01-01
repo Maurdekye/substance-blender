@@ -1,5 +1,7 @@
 import traceback
 import bpy
+
+from . import unified
 from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProperty, FloatVectorProperty,
                        IntProperty, PointerProperty, StringProperty)
 from bpy_extras.io_utils import ImportHelper
@@ -7,7 +9,9 @@ from bpy.app.handlers import persistent
 
 from . import graph, mask_stack, smart_ui, smart_masks, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures, detail, inks, lighting, surface, deck, interaction
 from .graph import selected
-from . import uv_repair
+from . import uv_repair, bl_info
+
+RELEASE = bl_info["version"]
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
 
@@ -259,6 +263,8 @@ def start_paint(context, mat, mask, item=None, channel="color"):
         if not switching and bpy.ops.object.mode_set(mode="TEXTURE_PAINT") != {"FINISHED"}:
             raise ValueError("Could not enter Texture Paint")
         if not switching:
+            # Blender can load the first brush only when mode_set finishes.
+            unified.mask_brush(context.scene)
             deck.entered_paint(context)
         area = workspace.viewport(context)
         if area and area.spaces.active.shading.type not in {"MATERIAL", "RENDERED"}:
@@ -477,11 +483,10 @@ class SPP_PT_layers(bpy.types.Panel):
             settings=context.tool_settings.image_paint
             if settings.canvas:
                 layout.label(text="Painting • "+settings.canvas.name,icon="BRUSH_DATA")
-            prefs=settings.unified_paint_settings
             if settings.brush:
-                layout.prop(prefs if prefs.use_unified_color else settings.brush,"color",text="Brush")
-                layout.prop(prefs if prefs.use_unified_size else settings.brush,"size",text="Radius")
-                layout.prop(prefs if prefs.use_unified_strength else settings.brush,"strength",slider=True)
+                layout.prop(unified.owner(settings,"color"),"color",text="Brush")
+                layout.prop(unified.owner(settings,"size"),"size",text="Radius")
+                layout.prop(unified.owner(settings,"strength"),"strength",slider=True)
             paint_history.color_ui(layout,m,settings)
             stencils.paint_ui(layout,context,m)
             button(layout,"EXIT","Exit painting","BACK")
@@ -827,7 +832,9 @@ def register():
     interaction.region_tool.register()
     interaction.register()
     bpy.app.handlers.load_post.append(deck.resume)
-    deck.resume()
+    # Blender's add-on loader restricts bpy.data until registration returns.
+    if not bpy.app.background and not bpy.app.timers.is_registered(deck.resume):
+        bpy.app.timers.register(deck.resume,first_interval=0.)
     bpy.types.TOPBAR_MT_editor_menus.append(deck.topbar)
     bpy.app.handlers.load_pre.append(stack_tools.clear_clipboard)
     bpy.app.handlers.load_pre.append(workspace.reset)
@@ -835,6 +842,8 @@ def register():
 
 
 def unregister():
+    if bpy.app.timers.is_registered(deck.resume):
+        bpy.app.timers.unregister(deck.resume)
     interaction.pattern_edit.unregister()
     workspace.cancel()
     bpy.types.TOPBAR_MT_editor_menus.remove(deck.topbar)

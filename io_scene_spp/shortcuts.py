@@ -22,6 +22,7 @@ KEYS = [
     ("RIGHTMOUSE", "SIZE", "CTRL"), ("LEFTMOUSE", "FLOW", "CTRL"),
     ("LEFTMOUSE", "POINT", ""), ("LEFTMOUSE", "LINE", "SHIFT"), ("LEFTMOUSE", "SNAP", "CTRL SHIFT"),
     ("RIGHTMOUSE", "PROPERTIES", ""), ("RIGHTMOUSE", "LIGHT", "SHIFT"),
+    ("S", "POSITION_STENCIL", ""), ("S", "POSITION_STENCIL", "SHIFT"),
     ("LEFTMOUSE", "ROTATE_STENCIL", "S"), ("MIDDLEMOUSE", "MOVE_STENCIL", "S"),
     ("RIGHTMOUSE", "SIZE_STENCIL", "S"),
 ]
@@ -56,6 +57,12 @@ def enabled(context):
 
 def dispatch(context, action, event):
     from . import region_tool
+    if action=="POSITION_STENCIL":
+        if not bpy.ops.spp.move_stencil.poll():
+            return {"PASS_THROUGH"}
+        if not event.is_repeat:
+            bpy.ops.spp.move_stencil("INVOKE_DEFAULT",hold=True)
+        return {"FINISHED"}
     if action in {"POINT","LINE","SNAP","PROPERTIES"} and region_tool.active(context):
         return {"PASS_THROUGH"}
     if action in {key for key, *_ in workspace.VIEWS}:
@@ -96,7 +103,9 @@ def dispatch(context, action, event):
     elif action == "PROPERTIES":
         if context.mode != "PAINT_TEXTURE":
             return {"PASS_THROUGH"}
-        bpy.ops.spp.brush_popup("INVOKE_DEFAULT")
+        from . import brush_panel
+        if not brush_panel.toggle(context):
+            bpy.ops.spp.brush_popup("INVOKE_DEFAULT")
     elif action in _STENCIL:
         brush = context.tool_settings.image_paint.brush
         if (context.mode != "PAINT_TEXTURE" or not brush or not brush.mask_texture
@@ -111,7 +120,8 @@ def dispatch(context, action, event):
 class SPP_OT_shortcut(bpy.types.Operator):
     bl_idname = "spp.shortcut"
     bl_label = "Painter Shortcut"
-    bl_options = {"INTERNAL"}
+    # See N release even if the subsequent native brush is still dragging.
+    bl_options = {"INTERNAL","MODAL_PRIORITY"}
     action: EnumProperty(items=[(name, name.replace("_", " ").title(), "")
                                 for name in sorted({name for _, name, _ in KEYS})], options={"SKIP_SAVE"})
 
@@ -125,10 +135,43 @@ class SPP_OT_shortcut(bpy.types.Operator):
                 from .interaction import over
                 if over(context,event):
                     return {"PASS_THROUGH"}
+            if self.action=="STENCIL":
+                from . import deck, tip_stack
+                brush = tip_stack.active(context)
+                if brush and deck.active(context):
+                    if event.is_repeat or context.scene.spp_paint.muted_brush:
+                        return {"FINISHED"}
+                    self.scene = context.scene
+                    self.brush = brush
+                    tools.toggle_stencil(context)
+                    context.window_manager.modal_handler_add(self)
+                    deck.refresh(context)
+                    return {"RUNNING_MODAL"}
             return dispatch(context, self.action, event)
         except (ValueError, RuntimeError) as exc:
             self.report({"WARNING"}, str(exc)[:150])
             return {"CANCELLED"}
+
+    def cancel(self,context):
+        from . import deck, tip_stack
+        try:
+            b = self.scene.spp_paint.muted_brush
+            if b and tip_stack.painter(b)==tip_stack.painter(self.brush):
+                tools.restore_stencil(self.scene)
+            deck.refresh(context)
+        except (ReferenceError,AttributeError):
+            pass
+
+    def modal(self,context,event):
+        if event.type in {"WINDOW_DEACTIVATE","ESC"} or not enabled(context):
+            self.cancel(context)
+            return {"CANCELLED","PASS_THROUGH"}
+        if event.type=="N":
+            if event.value=="RELEASE":
+                self.cancel(context)
+                return {"FINISHED"}
+            return {"RUNNING_MODAL"}
+        return {"PASS_THROUGH"}
 
 
 class SPP_OT_rotate_light(bpy.types.Operator):

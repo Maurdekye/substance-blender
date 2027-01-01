@@ -80,7 +80,7 @@ def slide(key,amount,cancel=False,precise=False):
     if precise:
         event(last,"LEFT_SHIFT","RELEASE")
     yield .7
-    assert check_frame()==original and edit._current is None
+    assert check_frame()==original and edit._current is None,(check_frame(),original)
     assert not bpy.data.images.get("Mask preview")
     assert not sheet_render._warned and not interaction._errors
     if cancel:
@@ -156,6 +156,9 @@ def exercise():
     assert np.array_equal(before,canvas())
     fine = yield from slide("angle",25,True,True)
     assert np.isclose(fine,.1*delta)
+    with workspace.override(ctx,find_area("IMAGE_EDITOR")):
+        bpy.ops.image.view_pan(offset=(39,-54))
+    yield .45
     yield from slide("width",-15)
     edited = canvas()
     assert not np.array_equal(edited,before) and len(layer().masks)==1

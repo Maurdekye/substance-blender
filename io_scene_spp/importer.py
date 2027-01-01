@@ -4,7 +4,7 @@ import bpy
 import numpy as np
 
 from . import graph, replay, library, effects, mesh_maps, tips, sets, inks, topology
-from .project import load, open_project, walk, describe
+from .project import load, open_project, walk, describe, direct_actions
 from .textures import CHANNELS, header, pixels
 
 
@@ -69,7 +69,9 @@ def source_rows(mat, data, bitmaps):
             bitmaps.collect(row,source)
             row.depth = depth
             row.folder = "subStack" in source
-            row.enabled = source["enabled"]
+            row.enabled = source.get("enabled",True)
+            if "uid" in source:
+                row["source_uid"] = str(source["uid"])
             row.masked = bool(source.get("maskActions"))
             row.mask_enabled = source.get("maskEnabled",True)
             row.has_effect = any(a["_class"].startswith("DataActionFilter") or
@@ -97,10 +99,11 @@ def source_rows(mat, data, bitmaps):
                             break
             effects.record_mask(row,source.get("maskActions"))
             row.tip_settings=tips.presets(row)
-            row.blank = not row.folder and not any(replay.actions(source.get("actions")))
+            row.blank = (not row.folder and isinstance(source.get("actions"),dict)
+                         and not any(replay.actions(source.get("actions"))))
             # Retain solid fill settings for a reusable editable layer.
-            for action in source["actions"]["items"]:
-                if not action["enabled"]:
+            for action in direct_actions(source):
+                if not action.get("enabled",True):
                     continue
                 if action["_class"]=="DataActionFilterProcedural":
                     name,values=effects.settings(action.get("procedural") or {})

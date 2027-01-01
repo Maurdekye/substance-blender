@@ -9,7 +9,7 @@ from . import images, projection
 def settings(action):
     brush=action["brush"]
     emitter=brush.get("stampsEmitter") or {}
-    alpha=next(iter(action.get("sourceTransparent") or []),{})
+    alpha=next(iter(images.sources(action,"sourceTransparent")),{})
     proc=alpha.get("procedural") or {}
     name=proc.get("urlToSbsRes","").partition("?")[0].rsplit("/",1)[-1]
     tweaks={v["identifier"]:v["value"] for v in proc.get("tweaks",[]) if "value" in v}

@@ -53,6 +53,10 @@ def oval(cx, cy, rx, ry=None, steps=20):
 
 # Center-line paths on a 20 by 20 grid. The same pictograms identify tools and actions.
 ICONS = {
+    "follow": [(2,14,5,9,8,8,12,12,15,11,18,5),(12.5,7,18,5,18,11)],
+    "grip": [(7,4,7,6),(7,9,7,11),(7,14,7,16),(13,4,13,6),(13,9,13,11),(13,14,13,16)],
+    "smooth": [(2,13,4,8,6,5,8,5,10,8,12,13,14,15,16,14,18,8)],
+    "pin": [(9,3,17,11),(10,4,5,10,3,11,9,17,10,15,16,10),(6,14,2,18)],
     "move": [(2,10,18,10),(10,2,10,18),(5,7,2,10,5,13),(15,7,18,10,15,13),
              (7,5,10,2,13,5),(7,15,10,18,13,15)],
     "turn": [(4,10,4.8,7,7,4.8,10,4,13,4.8,15.2,7,16,10,15.2,13,13,15.2,10,16,7,15.2),
@@ -166,7 +170,10 @@ def raw_chip(image):
 def texture(key):
     import gpu
     tag, data = key
-    if tag == "material":
+    if tag=="brush_preview":
+        from .brush_pad import texture as stroke
+        pixels = stroke(data)
+    elif tag == "material":
         from .finishes import preview
         pixels = preview(data, 112)
     elif tag == "thumb":

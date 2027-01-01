@@ -2,6 +2,8 @@
 from types import SimpleNamespace
 
 import bpy
+
+from . import unified
 from bpy.props import EnumProperty
 
 from . import (graph, workspace, targets, sets, projectors, pick, brush_assets,
@@ -231,19 +233,18 @@ def paint_bar(layout, context, mat):
 
 def brush_controls(layout, context, mat):
     settings = context.tool_settings.image_paint
-    prefs = settings.unified_paint_settings
     brush = settings.brush
     if not brush or context.mode != "PAINT_TEXTURE":
         return
     row = layout.row(align=True)
-    color = prefs if prefs.use_unified_color else brush
+    color = unified.owner(settings,"color")
     row.prop(color, "color", text="")
     row.prop(color, "secondary_color", text="")
     row.prop(brush, "blend", text="")
     paint_history.color_ui(layout, mat, settings)
     row = layout.row(align=True)
-    row.prop(prefs if prefs.use_unified_size else brush, "size", text="Size")
-    row.prop(prefs if prefs.use_unified_strength else brush, "strength", text="Flow", slider=True)
+    row.prop(unified.owner(settings,"size"), "size", text="Size")
+    row.prop(unified.owner(settings,"strength"), "strength", text="Flow", slider=True)
     row = layout.row(align=True)
     row.prop(brush, "spacing", text="Spacing")
     row.prop(brush, "use_smooth_stroke", text="Lazy mouse", toggle=True)

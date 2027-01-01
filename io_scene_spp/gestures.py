@@ -1,6 +1,8 @@
 """Viewport gestures using native Blender brush assets and paint operators."""
 import math
 import bpy
+
+from . import unified
 from bpy.props import EnumProperty
 
 from . import brush_assets
@@ -14,6 +16,7 @@ def owned(context, brush):
     try:
         copy.name = "Painter • " + brush.name
         copy["spp_local_tip"] = True
+        copy["_spp_working_tip"] = True
         if not copy.asset_data:
             copy.asset_mark()
         brush_assets.activate(context, copy)
@@ -50,13 +53,21 @@ def hardness(brush, value):
 
 
 def size_parent(settings):
-    prefs = settings.unified_paint_settings
-    return prefs if prefs.use_unified_size else settings.brush
+    return unified.owner(settings,"size")
 
 
 def strength_parent(settings):
-    prefs = settings.unified_paint_settings
-    return prefs if prefs.use_unified_strength else settings.brush
+    return unified.owner(settings,"strength")
+
+
+def flow(settings):
+    value = strength_parent(settings).strength
+    return value*value if settings.brush and "_spp_erase_pair" in settings.brush else value
+
+
+def set_flow(settings,value):
+    parent = strength_parent(settings)
+    parent.strength = math.sqrt(value) if "_spp_erase_pair" in settings.brush else value
 
 
 def angle_slot(brush):
@@ -83,7 +94,7 @@ class SPP_OT_brush_drag(bpy.types.Operator):
         self.original = settings.brush
         self.brush = self.original
         self.size = size_parent(settings).size
-        self.flow = strength_parent(settings).strength
+        self.flow = flow(settings)
         self.angle = angle_slot(self.brush).angle
         self.falloff = curve_state(self.brush)
         points = self.falloff[1]
@@ -98,7 +109,7 @@ class SPP_OT_brush_drag(bpy.types.Operator):
         settings = context.tool_settings.image_paint
         if self.brush == settings.brush:
             size_parent(settings).size = self.size
-            strength_parent(settings).strength = self.flow
+            set_flow(settings,self.flow)
             angle_slot(self.brush).angle = self.angle
             if self.changed_curve:
                 set_curve(self.brush, *self.falloff)
@@ -131,12 +142,11 @@ class SPP_OT_brush_drag(bpy.types.Operator):
             else:
                 if abs(dy) > 2 and (self.brush.mask_texture or self.brush.texture):
                     self.brush = owned(context, self.brush)
-                strength = strength_parent(settings)
-                strength.strength = max(0, min(1, self.flow + dx / 230))
+                set_flow(settings,max(0, min(1, self.flow + dx / 230)))
                 slot = angle_slot(self.brush)
                 if self.brush.texture or slot == self.brush.mask_texture_slot:
                     slot.angle = (self.angle + math.radians(dy)) % math.tau
-                label = f"Flow {strength.strength:.0%}   •   Angle {math.degrees(slot.angle):.0f}°"
+                label = f"Flow {flow(settings):.0%}   •   Angle {math.degrees(slot.angle):.0f}°"
             self.area.header_text_set(label + "   •   Esc to cancel")
             self.area.tag_redraw()
         except (RuntimeError, ValueError, AttributeError) as exc:

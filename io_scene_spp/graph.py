@@ -222,12 +222,17 @@ def make_image(name, size, value=None):
 
 def convert(name, flag, data, cap, directx):
     h,w,channels = data.shape
+    # lib-sampler.glsl adds the unpainted fraction of the channel's
+    # background to premultiplied samples. This is linear, so resolve it
+    # after filtering and defer quantization until the Blender image.
+    background = {8:1.,128:.3,8388608:1.}.get(flag)
+    dtype = data.dtype
     step = max(1,(max(w,h)+cap-1)//cap)
     if step>1:
         # Box filtering in bounded row batches to avoid an additional full float copy.
         if h % step or w % step:
             raise ValueError("Unsupported non-divisible preview dimensions")
-        smaller = np.empty((h//step,w//step,channels),dtype=data.dtype)
+        smaller = np.empty((h//step,w//step,channels),dtype=dtype if background is None else np.float32)
         for y in range(0,h,step*64):
             rows = data[y:y+64*step].reshape(-1,step,w//step,step,channels)
             # Add entire stripes in row-major order. NumPy's general multi-axis
@@ -237,25 +242,32 @@ def convert(name, flag, data, cap, directx):
                 for dx in range(step):
                     block += rows[:,dy,:,dx,:]
             block /= step*step
-            if data.dtype==np.uint8:
+            if dtype.kind=='u' and background is None:
                 np.rint(block,out=block)
             smaller[y//step:y//step+len(block)] = block
         data = smaller
     rgba = np.ones((*data.shape[:2],4),dtype=np.float32)
     rgba[:,:,:3] = data[:,:,:3] if channels==4 else data[:,:,:1]
-    if data.dtype==np.uint8:
-        rgba[:,:,:3] *= 1/255
+    scale = 1.
+    if dtype.kind=='u':
+        scale = 1/np.iinfo(dtype).max
+        rgba[:,:,:3] *= scale
     elif not np.isfinite(data).all():
         raise ValueError("Invalid floating point pixels")
-    if flag==4194304:
+    if background is not None:
+        # RG scalar maps use G for coverage. Honor A for RGBA maps.
+        for y in range(0,len(data),128):
+            strip = rgba[y:y+128,:,:3]
+            coverage = data[y:y+128,:,-1:].astype(np.float32)
+            strip[:] = strip[:,:,:1] + background * (1. - coverage * scale)
+            np.clip(strip,0.,1.,out=strip)
+    elif flag==4194304:
+        if channels!=4:
+            raise ValueError("Expected four components for normal data")
         if directx:
             rgba[:,:,1] = 1 - rgba[:,:,1]
         rgba[data[:,:,3]==0,:3] = (0.5,0.5,1)
-    elif flag==128:
-        rgba[data[:,:,1]==0,:3] = 0.5
-    elif flag==8388608:
-        rgba[data[:,:,1]==0,:3] = 1.0
-    return packed(name,rgba,color=flag in (1,16),floating=data.dtype!=np.uint8)
+    return packed(name,rgba,color=flag in (1,16),floating=dtype!=np.uint8)
 
 
 def node(tree, kind, name, x, y, label=""):
