@@ -2,7 +2,7 @@
 import bpy
 import numpy as np
 
-from . import region_tool, region_ui
+from . import region_tool, region_ui, effect_ui, mask_stack, mask_history
 from . import deck, finishes, folders, graph, sets, stack_tools, studio, targets, tools, workspace
 from .drawkit import (BG, PANEL, RAISED, FIELD, LINE, SUBTLE, MUTED, INK, ACCENT,
                       ACTIVE, HOVER, ALERT, DARK, rgb, fade, srgb, raw_chip)
@@ -24,7 +24,9 @@ def subject(context):
     return (context.screen.session_uid,
             context.active_object.session_uid if context.active_object else 0,
             mat.session_uid if mat else 0, len(mat.spp_layers) if mat else 0,
-            mat.spp_index if mat else -1, layer.as_pointer() if layer else 0)
+            mat.spp_index if mat else -1, layer.as_pointer() if layer else 0,
+            mat.spp_target if mat else "", len(layer.masks) if layer else 0,
+            layer.mask_index if layer else -1)
 
 
 def brush_prop(context, name):
@@ -132,8 +134,14 @@ def viewbar(p, context, mat):
         swatch_button(p,(start,9,32,26),("POP","COLOR"),paint_color(context),"Brush color")
         start += 40
     else:
-        p.icon("box",23,22,MUTED,18)
-        p.text(41,22,context.active_object.name if context.active_object else "3D view",INK,13,min(214,w*.23))
+        item = mask_stack.active(graph.selected(mat)) if mat and mat.spp_target=="EFFECT" else None
+        if item:
+            p.icon(effect_ui.ICONS[mask_stack.kind(item)],23,22,ACCENT,17)
+            label = item.name+"   ·   "+graph.selected(mat).name
+        else:
+            p.icon("box",23,22,MUTED,18)
+            label = context.active_object.name if context.active_object else "3D view"
+        p.text(41,22,label,INK,13,min(214,w*.23))
         start = min(214,w*.23)+54
 
     right = w - 11
@@ -157,7 +165,15 @@ def viewbar(p, context, mat):
         region_ui.strip(p,context,mat,start,right)
     elif image and (both or not painting):
         target = context.space_data.image
-        label = target.name if target else "Layer stack" if mat and sheet.enabled(context) else "Choose a layer"
+        if mat and mat.spp_target=="EFFECT":
+            active = graph.selected(mat)
+            item = mask_stack.active(active)
+            if sheet.enabled(context):
+                label = active.name if active else "Layer stack"
+            else:
+                label = item.name if item and item.image else "Base mask"
+        else:
+            label = target.name if target else "Layer stack" if mat and sheet.enabled(context) else "Choose a layer"
         p.text(start,22,label,MUTED,12,right-start-8)
     elif painting:
         size = brush_prop(context, "size").size
@@ -203,6 +219,8 @@ def uvbar(p, context, state, mat):
             label = "Mask" if key=="MASK" else NAMES.get(key,"Base Color")
         else:
             label = ROLES.get(mat.spp_target,"Paint target")
+            if mat.spp_target=="EFFECT" and not targets.current(mat)[0]:
+                label = "Base mask"
         w = min(p.w-200,122)
         if active=="STACK":
             p.button((14,top,w,28),("POP","DISPLAY"),"Choose a preview channel",label=label,bg=PANEL)
@@ -412,10 +430,13 @@ def stack_header(p,ctx,mat,layer,y):
     buttons = [(("ADD","PAINT"),"New paint layer","brush"), (("ADD","FILL"),"New fill layer","fill"),
                (("ADD","FOLDER"),"New folder","folder"),
                (("MENU","mask") if layer and layer.mask else ("ADD","BLACK"),"Mask options" if layer and layer.mask
-                else "Add black mask  •  Right-click for options","mask"),
+                else "Add black mask   •   Shift for white   •   Right-click for options","mask"),
                (("STACK","DUPLICATE"),"Duplicate selection    Ctrl D","duplicate"),
                (("STACK","DELETE"),"Remove selected layers","trash"),
                (("MENU","layer"),"More layer actions","more")]
+    if mat.spp_target=="EFFECT" and layer and mask_stack.active(layer):
+        buttons[4:6] = [(("FX","DUPLICATE"),"Duplicate this mask effect    Ctrl D","duplicate"),
+                        (("FX","DELETE"),"Remove this mask effect","trash")]
     if w < 279:
         buttons = buttons[:2]+buttons[3:4]+buttons[-1:]
     if not layer:
@@ -442,7 +463,7 @@ def layers(p,ctx,state,mat,top,limit):
     w = p.w
     h = limit-top
     p.rect(0,top,w,h,BG)
-    visible = [i for i,on in enumerate(folders.visibility(mat.spp_layers)) if on]
+    visible = effect_ui.rows(mat)
     count = len(visible)
     if count == 0:
         p.text(w/2,top+29,"Ready to paint",INK,15,w-40,"CENTER")
@@ -457,10 +478,14 @@ def layers(p,ctx,state,mat,top,limit):
     if source:
         h -= 44
     idx = mat.spp_index
-    selected = visible.index(idx) if idx in visible else 0
     step = 40 if h>172 else 34
     rows = max(1,int((h-8)/step))
-    first, entries = window(state,"layers",visible,rows,selected,(mat.session_uid,idx,count))
+    selected,change = effect_ui.focus(mat,visible,rows)
+    if state.get("layers_selected")!=change and idx in visible:
+        start = visible.index(idx)
+        if selected-start<rows and start<state.get("layers",0):
+            state["layers"] = start
+    first, entries = window(state,"layers",visible,rows,selected,change)
     p.scroll((0,top,w,h),"layers",first,count,rows)
     key = mat.spp_layer_channel
     solo = stack_tools.solo_bounds(mat)
@@ -468,11 +493,14 @@ def layers(p,ctx,state,mat,top,limit):
             and targets.session(ctx,mat) and not ctx.scene.spp_paint.quick else None)
     drag_from,drag_to,zone,message = state.get("drag",(-1,-1,"",""))
     carry = state.get("carry")
-    if carry and carry.dest and carry.dest.mat==mat and carry.dest.row>=0:
+    if carry and carry.dest and carry.dest.mat==mat and carry.dest.row>=0 and carry.dest.effect<0:
         drag_to,zone = carry.dest.row,"INSIDE"
     for j,i in enumerate(entries):
-        layer = mat.spp_layers[i]
         y = top+4+j*step
+        if isinstance(i,tuple):
+            effect_ui.row(p,mat,state,*i,y,step,live)
+            continue
+        layer = mat.spp_layers[i]
         mid = y+(step-2)/2
         selected = i == idx
         on = stack_tools.is_visible(layer,i,solo)
@@ -489,7 +517,7 @@ def layers(p,ctx,state,mat,top,limit):
             else:
                 stop = folders.end(mat.spp_layers,i)-1 if zone=="AFTER" else i
                 # A drop after an expanded group moves past its entire branch.
-                stop_row = max(k for k,row in enumerate(entries) if row<=stop)
+                stop_row = max(k for k,row in enumerate(entries) if effect_ui.owner(row)<=stop)
                 line = top+3+step*(stop_row+(zone=="AFTER"))
                 start = 15+min(6,layer.depth)*10
                 p.dot(start,line,3.5,ACCENT)
@@ -510,7 +538,11 @@ def layers(p,ctx,state,mat,top,limit):
         p.hit((x-1,mid-step/2,side+3,step),("TARGET",i,"CONTENT"),"Select layer contents")
         x += side+5
         if layer.mask:
-            chip(p,layer,key,x,mid-side/2,side,mask,True,live if mask else None)
+            chip(p,layer,key,x,mid-side/2,side,mask,True,live if mask and mat.spp_target=="MASK" else None)
+            if layer.masks:
+                p.rect(x+4,mid+side/2+1,side-8,1.5,ACCENT if mask else SUBTLE,1)
+            if mask and (layer.masks or layer.invert):
+                p.mask(mat,x+3,mid-side/2+3,side-6)
             p.hit((x-1,mid-step/2,side+3,step),("TARGET",i,"MASK"),
                   "Paint mask   •   Drag to copy   •   Alt to isolate   •   Shift to disable")
             x += side+5
@@ -522,7 +554,12 @@ def layers(p,ctx,state,mat,top,limit):
         if layer.opacity < .999:
             p.text(right,mid,value_label(layer.opacity),SUBTLE if not selected else MUTED,11,45,"RIGHT")
             right -= 42
-        if layer.masks or layer.adjust:
+        if layer.masks or (mask and w>249):
+            p.button((right-20,mid-13,25,26),("FX_OPEN",i),
+                     "Collapse effects" if mask else "Show mask effects",
+                     "down" if mask else "right",size=14,fg=ACCENT if mask else MUTED)
+            right -= 22
+        elif layer.adjust:
             p.text(right,mid,"fx",ACCENT if selected else SUBTLE,12,18,"RIGHT")
             right -= 23
         if i==drag_to and zone in {"INSIDE","MASK"} and right-x>90:
@@ -546,8 +583,21 @@ def layers(p,ctx,state,mat,top,limit):
         p.icon("right",w-25,y+19,ACCENT,14)
 
 
+def ink(p,context,y,painting):
+    pad,col = 15,(p.w-38)/2
+    on = painting and min(paint_color(context)[:3]) > .5
+    for j,(key,label,c) in enumerate((("WHITE","Reveal",INK),("BLACK","Hide",rgb("08090c")))):
+        x = pad+j*(col+8)
+        is_on = bool(painting and (on if j==0 else not on))
+        hover = p.hit((x,y,col,29),("INK",key),label+" with the brush    X to swap")
+        p.rect(x,y,col,29,HOVER if hover else ACTIVE if is_on else RAISED,5)
+        p.dot(x+17,y+14,6.4,LINE)
+        p.dot(x+17,y+14,5.7,c)
+        p.text(x+32,y+14,label,ACCENT if is_on else INK,13,col-35)
+
+
 def controls(p, context, mat, layer, top):
-    w, h = p.w, p.h-top
+    w, h = p.w, p.h-top-40
     p.rect(0,top,w,h,PANEL)
     if region_tool.active(context):
         region_ui.controls(p,context,mat,top)
@@ -559,6 +609,11 @@ def controls(p, context, mat, layer, top):
         return
     target = mat.spp_target
     mask = target in {"MASK","EFFECT"}
+    if target=="EFFECT" and not context.scene.spp_paint.quick:
+        item = mask_stack.active(layer)
+        if item:
+            effect_ui.controls(p,context,mat,layer,item,top)
+            return
     painting = targets.session(context,mat) and context.mode=="PAINT_TEXTURE" and tools.mode(context)
     title = ("Quick mask" if context.scene.spp_paint.quick else ROLES.get(target) or
              ("Folder" if layer.folder else "Decal" if layer.stamp else
@@ -577,27 +632,23 @@ def controls(p, context, mat, layer, top):
     if h < 112:
         return
     if mask or target in {"CHANNEL","STROKES"} or context.scene.spp_paint.quick:
-        on = painting and min(paint_color(context)[:3]) > .5
-        for j,(key,label,c) in enumerate((("WHITE","Reveal",INK),("BLACK","Hide",rgb("08090c")))):
-            x = pad+j*(col+8)
-            is_on = bool(painting and (on if j==0 else not on))
-            hover = p.hit((x,y,col,29),("INK",key),label+" with the brush    X to swap")
-            p.rect(x,y,col,29,HOVER if hover else ACTIVE if is_on else RAISED,5)
-            p.dot(x+17,y+14,6.4,LINE)
-            p.dot(x+17,y+14,5.7,c)
-            p.text(x+32,y+14,label,ACCENT if is_on else INK,13,col-35)
+        ink(p,context,y,painting)
         y += 39
-        if mask and p.h-y > 30:
+        if mask and top+h-y > 30:
             cell = (w-42)/3
             for i,(key,name,active) in enumerate((("spp_preview","Solo",mat.spp_preview),
                                                    ("invert","Invert",layer.invert),
                                                    ("use_mask","Enabled",layer.use_mask))):
                 p.button((pad+i*(cell+6),y,cell,27),("TOGGLE",key),name+" mask",label=name,active=active,bg=RAISED)
             y += 37
-        if p.h-y > 33:
+        if top+h-y > 33:
             if mask:
-                p.button((pad,y,col,28),("POP","MASK"),"Generators, effects and mask links",
-                         "adjust","Effects",bg=RAISED)
+                if mask_history.find_source(layer):
+                    p.button((pad,y,col,28),("FX","UNPACK"),"Separate original mask steps and retain a hidden backup",
+                             "layers","Unpack mask",bg=RAISED)
+                else:
+                    p.button((pad,y,col,28),("POP","FX_ADD"),"Generators, effects and mask links",
+                             "plus","Add effect",bg=RAISED)
                 p.button((pad+col+8,y,col,28),("MENU","mask"),"Mask actions","mask","Mask",bg=RAISED)
             else:
                 p.button((pad,y,w-30,29),("POP","LAYER"),"Edit the channels painted together",
@@ -605,18 +656,18 @@ def controls(p, context, mat, layer, top):
         return
     if layer.folder:
         p.button((pad,y,w-30,29),("POP","LAYER"),"Lighting and saved detail","sphere","Folder properties",bg=RAISED)
-        if p.h-y>74:
+        if top+h-y>74:
             p.button((pad,y+38,w-30,29),("MENU","mask"),"Choose mask operation","mask","Mask options",bg=RAISED)
         return
     if layer.stamp and layer.source in {"DECAL","LUMA","ALPHA","UV_DECAL"}:
         space = "in the UV view" if layer.source=="UV_DECAL" else "on the model"
         p.button((pad,y,w-30,29),"REPOSITION","Move "+space+". Keep the old pixels in a hidden layer",
                  "project","Reposition as copy",bg=RAISED)
-        if p.h-y>70:
+        if top+h-y>70:
             p.button((pad,y+38,col,28),("TARGET",mat.spp_index,"CONTENT"),"Paint over this placement",
                      "brush","Paint",bg=RAISED)
             p.button((pad+col+8,y+38,col,28),("MENU","mask"),"Mask options","mask","Mask",bg=RAISED)
-        if p.h-y>106:
+        if top+h-y>106:
             p.button((pad,y+75,w-30,28),("POP","LAYER"),"Adjust the projector box",
                      "adjust","Placement settings",bg=RAISED)
         return
@@ -625,13 +676,13 @@ def controls(p, context, mat, layer, top):
         p.button((pad+col-34,y,32,27),("TOOL","INVERT"),"Swap colors    X","swap")
         p.button((pad+col+8,y,col,27),("POP","BRUSH"),"Edit brush and stencil","adjust","Brush",bg=RAISED)
         y += 36
-        if p.h-y > 34:
+        if top+h-y > 34:
             p.button((pad,y,col,27),("TOOL","LAZY"),"Stabilize the stroke    D",label="Stabilizer",bg=RAISED,
                      active=context.tool_settings.image_paint.brush.use_smooth_stroke)
             p.button((pad+col+8,y,col,27),("TOOL","MIRROR"),"Mirror across X    L","mirror","Mirror",bg=RAISED,
                      active=context.tool_settings.image_paint.use_symmetry_x)
             y += 36
-        if p.h-y > 33:
+        if top+h-y > 33:
             p.button((pad,y,w-30,28),("POP","LAYER"),"Channel controls and layer adjustments",
                      "layers","Channels",bg=RAISED)
         return
@@ -641,7 +692,7 @@ def controls(p, context, mat, layer, top):
     else:
         p.button((pad,y,w-30,27),("POP","LAYER"),"Enable or paint a channel","layers","Edit channels",bg=RAISED)
     y += 35
-    if p.h-y > 35:
+    if top+h-y > 35:
         for j,(key,name) in enumerate((("rough","Roughness"),("metal","Metallic"))):
             x = pad+j*(col+8)
             on = getattr(layer,"use_"+key)
@@ -651,7 +702,7 @@ def controls(p, context, mat, layer, top):
                 p.button((x,y,col,28),("POP","LAYER") if on else ("TOGGLE","use_"+key),
                          "Edit channel" if on else "Enable "+name,"image" if on else "plus",name,bg=RAISED,size=14)
         y += 36
-    if p.h-y > 33:
+    if top+h-y > 33:
         if layer.finish_detail and layer.finish in finishes.FINISHES:
             bar(p,pad,y,col,"Scale",layer.finish_density,"finish_density","x",layer.finish_density/6)
             p.button((pad+col+8,y,col,28),("POP","SURFACE"),"Change mapping and surface detail",
@@ -704,6 +755,12 @@ def dock(p, context, state):
         controls(p,context,mat,layer,bottom)
     p.rect(0,footer,w,40,PANEL)
     p.rect(0,footer,w,1,LINE)
+    if "fx_drag" in state and layer:
+        _,index,after = state["fx_drag"]
+        if 0<=index<len(layer.masks):
+            p.icon("layers",24,footer+20,ACCENT,17)
+            p.text(42,footer+20,("Below" if after else "Above")+"   ·   "+layer.masks[index].name,ACCENT,12,w-54)
+        return
     if "drag" in state:
         source,target,zone,why = state["drag"]
         verb = {"BEFORE":"Above", "AFTER":"Below", "INSIDE":"Inside", "MASK":"Copy mask"}.get(zone,"")
@@ -784,6 +841,8 @@ def shelf(p, context, state):
         center = x+spacing*.5
         box = (x+3,y,spacing-6,card)
         instruction = "Drag onto model or UVs" if tab=="IMAGE" else "Drag onto model, set or layer"
+        if tab=="SURFACE":
+            instruction = "Drag to apply   •   Ctrl for a masked fill"
         hover = p.hit(box,action,tip+"    •    "+instruction)
         if active or hover:
             p.rect(*box,ACCENT if active else LINE,7)

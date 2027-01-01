@@ -60,7 +60,7 @@ def current(mat):
         j = layer.mask_index
         if j < len(layer.masks):
             step = layer.masks[j]
-            if not step.live and not step.anchor:
+            if not (step.live or step.solid or step.anchor):
                 return step.image, f"item {j} image", True
         return None, "", True
     if target == "MASK":
@@ -132,6 +132,8 @@ def index_changed(mat, context):
     if not layer or (mat.spp_target in {"MASK", "EFFECT"} and not layer.mask) or (
             mat.spp_target == "STROKES" and not layer.coverage) or mat.spp_target == "CHANNEL":
         mat.spp_target = "CONTENT"
+    elif mat.spp_target=="EFFECT" and layer.mask_index>=len(layer.masks):
+        mat.spp_target = "MASK"
     graph.mask_preview(mat, context)
     changed(mat, context)
 
@@ -157,7 +159,7 @@ def changed(mat, context):
     workspace.sync(context)
 
 
-def select(context, mat, index, part, paint=False, preview=False, item=-1):
+def select(context, mat, index, part, paint=False, preview=False, item=-1, keep_preview=False):
     """Thumbnail and keyboard paths share the same selection and paint safeguards."""
     from .ui import start_paint, end_paint
     if not 0 <= index < len(mat.spp_layers):
@@ -180,7 +182,7 @@ def select(context, mat, index, part, paint=False, preview=False, item=-1):
                 and not getattr(layer, "map_" + key) and getattr(layer, "cover_" + key)):
             part = "CHANNEL"
         mat.spp_target = part
-        mat.spp_preview = preview and not was_preview
+        mat.spp_preview = was_preview if keep_preview else preview and not was_preview
     graph.mask_preview(mat, context)
     image = current(mat)[0]
     if context.mode == "PAINT_TEXTURE" and session(context, mat) and not image:

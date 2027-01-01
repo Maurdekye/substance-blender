@@ -111,6 +111,8 @@ class Stack:
                 continue
             if item.live:
                 source = WHITE
+            elif item.solid:
+                source = color(item.value)
             elif item.anchor:
                 j,_ = anchors.resolve(self.mat,item.anchor)
                 source = self.mask(j,parents+(index,))

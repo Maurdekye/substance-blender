@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.16.0
+
+- Edit a mask’s steps directly below its parent layer. Drag rows to reorder, drag percentages for opacity, and adjust live Levels with input and output handles.
+- Add transparent mask paint, live grayscale fills, generators and linked masks. Paint or erase a single step without overwriting the base. Copy a step to another mask or make a live adjustment paintable.
+- Open supported original mask histories from the stack, including the option to separate recorded actions. Keep the previous base as a hidden backup. Recovered uniform steps can stay editable as values.
+- Ctrl-drag a material to add a masked fill. Shift-click the mask button to start with white. Drop brushes and stencils on mask effects.
+- Preview the selected composite mask in its thumbnail and show short effect chains together. Rebuilding a mask blend leaves the other layers in place.
+
 ## 0.15.0
 
 - Stay in Polygon Fill for repeated edits. Select faces, triangles, islands or connected geometry in 3D or 2D, with linked highlights in Split. Drag a box, quad loop, band or patch. Undo each fill separately.

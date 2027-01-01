@@ -24,6 +24,8 @@ def dock_target(data,r,xy):
         key,*args = hit.action
         if key=="SET" and args[0]=="SELECT":
             return {"slot":args[1]}
+        if key=="EFFECT":
+            return {"effect":args[0]}
         if key=="ROW":
             return {"row":args[0]}
         if key=="TARGET":
@@ -93,7 +95,7 @@ class Carry:
             if self.canvas is None:
                 raise ValueError("Open the model or UVs first")
             with workspace.override(ctx,self.canvas):
-                dest = drop.resolve(ctx,self.tab,**kwargs)
+                dest = drop.resolve(ctx,self.tab,masked=event.ctrl,**kwargs)
                 if self.tab.startswith("IMAGE"):
                     if self.image is None:
                         self.image = drop.graphic(studio.material(ctx),self.tab,self.key,256)
@@ -115,6 +117,7 @@ class Carry:
             with workspace.override(ctx,area):
                 bpy.ops.spp.drop("EXEC_DEFAULT",True,tab=self.tab,key=self.key,part=dest.part,
                     xy=dest.xy if dest.xy is not None else (-1,-1),slot=dest.slot,row=dest.row,
+                    masked=dest.mode=="MASKED",effect=dest.effect,
                     uid=str(dest.mat.session_uid),width=self.width*self.factor,
                     depth=self.depth,angle=self.angle)
         deck.refresh(ctx)
@@ -133,7 +136,8 @@ class Carry:
                 self.state["carry"] = self
                 ctx.window.cursor_modal_set("CROSSHAIR" if self.tab.startswith("IMAGE") else "HAND")
         wheel = event.type in {"WHEELUPMOUSE","WHEELDOWNMOUSE"}
-        if self.active and (event.type=="MOUSEMOVE" or wheel or release):
+        modifier = self.tab=="SURFACE" and event.type in {"LEFT_CTRL","RIGHT_CTRL"}
+        if self.active and (event.type=="MOUSEMOVE" or wheel or release or modifier):
             if wheel and self.tab.startswith("IMAGE"):
                 self.factor,self.depth,self.angle = projection.wheel(event,self.factor,self.depth,self.angle)
             self.update(ctx,event)
@@ -151,7 +155,8 @@ class Carry:
 
 def begin(op,ctx,event,hit):
     if (deck.kind(ctx.area)!=deck.SHELF or event.type!="LEFTMOUSE" or event.value!="PRESS" or
-            event.shift or event.alt or event.ctrl or event.oskey or hit.action[0] not in {"FINISH","ASSET"}
+            event.shift or event.alt or (event.ctrl and hit.action[0]!="FINISH")
+            or event.oskey or hit.action[0] not in {"FINISH","ASSET"}
             or not studio.material(ctx) or ctx.mode not in {"OBJECT","PAINT_TEXTURE"}):
         return False
     op.carry = Carry(ctx,event,hit)

@@ -55,14 +55,11 @@ def duplicate(mat,replace_projection=None,replace_images=None,refresh=True):
             dst.name=src.name+(" copy" if k==i else "")
             for item in src.masks:
                 new=dst.masks.add()
-                new.name=item.name
-                for key in ("recipe","live","use_alpha","black","white","gamma","floor","ceiling"):
-                    setattr(new,key,getattr(item,key))
+                for prop in graph.SPP_Mask.bl_rna.properties:
+                    key=prop.identifier
+                    if not prop.is_readonly and key not in {"anchor","image"}:
+                        setattr(new,key,getattr(item,key))
                 new.anchor=remap.get(item.anchor,item.anchor)
-                new.blend=item.blend
-                new.visible=item.visible
-                new.opacity=item.opacity
-                new.invert=item.invert
                 new.image=duplicate_image(item.image)
         for j in range(stop-i):
             layers.move(start+j,i+j)

@@ -95,6 +95,17 @@ def exercise():
     graph.build(mat)
     view = sheet_render.Canvas()
     check(view,mat,["color","height","rough","metal","normal","alpha","glow","MASK"],"stack")
+    assert bpy.ops.spp.effect(action="FILL",paint=False)=={"FINISHED"}
+    fill = high.masks[1]
+    fill.value = .266
+    fill.opacity = .6
+    fill.blend = "HARD_LIGHT"
+    assert bpy.ops.spp.effect(action="PAINT",paint=False)=={"FINISHED"}
+    paint = high.masks[2]
+    paint.image = make("Paint mask",(x,x,x,y),alpha=True)
+    paint.blend = "MIX"
+    paint.opacity = .77
+    check(view,mat,["MASK","color"],"live grayscale fill and transparent mask")
     assert bpy.ops.spp.mask_link(index=1)=={"FINISHED"}
     mat.spp_layers[1].invert = True
     high = mat.spp_layers[0]

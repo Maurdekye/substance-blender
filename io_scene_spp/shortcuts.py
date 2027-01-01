@@ -158,7 +158,8 @@ class SPP_OT_rotate_light(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
 
-STACK_KEYS = [("C", "COPY", "CTRL"), ("X", "CUT", "CTRL"), ("V", "PASTE", "CTRL"),
+STACK_KEYS = [("UP_ARROW", "UP", "ALT"), ("DOWN_ARROW", "DOWN", "ALT"),
+              ("C", "COPY", "CTRL"), ("X", "CUT", "CTRL"), ("V", "PASTE", "CTRL"),
               ("D", "DUPLICATE", "CTRL"), ("G", "GROUP", "CTRL"), ("DEL", "DELETE", ""),
               ("C", "COPY_CONTENT", "CTRL SHIFT"), ("V", "PASTE_CONTENT", "CTRL SHIFT")]
 
@@ -181,6 +182,18 @@ class SPP_OT_layer_key(bpy.types.Operator):
     def invoke(self, context, event):
         mat = tools.material(context)
         action = self.action
+        if context.area.type=="NODE_EDITOR" and mat.spp_target in {"EFFECT","MASK"}:
+            from . import graph, stack_tools, mask_stack
+            layer = graph.selected(mat)
+            effect = mat.spp_target=="EFFECT" and mask_stack.active(layer)
+            if mat.spp_target=="EFFECT" and not effect:
+                self.report({"WARNING"},"Choose an existing effect or layer")
+                return {"CANCELLED"}
+            if ((effect and action in {"UP","DOWN","COPY","CUT","DELETE","DUPLICATE","PASTE"})
+                    or (action=="PASTE" and "EFFECT" in stack_tools._clipboard)):
+                return bpy.ops.spp.effect("EXEC_DEFAULT",True,action=action)
+        if action in {"UP","DOWN"}:
+            return {"PASS_THROUGH"}
         if mat.spp_target in {"MASK", "EFFECT"} and action in {"COPY_CONTENT", "PASTE_CONTENT"}:
             action = action.replace("CONTENT", "MASK")
         return bpy.ops.spp.stack("INVOKE_DEFAULT", True, action=action)
@@ -193,7 +206,8 @@ def register():
     for name, space in (("Property Editor", "PROPERTIES"), ("Node Editor", "NODE_EDITOR")):
         km = cfg.keymaps.new(name=name, space_type=space, region_type="WINDOW")
         for key, action, mod in STACK_KEYS:
-            item = km.keymap_items.new("spp.layer_key", key, "PRESS", ctrl="CTRL" in mod, shift="SHIFT" in mod, head=True)
+            item = km.keymap_items.new("spp.layer_key", key, "PRESS", ctrl="CTRL" in mod,
+                                      shift="SHIFT" in mod, alt="ALT" in mod, head=True)
             item.properties.action = action
             _keymaps.append((km, item))
     for name, space in (("3D View", "VIEW_3D"), ("Image", "IMAGE_EDITOR"),

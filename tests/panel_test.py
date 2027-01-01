@@ -6,7 +6,7 @@ import bpy
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import io_scene_spp as addon
-from io_scene_spp import ui,graph,slot_tools,workspace,studio
+from io_scene_spp import ui,graph,slot_tools,workspace,studio,popups
 addon.register()
 seen=set()
 links=set()
@@ -70,6 +70,9 @@ def panels():
         else:
             studio.draw(layout,bpy.context)
     if mat:
+        for name in ("FX_ADD","FX_VALUES","FX_NAME","FX_BLEND","FX_LINK"):
+            if graph.selected(mat) and graph.selected(mat).mask:
+                popups.section(layout,bpy.context,name)
         for cls in (studio.SPP_MT_mask,studio.SPP_MT_layer,studio.SPP_MT_project):
             cls.draw(SimpleNamespace(layout=layout),bpy.context)
         for i,layer in enumerate(mat.spp_layers):

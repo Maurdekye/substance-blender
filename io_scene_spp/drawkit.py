@@ -53,6 +53,12 @@ def oval(cx, cy, rx, ry=None, steps=20):
 
 # Center-line paths on a 20 by 20 grid. The same pictograms identify tools and actions.
 ICONS = {
+    "levels": [(2,17,18,17),(3,14,3,11,5,11,5,14),(7,14,7,6,9,6,9,14),
+               (11,14,11,3,13,3,13,14),(15,14,15,9,17,9,17,14)],
+    "magic": [(9,3,10.8,8,16,10,10.8,12,9,17,7.2,12,2,10,7.2,8,9,3),
+              (15,1,15,6),(12.5,3.5,17.5,3.5),(16,14,16,18),(14,16,18,16)],
+    "link": [(7,10,11.8,5.2,14,4,16.2,4.4,17,6,16.6,8,13,11.5),
+             (13,10,8.2,14.8,6,16,3.8,15.6,3,14,3.4,12,7,8.5)],
     "brush": [(7, 11, 15.8, 2.4, 17.5, 2, 18, 4, 10, 13), (7, 11, 5, 11.5, 4, 13, 3.7, 16, 1.8, 17.4,
               5.5, 17.7, 8.5, 16.7, 10, 15, 10, 13, 7, 11), (9, 9, 12, 11.4)],
     "erase": [(2, 12, 11.5, 2.5, 18, 9, 10, 17, 7, 17, 2, 12), (6, 8, 12.5, 14.5), (10, 17, 18, 17)],
@@ -177,6 +183,8 @@ class Cache:
         self.batches = OrderedDict()
         self.shaders = {}
         self.preview = None
+        self.mask_view = None
+        self.mask_error = ""
 
     def shader(self, name):
         import gpu
@@ -262,6 +270,7 @@ class Page:
         self.scrolls = []
         self.boxes, self.lines, self.images, self.labels = [], [], [], []
         self.live = None
+        self.mask_result = None
 
     def hit(self, box, action=None, tip=""):
         if isinstance(action, str):
@@ -301,6 +310,46 @@ class Page:
         # This page lives for a single redraw. No Blender image in the cache.
         s = self.s
         self.live = image,key,(round(x*s),self.pixels-round((y+side)*s),round(side*s),round(side*s))
+
+    def mask(self,mat,x,y,side):
+        s = self.s
+        self.mask_result = mat,(round(x*s),self.pixels-round((y+side)*s),round(side*s),round(side*s))
+
+    def draw_mask(self,cache):
+        """Preview the selected mask at thumbnail size. Keep the base chip on failure."""
+        import gpu
+        from . import sheet, sheet_render
+        if cache.mask_view is False:
+            return
+        mat,rect = self.mask_result
+        previous = gpu.state.blend_get(),gpu.state.depth_mask_get()
+        try:
+            if cache.mask_view is None:
+                try:
+                    cache.mask_view = sheet_render.Canvas()
+                except Exception:
+                    cache.mask_view = False
+                    raise
+            field = sheet.Stack(mat).mask(mat.spp_index)
+            gpu.state.depth_mask_set(False)
+            gpu.state.blend_set("NONE")
+            view = cache.mask_view
+            tex = view.compose(field,(64,64))
+            sh = view.display_shader
+            sh.bind()
+            sh.uniform_sampler("lowerMap",tex)
+            sh.uniform_float("uvRect",rect)
+            sh.uniform_float("operation",(1.,0.,0.,1.))
+            sh.uniform_float("transform",gpu.matrix.get_projection_matrix()@gpu.matrix.get_model_view_matrix())
+            view.display_quad.draw(sh)
+        except Exception as exc:
+            error = str(exc)[:120] or type(exc).__name__
+            if cache.mask_error!=error:
+                cache.mask_error = error
+                print("Painter mask thumbnail unavailable",error,flush=True)
+        finally:
+            gpu.state.depth_mask_set(previous[1])
+            gpu.state.blend_set(previous[0])
 
     def draw_canvas(self,cache):
         import gpu
@@ -382,6 +431,8 @@ class Page:
                 gpu.state.blend_set("ALPHA")
             if self.live:
                 self.draw_canvas(cache)
+            if self.mask_result:
+                self.draw_mask(cache)
             if self.lines:
                 sh = cache.shader("POLYLINE_SMOOTH_COLOR")
                 batch = cache.batch((region, 2), self.lines, lambda items: lines(sh, items))

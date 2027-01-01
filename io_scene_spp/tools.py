@@ -140,6 +140,10 @@ def ensure_canvas(context, mat):
             raise ValueError("Add a paint layer to begin")
     elif targets.current(mat)[0]:
         targets.select(context, mat, mat.spp_index, mat.spp_target, True)
+    elif mat.spp_target=="EFFECT" and graph.selected(mat).mask:
+        # Never draw into a material layer when a live mask effect is selected.
+        if bpy.ops.spp.effect("EXEC_DEFAULT",True,action="PAINT") != {"FINISHED"}:
+            raise ValueError("Add a mask paint step first")
     elif not graph.selected(mat).folder:
         # Keep a uniform fill editable. Create a separate paint layer above it.
         if bpy.ops.spp.add("EXEC_DEFAULT",True,kind="PAINT") != {"FINISHED"}:
@@ -160,14 +164,17 @@ def brush_mode(context, mat, action):
     gray = targets.current(mat)[2] or state.quick
     if current and current.image_brush_type == "DRAW" and current.blend != "ERASE_ALPHA":
         state.draw_brush = current
-    if action == "ERASE" and gray:
+    layer = graph.selected(mat)
+    alpha = (not state.quick and mat.spp_target=="EFFECT" and layer and layer.mask_index<len(layer.masks)
+             and layer.masks[layer.mask_index].use_alpha)
+    if action == "ERASE" and gray and not alpha:
         if not current or current.image_brush_type != "DRAW" or current.blend == "ERASE_ALPHA":
             use_tool(context, "PAINT", state.draw_brush)
         paint_history.stroke_color(context.scene, False)
     elif action == "PAINT":
         if not current or current.image_brush_type != "DRAW" or current.blend == "ERASE_ALPHA":
             use_tool(context, action, state.draw_brush)
-        if gray and state.eraser:
+        if gray and state.eraser and not alpha:
             paint_history.stroke_color(context.scene, True)
     else:
         use_tool(context, action)
@@ -256,6 +263,9 @@ def command(context, action):
     elif context.mode != "PAINT_TEXTURE" or not brush:
         raise ValueError("Select a paint target first")
     elif action == "INVERT":
+        if mat.spp_target=="EFFECT" and brush.blend=="ERASE_ALPHA":
+            brush_mode(context,mat,"PAINT")
+            brush = settings.brush
         owner = prefs if prefs.use_unified_color else brush
         if targets.current(mat)[2] or context.scene.spp_paint.quick:
             gray = 1.0 - sum(owner.color) / 3

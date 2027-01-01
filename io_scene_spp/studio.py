@@ -161,7 +161,10 @@ class SPP_MT_mask(bpy.types.Menu):
             layout.prop(layer, "use_mask", text="Enable mask")
             layout.prop(layer, "invert")
             layout.prop(mat, "spp_preview", text="View mask")
-            layout.operator("spp.mask_item", text="Add live Levels", icon="MODIFIER").action = "LEVELS"
+            if workspace.dedicated(context):
+                layout.operator("spp.options",text="Add effect",icon="ADD").section = "FX_ADD"
+            layout.operator("spp.effect",text="Invert base below effects",icon="ARROW_LEFTRIGHT").action = "BACKGROUND"
+            layout.operator("spp.effect",text="Add live Levels",icon="MODIFIER").action = "LEVELS"
             layout.operator("spp.mask_item", text="Remove mask and effects", icon="TRASH").action = "REMOVE"
         layout.separator()
         layout.operator("spp.quick_mask", text="Edit quick mask", icon="MOD_MASK").action = "EDIT"
@@ -170,7 +173,7 @@ class SPP_MT_mask(bpy.types.Menu):
         if mat.spp_quick_mask:
             layout.operator("spp.quick_mask", text="Add quick mask to layer").action = "TO_LAYER"
         layout.separator()
-        layout.operator("spp.make_mask", text="Generator or filter", icon="MODIFIER")
+        layout.operator("spp.make_mask", text="Generator or filter", icon="MODIFIER").select_result = True
         layout.operator("spp.mask_selection", text="From selected faces", icon="FACESEL")
         layout.operator("spp.pick_mask", text="Polygon fill", icon="UV_ISLANDSEL").action = "ADD"
 

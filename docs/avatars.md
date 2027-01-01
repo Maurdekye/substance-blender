@@ -6,7 +6,8 @@ For the dedicated Painter workspace, see [workspace and shortcuts](workspace.md)
 
 Choose **Painter** above the viewport, then **Open .spp** or **Paint selected mesh**. On an imported saved-map project, choose a texture set on the right and try one of these edits.
 
-- **Fill a cuff** by choosing the cuff material, adding a black mask and pressing **4**. Choose **Island** and click its UV island. For a thinner stripe, use **Loop** and drag across one or two rows of quads. **X** switches between reveal and hide. **1** resumes painting.
+- **Fill a cuff** by Ctrl-dragging the material to the sleeve and pressing **4**. Choose **Island** and click its UV island. For a thinner stripe, use **Loop** and drag across one or two rows of quads. **X** switches between reveal and hide. **1** resumes painting.
+- **Weather a cuff** by clicking the mask thumbnail and choosing the sparkles beside **Effects**. Select **Noise** and **Multiply**. Add **Levels** and drag the gray handle. Add a transparent [paint step](workspace.md#edit-mask-effects) for touch-ups.
 - **Paint a seam** by choosing **Brushes → Stitch**, then dragging on the model. Adjust Size and Spacing at the top.
 - **Add a patch** by clicking an image under **Decals**, moving onto the sleeve, scrolling for size and clicking once. Use **Reposition as copy** to try another location.
 - **Paint through a shape** by selecting a mask thumbnail, clicking **Reveal**, then choosing the shape under **Stencils**. Hold S and middle-drag to move it.

@@ -37,8 +37,7 @@ def canvas(context):
             if layer.mask:
                 return layer.mask, False
         if mat.spp_target == "EFFECT" and layer.mask_index < len(layer.masks):
-            if layer.masks[layer.mask_index].image:
-                return layer.masks[layer.mask_index].image, False
+            return layer.masks[layer.mask_index].image or layer.mask, False
         key = mat.spp_layer_channel
         if mat.spp_target == "CHANNEL" and key != "color" and getattr(layer, "cover_" + key):
             return getattr(layer, "cover_" + key), False

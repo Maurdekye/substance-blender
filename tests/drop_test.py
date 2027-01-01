@@ -81,6 +81,24 @@ with workspace.override(c,workspace.viewport(c)):
     c.window_manager.spp_finish_mode = "PAINT"
     assert op(tab="SURFACE",key="WOOL",slot=0)=={"FINISHED"}
     assert c.mode=="PAINT_TEXTURE" and graph.selected(a).coverage==c.tool_settings.image_paint.canvas
+    c.window_manager.spp_finish_mode = "REPLACE"
+    count = len(a.spp_layers)
+    # A masked drop on a row adds a new fill and leaves that row untouched.
+    assert op(tab="SURFACE",key="DENIM",row=1,part="MASK",masked=True)=={"FINISHED"}
+    layer = graph.selected(a)
+    assert len(a.spp_layers)==count+1 and layer.finish=="DENIM" and a.spp_layers[2].mask==old
+    assert a.spp_target=="MASK" and c.tool_settings.image_paint.canvas==layer.mask
+    assert not projection.rgba(layer.mask)[:,:,0].any()
+    assert c.window_manager.spp_finish_mode=="REPLACE"
+    assert bpy.ops.spp.effect(action="PAINT")=={"FINISHED"}
+    image = targets.current(a)[0]
+    assert bpy.ops.spp.effect(action="LEVELS")=={"FINISHED"}
+    assert op(tab="SURFACE",key="JERSEY",effect=0)=={"CANCELLED"}
+    assert op(tab="BRUSH",key="SOFT",effect=52)=={"CANCELLED"}
+    assert op(tab="BRUSH",key="SOFT",effect=0)=={"FINISHED"}
+    assert a.spp_target=="EFFECT" and targets.current(a)[0]==image
+    assert op(tab="STENCIL",key="PAW",effect=1)=={"FINISHED"}
+    assert len(layer.masks)==3 and layer.mask_index==2 and targets.current(a)[0]==layer.masks[2].image
     assert bpy.ops.spp.edit(action="EXIT")=={"FINISHED"}
 addon.unregister()
 print("PASS validated idle drops, cross-slot material and brush, custom stencil, decal, mask and coverage")

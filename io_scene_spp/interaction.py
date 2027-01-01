@@ -3,7 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import region_tool, region_ui
+from . import region_tool, region_ui, effect_ui, mask_stack
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
 from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
@@ -133,7 +133,10 @@ def over(context,event):
     return drawkit.pick(data.get("hits",()),*local(context,event,data)) is not None
 
 
-def owner_for(context, prop):
+def owner_for(context, prop, index=-1):
+    if prop in {"fx_opacity","fx_value"}:
+        mat = studio.material(context)
+        return mask_stack.active(graph.selected(mat),index) if mat else None
     if prop in {"region_opacity","region_value"}:
         return context.window_manager.spp_region
     if prop in {"size","strength","spacing"}:
@@ -153,13 +156,14 @@ class SPP_OT_scrub(bpy.types.Operator):
     bl_options = {"INTERNAL","UNDO","BLOCKING"}
     prop: StringProperty(options={"SKIP_SAVE"})
     width: IntProperty(min=1,default=120,options={"SKIP_SAVE"})
+    index: IntProperty(default=-1,min=-1,options={"SKIP_SAVE"})
 
     @classmethod
     def poll(cls, context):
         return deck.active(context) and studio.material(context) is not None
 
     def invoke(self, context, event):
-        if self.prop not in {"opacity","rough","metal","size","strength","spacing","finish_density","region_opacity","region_value"} | {
+        if self.prop not in {"fx_opacity","fx_value","opacity","rough","metal","size","strength","spacing","finish_density","region_opacity","region_value"} | {
                 "opacity_"+k for k in interface.CHANNELS}:
             return {"CANCELLED"}
         self.subject = interface.subject(context)
@@ -167,8 +171,8 @@ class SPP_OT_scrub(bpy.types.Operator):
         self.low, self.high = {"size":(1,300),"spacing":(1,100),
                                "finish_density":(.01,6.)}.get(self.prop,(0.,1.))
         self.precise = event.shift
-        owner = owner_for(context,self.prop)
-        self.key = self.prop.removeprefix("region_")
+        owner = owner_for(context,self.prop,self.index)
+        self.key = self.prop.removeprefix("region_").removeprefix("fx_")
         if not owner or not hasattr(owner,self.key):
             return {"CANCELLED"}
         self.initial = self.base = getattr(owner,self.key)
@@ -181,7 +185,7 @@ class SPP_OT_scrub(bpy.types.Operator):
             return {"CANCELLED"}
         if event.type=="LEFTMOUSE" and event.value=="RELEASE":
             return {"FINISHED"}
-        owner = owner_for(context,self.prop)
+        owner = owner_for(context,self.prop,self.index)
         if not owner:
             return {"CANCELLED"}
         if event.type in {"ESC","RIGHTMOUSE","WINDOW_DEACTIVATE"}:
@@ -296,6 +300,18 @@ def command(context, action, event, hit):
     wm = context.window_manager
     mat = studio.material(context)
     if event.type == "RIGHTMOUSE":
+        if cmd=="EFFECT":
+            if mat and (mat.spp_target!="EFFECT" or graph.selected(mat).mask_index!=args[0]):
+                bpy.ops.spp.effect("EXEC_DEFAULT",True,action="SELECT",index=args[0],paint=False)
+            return bpy.ops.spp.options("INVOKE_DEFAULT",section="FX_VALUES")
+        if cmd=="RAMP" or (cmd=="SLIDE" and args[0].startswith("fx_")):
+            if cmd=="SLIDE" and len(args)>1 and mat:
+                layer = graph.selected(mat)
+                if mat.spp_target!="EFFECT" or layer.mask_index!=args[1]:
+                    bpy.ops.spp.effect("EXEC_DEFAULT",True,action="SELECT",index=args[1],paint=False)
+            return bpy.ops.spp.options("INVOKE_DEFAULT",section="FX_VALUES")
+        if cmd in {"FX","PATTERN"}:
+            return bpy.ops.spp.options("INVOKE_DEFAULT",section="FX_ADD")
         if cmd in {"REGION","FILL_KIND","FILL_SHAPE"} or (cmd=="SLIDE" and args[0].startswith("region_")):
             return bpy.ops.spp.options("INVOKE_DEFAULT",section="POLYGON")
         if cmd == "TOOL" and args[0] == "POLYGON":
@@ -351,8 +367,19 @@ def command(context, action, event, hit):
         bpy.ops.wm.save_as_mainfile("INVOKE_DEFAULT")
     elif cmd == "SETS":
         bpy.ops.spp.switch("EXEC_DEFAULT",True,prop="spp_show_sets")
+    elif cmd == "RAMP":
+        scale = region(context)["scale"]
+        bpy.ops.spp.ramp("INVOKE_DEFAULT",line=args[0],left=(hit.box[0]+5)*scale,width=(hit.box[2]-10)*scale)
     elif cmd == "SLIDE":
-        bpy.ops.spp.scrub("INVOKE_DEFAULT",prop=args[0],width=round(hit.box[2]*region(context)["scale"]))
+        bpy.ops.spp.scrub("INVOKE_DEFAULT",prop=args[0],width=round(hit.box[2]*region(context)["scale"]),
+                          index=args[1] if len(args)>1 else -1)
+    elif cmd == "EFFECT" and event.value=="DOUBLE_CLICK":
+        bpy.ops.spp.options("INVOKE_DEFAULT",section="FX_NAME")
+    elif cmd == "PATTERN":
+        if args[0]=="ITEM":
+            bpy.ops.spp.make_mask("INVOKE_DEFAULT",True,target="ITEM",select_result=True)
+        else:
+            bpy.ops.spp.make_mask("INVOKE_DEFAULT",True,kind=args[0],select_result=True)
     elif cmd == "FOLD":
         bpy.ops.spp.switch("EXEC_DEFAULT",True,prop="folded",index=args[0])
     elif cmd == "TOGGLE":
@@ -387,9 +414,11 @@ def act(context, cmd, args, event, mat, data):
         tools.ensure_canvas(context,mat)
         bpy.ops.spp.quick_mask("EXEC_DEFAULT",True,action="EDIT")
     elif cmd == "ADD":
-        bpy.ops.spp.add("EXEC_DEFAULT",True,kind=args[0])
+        kind = "WHITE" if args[0]=="BLACK" and event.shift else args[0]
+        bpy.ops.spp.add("EXEC_DEFAULT",True,kind=kind)
     elif cmd == "FINISH":
-        bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=args[0],mode=context.window_manager.spp_finish_mode)
+        mode = "MASKED" if event.ctrl else context.window_manager.spp_finish_mode
+        bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=args[0],mode=mode)
     elif cmd == "REPOSITION":
         if graph.selected(mat).source=="UV_DECAL":
             bpy.ops.spp.uv_stamp("INVOKE_DEFAULT",True,edit=True)
@@ -399,6 +428,13 @@ def act(context, cmd, args, event, mat, data):
         bpy.ops.spp.load_image("INVOKE_DEFAULT",True)
     elif cmd == "ASSET":
         palette.apply(context,mat,*args)
+    elif cmd == "FX_OPEN":
+        close = mat.spp_index==args[0] and mat.spp_target in {"MASK","EFFECT"}
+        bpy.ops.spp.target("EXEC_DEFAULT",True,index=args[0],part="CONTENT" if close else "MASK",paint=False)
+    elif cmd == "EFFECT":
+        bpy.ops.spp.effect("EXEC_DEFAULT",True,action="SELECT",index=args[0])
+    elif cmd == "FX":
+        bpy.ops.spp.effect("EXEC_DEFAULT",True,action=args[0],index=args[1] if len(args)>1 else -1)
     elif cmd == "STACK":
         bpy.ops.spp.stack("INVOKE_DEFAULT",True,action=args[0])
     elif cmd == "EYE":
@@ -527,7 +563,7 @@ class SPP_OT_pointer(bpy.types.Operator):
                     self.update_scroll(context,y)
                     context.window_manager.modal_handler_add(self)
                     return {"RUNNING_MODAL"}
-                if event.value != "DOUBLE_CLICK" or hit.action[0] == "ROW":
+                if event.value != "DOUBLE_CLICK" or hit.action[0] in {"ROW","EFFECT"}:
                     command(context,hit.action,event,hit)
         except (RuntimeError,ValueError,ReferenceError,IndexError) as exc:
             self.report({"WARNING"},str(exc)[:180])
@@ -592,4 +628,4 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)

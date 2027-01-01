@@ -22,19 +22,24 @@ ctx.preferences.view.show_splash = False
 from studio_events import button, canvas, center, drag, event, find_area, hit, run, undo
 
 
-def carry(action,xy,stop=False):
+def carry(action,xy,stop=False,masked=False):
     start = button(action,deck.SHELF)
     event(start)
     yield .1
-    event(start,"LEFTMOUSE","PRESS")
+    if masked:
+        event(start,"LEFT_CTRL","PRESS",ctrl=True)
+        yield .09
+    event(start,"LEFTMOUSE","PRESS",ctrl=masked)
     yield .1
-    event((start[0],start[1]+18))
+    event((start[0],start[1]+18),ctrl=masked)
     yield .1
-    event(xy)
+    event(xy,ctrl=masked)
     yield .4
     state = interaction.state(ctx)
     item = state.get("carry")
     assert item and item.dest and item.active,(item,item.error if item else "")
+    if masked:
+        assert item.dest.mode=="MASKED"
     if action[0]=="ASSET" and action[1]=="IMAGE":
         event(xy,"WHEELUPMOUSE","PRESS")
         yield .1
@@ -50,7 +55,10 @@ def carry(action,xy,stop=False):
         yield .09
         event(xy,"ESC","RELEASE")
         yield .12
-    event(xy,"LEFTMOUSE","RELEASE")
+    event(xy,"LEFTMOUSE","RELEASE",ctrl=masked)
+    if masked:
+        yield .09
+        event(xy,"LEFT_CTRL","RELEASE")
     yield .55
     assert not state.get("carry") and not interaction._errors and not sheet_render._warned
 
@@ -121,6 +129,11 @@ def exercise():
     yield from undo(True)
     assert active().spp_set=="Right" and graph.selected(active()).source=="DECAL"
     yield from hit(("TAB","SURFACE"),deck.SHELF)
+    yield from carry(("FINISH","DENIM"),surface,masked=True)
+    assert active().spp_target=="MASK" and graph.selected(active()).finish=="DENIM"
+    assert not np.any(canvas()[:,:,0]) and len(active().spp_layers)==2
+    yield from undo()
+    assert len(active().spp_layers)==1 and graph.selected(active()).source=="DECAL"
     yield from carry(("FINISH","JERSEY"),button(("SET","SELECT",0),deck.DOCK))
     assert active().spp_set=="Left" and graph.selected(active()).finish=="JERSEY"
     yield from hit(("ADD","BLACK"))
@@ -130,7 +143,15 @@ def exercise():
     yield from carry(("ASSET","BRUSH","SOFT"),button(("TARGET",0,"MASK"),deck.DOCK))
     assert canvas()[:,:,0].max()<.01
     assert ctx.tool_settings.image_paint.brush.get("_spp_asset")=="SOFT"
+    yield from hit(("FX","PAINT"))
+    yield from hit(("FX","LEVELS"))
+    yield from carry(("ASSET","BRUSH","SOFT"),button(("EFFECT",0),deck.DOCK))
+    assert active().spp_target=="EFFECT" and graph.selected(active()).mask_index==0
+    assert not canvas()[:,:,3].any()
     yield from hit(("TAB","STENCIL"),deck.SHELF)
+    yield from carry(("ASSET","STENCIL","PAW"),button(("EFFECT",1),deck.DOCK))
+    assert active().spp_target=="EFFECT" and graph.selected(active()).mask_index==2
+    assert not canvas()[:,:,3].any()
     yield from carry(("ASSET","STENCIL","PAW"),surface)
     assert active().spp_set=="Right"
     assert np.allclose(ctx.tool_settings.image_paint.brush.mask_stencil_pos,(x,y))

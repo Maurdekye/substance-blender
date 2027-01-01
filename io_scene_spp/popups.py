@@ -95,6 +95,9 @@ def section(layout, ctx, name):
         surface.controls(layout,layer)
     elif name == "LAYER" and layer:
         studio.layer_controls(layout,ctx,mat,layer)
+    elif name.startswith("FX_") and layer and layer.mask:
+        from . import effect_ui
+        effect_ui.popup(layout,ctx,name,layer)
     elif name == "MASK" and layer:
         studio.mask_controls(layout,ctx,mat,layer)
     elif name == "STAMPS":
@@ -117,7 +120,8 @@ def section(layout, ctx, name):
         layout.label(text="Select a layer first")
 
 
-NAMES = {"COLOR":"Brush color","BASE":"Base color","BRUSH":"Brush settings","LAYER":"Layer",
+NAMES = {"FX_ADD":"Add mask effect","FX_VALUES":"Mask effect","FX_BLEND":"Effect blending",
+         "FX_NAME":"Effect name","FX_LINK":"Link a mask","COLOR":"Brush color","BASE":"Base color","BRUSH":"Brush settings","LAYER":"Layer",
          "MASK":"Mask effects","VIEW":"View and shortcuts","DISPLAY":"Viewport channel","BLEND":"Blending",
          "CHANNEL":"Layer channel","FILTER":"Find a material","MAPS":"Texture set","NAME":"Layer name",
          "SOURCE":"Original layers","STAMPS":"Decals and stencils","POLYGON":"Fill region",
@@ -135,7 +139,7 @@ class SPP_OT_options(bpy.types.Operator):
         return deck.active(context)
 
     def invoke(self, context, event):
-        small = self.section in {"COLOR","BASE","NAME","BLEND","FILTER","CHANNEL","DISPLAY","POLYGON"}
+        small = self.section in {"FX_BLEND","FX_NAME","FX_LINK","COLOR","BASE","NAME","BLEND","FILTER","CHANNEL","DISPLAY","POLYGON"}
         return context.window_manager.invoke_popup(self,width=236 if small else 343)
 
     def draw(self, context):

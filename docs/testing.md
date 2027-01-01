@@ -4,6 +4,8 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 
 ```powershell
 .\test.ps1 -Script tests/workbench_test.py
+.\test.ps1 -Script tests/mask_stack_test.py
+.\test.ps1 -Script tests/effect_ui_test.py
 .\test.ps1 -Script tests/region_test.py
 .\test.ps1 -Script tests/region_paint_test.py
 .\test.ps1 -Script tests/uv_repair_test.py

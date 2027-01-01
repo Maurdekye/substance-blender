@@ -23,6 +23,14 @@ RECIPE_FIELDS=("kind","scale","scale_y","angle","radius","width","seed","balance
                "offset_x","offset_y","invert_source")
 
 
+def first_blend(layer):
+    """Multiplication would hide the first generator on a newly added black mask."""
+    image=layer.mask
+    if image and not layer.masks and image.get("_spp_empty_black") and not image.is_dirty:
+        return "ADD"
+    return "MULTIPLY"
+
+
 def adjust(a,item):
     t=np.clip((a-item.black)/max(1e-5,item.white-item.black),0,1)
     return item.floor+(item.ceiling-item.floor)*np.power(t,1/item.gamma)
@@ -40,11 +48,13 @@ def coverage(layer,parents=None,stop=None):
     for idx,item in enumerate(layer.masks):
         if idx==stop:
             break
-        if not ((item.live or item.image or item.anchor) and item.visible and item.opacity):
+        if not ((item.live or item.solid or item.image or item.anchor) and item.visible and item.opacity):
             continue
         amount=item.opacity
         if item.live:
             b=adjust(result,item)
+        elif item.solid:
+            b=np.broadcast_to(np.float32(item.value),result.shape)
         elif item.anchor:
             b=anchors.value(layer,item,parents)
         else:
@@ -91,6 +101,7 @@ class SPP_OT_mask_make(bpy.types.Operator):
     bl_description="Create a new paintable mask image. Filters use a snapshot of the current combined mask"
     bl_options={"REGISTER","UNDO"}
 
+    select_result: BoolProperty(options={"HIDDEN","SKIP_SAVE"})
     kind: EnumProperty(name="Pattern or filter",items=[(k,n,"") for k,n in LABELS.items()],default="BORDER")
     target: EnumProperty(items=[("NEW","New",""),("BASE","Base",""),("ITEM","Selected","")],
                          default="NEW",options={"HIDDEN"})
@@ -105,7 +116,7 @@ class SPP_OT_mask_make(bpy.types.Operator):
     seed: IntProperty(name="Seed",min=0,default=0)
     balance: FloatProperty(name="Balance",min=0,max=1,default=.5)
     contrast: FloatProperty(name="Contrast",min=-1,max=1,default=0)
-    blend: EnumProperty(name="Combine",items=graph.MASK_MODES,default="MULTIPLY")
+    blend: EnumProperty(name="Combine",items=graph.MASK_MODES+modes.MASK_EXTRA,default="MULTIPLY")
 
     @classmethod
     def poll(cls,context):
@@ -143,6 +154,8 @@ class SPP_OT_mask_make(bpy.types.Operator):
             layout.prop(self,"blend")
 
     def invoke(self,context,event):
+        if self.target=="NEW" and self.select_result and not self.properties.is_property_set("blend"):
+            self.blend=first_blend(current(context))
         if self.target!="NEW":
             layer=current(context)
             if self.target=="BASE":
@@ -164,6 +177,7 @@ class SPP_OT_mask_make(bpy.types.Operator):
             end_paint(context)
         layer=current(context)
         mat=layer.id_data
+        initial_count=len(layer.masks)
         size=layer.mask.size[0] if layer.mask else int(mat.spp_size)
         if layer.mask and (size!=layer.mask.size[1] or size>4096):
             self.report({"ERROR"},"Choose a square mask up to 4096 px")
@@ -231,6 +245,13 @@ class SPP_OT_mask_make(bpy.types.Operator):
                 finally:
                     mat.spp_ready=True
                 graph.rebuild_mask(layer)
+            if self.select_result:
+                from . import mask_stack
+                index=layer.mask_index if len(layer.masks)>initial_count and self.target!="BASE" else -1
+                try:
+                    mask_stack.select(context,layer,index)
+                except (ValueError,RuntimeError) as exc:
+                    self.report({"WARNING"},str(exc)[:180])
             return {"FINISHED"}
         except (ValueError,RuntimeError) as exc:
             self.report({"ERROR"},str(exc)[:200])
@@ -277,6 +298,8 @@ class SPP_OT_mask_edit(bpy.types.Operator):
             items.clear()
             layer.mask_index=0
             layer.mask=None
+            if mat.spp_target in {"MASK","EFFECT"}:
+                mat.spp_target="CONTENT"
             return {"FINISHED"}
         if i>=len(items):
             return {"CANCELLED"}
@@ -294,7 +317,7 @@ class SPP_OT_mask_edit(bpy.types.Operator):
             graph.rebuild_mask(layer)
             return {"FINISHED"}
         if self.action=="PAINT":
-            if items[i].live:
+            if items[i].live or items[i].solid:
                 self.report({"WARNING"},"Make the filter paintable first")
                 return {"CANCELLED"}
             if items[i].anchor:
@@ -313,10 +336,14 @@ class SPP_OT_mask_edit(bpy.types.Operator):
             layer.mask_index=0
             layer.mask_recipe=""
             layer.mask=image
+            if mat.spp_target=="EFFECT":
+                mat.spp_target="MASK"
             return {"FINISHED"}
         if self.action=="DELETE":
             items.remove(i)
             layer.mask_index=max(0,min(i,len(items)-1))
+            if not items and mat.spp_target=="EFFECT":
+                mat.spp_target="MASK"
         else:
             j=max(0,min(i+(-1 if self.action=="UP" else 1),len(items)-1))
             items.move(i,j)
@@ -380,6 +407,9 @@ class SPP_PT_masks(bpy.types.Panel):
                     for name in ("black","white","gamma","floor","ceiling"):
                         layout.prop(item,name,slider=True)
                     layout.operator("spp.mask_item",text="Make Levels paintable").action="FREEZE"
+                elif item.solid:
+                    layout.prop(item,"value",slider=True)
+                    layout.operator("spp.effect",text="Make fill paintable").action="FREEZE"
                 elif item.anchor:
                     bar=layout.row(align=True)
                     bar.operator("spp.mask_link",text="Go to source").action="GO"

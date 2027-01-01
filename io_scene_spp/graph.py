@@ -56,9 +56,27 @@ MASK_MODES=[(k,n,"") for k,n in (("MIX","Replace"),("MULTIPLY","Multiply"),
             ("DARKEN","Darken"),("LIGHTEN","Lighten"),("DIFFERENCE","Difference"))]
 
 
+def rewire(item,context):
+    """Changing a mask blend must not recreate the other layers or their paint nodes."""
+    mat = item.id_data
+    if not mat.spp_ready:
+        return
+    match = re.fullmatch(r"spp_layers\[(\d+)\]\.masks\[\d+\]",item.path_from_id())
+    if match:
+        rebuild_mask(mat.spp_layers[int(match[1])])
+    else:
+        build(mat)
+    if context and getattr(context,"scene",None):
+        from . import targets
+        if targets.session(context,mat) and mat.spp_target=="EFFECT":
+            targets.connect(context,mat)
+
+
 class SPP_Mask(bpy.types.PropertyGroup):
-    live: BoolProperty(name="Live levels",update=rebuild)
-    use_alpha: BoolProperty(name="Use image alpha",update=rebuild)
+    solid: BoolProperty(name="Grayscale fill",update=rewire)
+    value: FloatProperty(name="Grayscale",min=0,max=1,default=.5,subtype="FACTOR",update=refresh)
+    live: BoolProperty(name="Live levels",update=rewire)
+    use_alpha: BoolProperty(name="Use image alpha",update=rewire)
     black: FloatProperty(name="Input black",min=0,max=1,default=0,update=refresh)
     white: FloatProperty(name="Input white",min=0,max=1,default=1,update=refresh)
     gamma: FloatProperty(name="Gamma",min=.01,max=20,soft_min=.1,soft_max=4,default=1,update=refresh)
@@ -69,7 +87,7 @@ class SPP_Mask(bpy.types.PropertyGroup):
     image: PointerProperty(type=bpy.types.Image,update=rebuild)
     visible: BoolProperty(name="Visible",default=True,update=refresh)
     opacity: FloatProperty(name="Strength",min=0,max=1,default=1,subtype="FACTOR",update=refresh)
-    blend: EnumProperty(name="Combine",items=MASK_MODES+mixing.MASK_EXTRA,default="MULTIPLY",update=rebuild)
+    blend: EnumProperty(name="Combine",items=MASK_MODES+mixing.MASK_EXTRA,default="MULTIPLY",update=rewire)
     invert: BoolProperty(name="Invert",update=refresh)
 
 
@@ -195,6 +213,8 @@ def make_image(name, size, value=None):
     image = packed(name,rgba,color=value is None,alpha=value is None)
     if value is not None and value >= .5:
         image["spp_white_mask"] = True
+    elif value==0:
+        image["_spp_empty_black"] = True
     return image
 
 
@@ -275,7 +295,7 @@ def as_rgba(value):
 def wire_masks(layer,p,x,mask,add,link,pending):
     result=mask.outputs["Color"]
     for j,item in enumerate(layer.masks):
-        if not (item.image or item.anchor or item.live):
+        if not (item.image or item.anchor or item.live or item.solid):
             continue
         prefix=p+f"item {j} "
         y=1400+420*j
@@ -291,6 +311,9 @@ def wire_masks(layer,p,x,mask,add,link,pending):
             ramp.operation="MULTIPLY_ADD"
             link(curve.outputs[0],ramp.inputs[0])
             link(ramp.outputs[0],inv.inputs["Color"])
+        elif item.solid:
+            fill=add("Value",prefix+"fill",x-60,y,item.name)
+            link(fill.outputs[0],inv.inputs["Color"])
         elif item.anchor:
             pending.append((item,inv.inputs["Color"]))
         else:
@@ -299,7 +322,7 @@ def wire_masks(layer,p,x,mask,add,link,pending):
             link(raw.outputs["Color"],inv.inputs["Color"])
         combine=add("MixRGB",prefix+"mix",x+410,y,item.name)
         combine.use_clamp=True
-        if item.image and item.use_alpha and not (item.anchor or item.live):
+        if item.image and item.use_alpha and not (item.anchor or item.live or item.solid):
             alpha=add("Math",prefix+"alpha",x+200,y+195)
             alpha.operation="MULTIPLY"
             link(raw.outputs["Alpha"],alpha.inputs[0])
@@ -600,6 +623,8 @@ def update_step(nodes,prefix,item):
             nodes[prefix+"alpha"].inputs[1].default_value=strength
         else:
             mix.inputs[0].default_value=strength
+        if prefix+"fill" in nodes:
+            nodes[prefix+"fill"].outputs[0].default_value=item.value
         if prefix+"levels" in nodes:
             levels=nodes[prefix+"levels"]
             levels.inputs[1].default_value=item.black

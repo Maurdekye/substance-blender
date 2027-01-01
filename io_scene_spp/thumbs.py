@@ -43,6 +43,8 @@ def sample(rgba, height=False):
 
 def record(image, pixels):
     if not image.library and min(pixels.shape[:2]):
+        if "_spp_empty_black" in image:
+            del image["_spp_empty_black"]
         height = (image.is_float and image.colorspace_settings.name == "Non-Color" and
                   np.min(pixels[::64, ::64, 0]) < 0)
         image[_store] = base64.b64encode(sample(pixels, height)).decode("ascii")

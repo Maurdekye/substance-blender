@@ -3,7 +3,7 @@ from typing import NamedTuple
 
 import bpy
 import numpy as np
-from bpy.props import FloatProperty, IntProperty, IntVectorProperty, StringProperty
+from bpy.props import BoolProperty, FloatProperty, IntProperty, IntVectorProperty, StringProperty
 
 from . import (deck, finishes, graph, hits, palette, projection, sets,
                shapes, studio, targets, workspace)
@@ -19,9 +19,10 @@ class Target(NamedTuple):
     part: str
     hit: object
     xy: object
+    effect: int = -1
 
 
-def resolve(ctx, tab, *, xy=None, slot=-1, row=-1, part="CONTENT"):
+def resolve(ctx, tab, *, xy=None, slot=-1, row=-1, part="CONTENT", masked=False, effect=-1):
     """XY refers to a model or UV view. Explicit slots and rows refer to the dock."""
     obj = ctx.active_object
     hit = None
@@ -52,11 +53,21 @@ def resolve(ctx, tab, *, xy=None, slot=-1, row=-1, part="CONTENT"):
         raise ValueError("Choose a Painter texture set")
     if row >= 0 and not 0 <= row < len(mat.spp_layers):
         raise ValueError("That layer is no longer available")
-    layer = mat.spp_layers[row] if row >= 0 else graph.selected(mat)
+    if effect>=0:
+        if tab=="SURFACE":
+            raise ValueError("Drop materials on the parent layer")
+        row = mat.spp_index if row<0 else row
+        part = "EFFECT"
+    layer = mat.spp_layers[row] if 0<=row<len(mat.spp_layers) else graph.selected(mat)
+    if part=="EFFECT" and not (layer and layer.mask and 0<=effect<len(layer.masks)):
+        raise ValueError("Choose a visible mask effect")
     label = mat.spp_set or mat.name
     if tab == "SURFACE":
         mode = "REPLACE" if row >= 0 else ctx.window_manager.spp_finish_mode
-        if mode == "REPLACE":
+        if masked:
+            mode = "MASKED"
+            label = "Masked fill • " + (layer.name if row>=0 else label)
+        elif mode == "REPLACE":
             if not layer or layer.folder or layer.paint:
                 raise ValueError("Replace a fill or material brush layer")
             label = "Replace " + layer.name
@@ -69,7 +80,10 @@ def resolve(ctx, tab, *, xy=None, slot=-1, row=-1, part="CONTENT"):
         label = ("Place on " if hit else "Place in UVs • ") + label
     else:
         mode = "BRUSH"
-        if row >= 0:
+        if effect>=0:
+            item = layer.masks[effect]
+            label = ("Paint • " if item.image else "Add paint above ") + item.name
+        elif row >= 0:
             if part == "MASK" and not layer.mask:
                 raise ValueError("Choose a mask thumbnail")
             if part != "MASK" and layer.folder:
@@ -81,12 +95,12 @@ def resolve(ctx, tab, *, xy=None, slot=-1, row=-1, part="CONTENT"):
             label = "Paint on " + label
     if not obj.data.uv_layers.active:
         raise ValueError("The mesh needs a UV map")
-    if mode in {"BRUSH","PAINT"} and (not obj.data.is_editable or
+    if mode in {"BRUSH","PAINT","MASKED"} and (not obj.data.is_editable or
             (len(obj.material_slots)>1 and obj.data.users>1)):
         raise ValueError("Painting needs editable, single-user faces")
     if not sets.visible(obj,slot) and mode == "REPLACE" and row >= 0:
         raise ValueError("Show this texture set first")
-    return Target(obj,slot,mat,label,mode,row,part,hit,xy)
+    return Target(obj,slot,mat,label,mode,row,part,hit,xy,effect)
 
 
 def graphic(source,tab,key,quality=512):
@@ -156,7 +170,7 @@ def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
             not sets.visible(dest.obj,dest.slot)):
         sets.choose(ctx,dest.obj,dest.slot,resume=False)
     if dest.row >= 0:
-        targets.select(ctx,mat,dest.row,dest.part,paint=False)
+        targets.select(ctx,mat,dest.row,dest.part,paint=False,item=dest.effect,keep_preview=dest.effect>=0)
     if decal:
         from . import ui
         ui.end_paint(ctx)
@@ -189,6 +203,8 @@ class SPP_OT_drop(bpy.types.Operator):
     slot: IntProperty(default=-1,options={"SKIP_SAVE"})
     row: IntProperty(default=-1,options={"SKIP_SAVE"})
     part: StringProperty(default="CONTENT",options={"SKIP_SAVE"})
+    masked: BoolProperty(options={"SKIP_SAVE"})
+    effect: IntProperty(default=-1,min=-1,options={"SKIP_SAVE"})
     uid: StringProperty(options={"SKIP_SAVE"})
     width: FloatProperty(min=.00001,max=40.,default=.15,options={"SKIP_SAVE"})
     depth: FloatProperty(min=.001,max=4.,default=.4,options={"SKIP_SAVE"})
@@ -202,7 +218,8 @@ class SPP_OT_drop(bpy.types.Operator):
     def execute(self,ctx):
         try:
             xy = tuple(self.xy) if min(self.xy) >= 0 else None
-            dest = resolve(ctx,self.tab,xy=xy,slot=self.slot,row=self.row,part=self.part)
+            dest = resolve(ctx,self.tab,xy=xy,slot=self.slot,row=self.row,part=self.part,masked=self.masked,
+                           effect=self.effect)
             if self.uid and self.uid != str(dest.mat.session_uid):
                 raise ValueError("The destination changed. Drop the asset again")
             apply(ctx,dest,self.tab,self.key,self.width,self.depth,self.angle)

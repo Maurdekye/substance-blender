@@ -171,7 +171,7 @@ def controls(p,ctx,mat,top):
         p.button((20+col,y,col,27),("REGION","SWITCH","reverse"),"Switch fill source    X",
                  label="Erase" if target.alpha else "Secondary",active=opts.reverse,bg=RAISED)
     y += 34
-    if p.h-y>=65:
+    if p.h-y>=67:
         if target.gray:
             bar(p,14,y,usable,"Grayscale",opts.value,"region_value")
         else:

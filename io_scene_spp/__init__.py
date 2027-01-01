@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Painter Project • Avatar Layers",
     "author": "Maurdekye Works",
-    "version": (0, 15, 0),
+    "version": (0, 16, 0),
     "blender": (5, 1, 0),
     "location": "File > Import > Substance Painter Project, Painter workspace and 3D View > Sidebar > Painter",
     "description": "Import .spp projects, rebuild layers, paint, mask, project decals and export maps",

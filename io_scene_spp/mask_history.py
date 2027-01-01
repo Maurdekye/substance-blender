@@ -110,7 +110,9 @@ def unpack(obj,layer,individual=False):
             name=LABELS.get(data.get("kind"),"Snapshot")
         blend=modes.MASK.get(mode,"MIX")
         args=dict(name=name,opacity=opacity,blend=blend,recipe=recipe(kind,data,size))
-        if kind=="levels":
+        if kind=="uniform" and 0<=value<=1:
+            args.update(solid=True,value=value)
+        elif kind=="levels":
             args.update(live=True,**dict(zip(("black","white","gamma","floor","ceiling"),data)))
         elif kind=="filter" and data["kind"]=="INVERT":
             args.update(live=True,invert=True,recipe="")

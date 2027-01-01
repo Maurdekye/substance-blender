@@ -64,6 +64,8 @@ If a set still shows **Fix UVs**, click it. You can also choose **Prepare paint 
 
 ## Drag an asset from the shelf
 
+**Ctrl-drag a material** to create a new masked fill and start painting its black mask. This works even in Replace mode or over another layer. The existing layer stays intact. Ctrl-click does the same on the active set.
+
 A short click uses the active texture set. Dragging shows a thumbnail, destination and action. Check the highlighted row before releasing. Escape or right-click cancels. Use Ctrl + Z to undo a completed drop.
 
 | Destination | What happens |
@@ -102,6 +104,30 @@ To use your own artwork, click **Import** on the Stencils or Decals shelf, then 
 - Open the layer or mask menu to copy. **Paste layers** inserts independent copies. **Paste layer content** replaces paint and channel values while keeping the destination mask. **Paste into mask** replaces its base and effects. Check UV alignment when pasting between texture sets.
 - Copies include image pixels and internal mask links. Links to masks outside the copied branch use a snapshot. The add-on keeps its own clipboard, limited to 512 MiB per copy and cleared on file load.
 - Choose **Material strokes** to paint several enabled channels with a shared stroke image. Use the mask thumbnail to further limit those strokes. See [painting a raised seam](avatars.md#paint-a-raised-seam).
+
+## Edit mask effects
+
+**Try a cuff.** Ctrl-drag a material from the shelf onto the sleeve. This creates a fill with a black mask and starts painting that mask. Press **4**, choose **Island**, and click the cuff. The material appears on that island. Click the small brush beside **Effects** to add an independent paint step, then press **1** to brush details. **Hide** paints black. **2** erases the step’s strokes to reveal the mask below.
+
+**Open a mask.** The mask button beside **Layers** adds a black mask. Shift-click it for white. A click on the mask thumbnail opens its effects and targets the original base. Shift-clicking the thumbnail disables the entire mask. Alt-click it for a grayscale view. The chevron near the layer name collapses the effects.
+
+Effects run **from the bottom up**. The base sits under all of them. The top effect runs last. The selected mask thumbnail previews the combined mask. The individual rows below it show each input. Click an image row to paint on that step. The layer channel settings above the list continue to control the layer. The properties below the list follow the selected effect.
+
+| Beside Effects | What it adds |
+| --- | --- |
+| Brush | Transparent grayscale paint. Use **Reveal** for white, **Hide** for black. Erasing alpha exposes the steps beneath. |
+| Bucket | A live grayscale fill. Drag **Grayscale** to set its value. Adjust opacity and blend to let earlier steps through. |
+| Levels | Live input, midtone and output controls. Drag the black, gray and white handles. Shift-drag for precision. Click the numbers or right-click a ramp for exact values. |
+| Sparkles | A generated mask such as UV borders, stitches or noise. The first generator on a new black mask defaults to Add. **Edit pattern** keeps the earlier image as a hidden step. |
+| More | Add a filter, link another layer’s mask, invert the base under the other steps, or open detailed mask settings. |
+
+Drag an effect row to reorder it, double-click its name to rename it, or click its eye to compare. Drag the percentage on a row to adjust opacity without changing your selection. A right-click opens settings. **Solo** shows the combined mask. **Invert** in effect properties affects only that step. Choose **Base mask** or the parent’s mask thumbnail to return to the base.
+
+**Use a live step as a starting point.** With Levels, a fill or a link selected, press **1** or drop a brush or stencil on the row. That creates a transparent step above it. To replace the live setting with pixels, open the effect settings and choose **Make paintable**. Generated patterns and blur, grow and similar filters are already images. Reapply a snapshot filter after changing its inputs.
+
+**Recover a project mask.** After rebuilding the original layers, click an eligible mask thumbnail and choose **Unpack mask**. To split recorded actions more finely, open **Effects → Separate … paint actions** before unpacking. Start at 256 px. A large history can create hundreds of textures. The hidden **Before unpacking** row retains the previous base. Enabling it covers the recovered steps below. Recovered steps may differ from the saved result.
+
+With the pointer over the dock, **Alt+↑ / ↓** moves a selected effect, **Ctrl+D** duplicates it and **Delete** removes it. **Ctrl+C / X / V** copy, cut and paste effect steps. Select the destination mask before pasting. The paste matches its resolution. Duplicating a link keeps the link. Copying and pasting a link takes a snapshot. To copy the entire mask, drag its thumbnail to an unmasked layer.
 
 ## Paint a channel, a mask or a stroke
 
@@ -142,6 +168,6 @@ Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled
 | Ctrl + Alt + right-click / Alt+Q | Select the set under the pointer / solo active set |
 | Ctrl+Shift+B / Ctrl+Shift+E | Mesh map baking / texture export |
 
-With the pointer over the dock, **Ctrl+C / X / V** copy, cut and paste layers. **Ctrl+Shift+C / V** copy and paste content or a mask, depending on the current target. **Ctrl+D** duplicates, **Ctrl+G** groups and **Delete** removes the selection. Use the menus for the same operations without enabling the shortcuts.
+With a layer selected and the pointer over the dock, **Ctrl+C / X / V** copy, cut and paste layers. An active [mask effect](#edit-mask-effects) has its own copy, cut, paste, duplicate, move and delete commands. **Ctrl+Shift+C / V** copy and paste content or a mask, depending on the current target. **Ctrl+D** duplicates, **Ctrl+G** groups and **Delete** removes the selection. Use the menus for the same operations without enabling the shortcuts.
 
-The interaction model draws on Adobe’s [shortcut reference](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/settings/shortcuts), [layer stack](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/layer-stack) and [masking controls](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/masking-and-effects). Brush behavior, projection and reconstruction use this add-on and Blender’s tools. See [test results and limitations](format.md).
+The interaction model draws on Adobe’s [shortcut reference](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/settings/shortcuts), [layer stack](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/layer-stack), [masking controls](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/masking-and-effects) and [effect stack](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/effects/effects). Brush behavior, projection and reconstruction use this add-on and Blender’s tools. See [test results and limitations](format.md).

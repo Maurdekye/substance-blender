@@ -3,15 +3,16 @@ from time import monotonic
 
 import bpy
 
-from . import deck, order, studio, workspace
+from . import deck, effect_ui, order, studio, workspace
 
 
 def begin(op, ctx, event, hit):
     from . import interaction, interface
     if (deck.kind(ctx.area) != deck.DOCK or event.type != "LEFTMOUSE" or event.value != "PRESS"
             or event.shift or event.ctrl or event.alt or event.oskey
-            or hit.action[0] not in {"ROW","TARGET"}):
+            or hit.action[0] not in {"ROW","TARGET","EFFECT"}):
         return False
+    op.effect = hit.action[0]=="EFFECT"
     op.copy_mask = hit.action[0] == "TARGET" and hit.action[2] == "MASK"
     op.origin = (event.mouse_x,event.mouse_y)
     op.identity = interface.subject(ctx)
@@ -32,8 +33,23 @@ def finish(op,ctx):
     if op.dragging and ctx.window:
         ctx.window.cursor_modal_restore()
     op.data.pop("drag",None)
+    op.data.pop("fx_drag",None)
     op.pressed = None
     deck.refresh(ctx)
+
+
+def effect_landing(hits, y, source):
+    """Convert a visible insertion line into a destination in bottom-up storage."""
+    rows = [h for h in hits if h.action and h.action[0]=="EFFECT"]
+    if not rows or y < rows[0].box[1]-12 or y>rows[-1].box[1]+rows[-1].box[3]+12:
+        return None
+    row = min(rows,key=lambda h:abs(h.box[1]+h.box[3]/2-y))
+    target = row.action[1]
+    after = y >= row.box[1]+row.box[3]/2
+    slot = target+int(not after)
+    dest = slot-int(source<slot)
+    if dest!=source:
+        return target,after,dest
 
 
 def landing(mat, hits, y):
@@ -57,6 +73,7 @@ def track(op,ctx,event):
     x,y = op.xy
     op.drop = None
     op.data.pop("drag",None)
+    op.data.pop("fx_drag",None)
     ctx.area.tag_redraw()
     for box,key,first,limit in region.get("scrolls",()):
         if key != "layers":
@@ -66,20 +83,34 @@ def track(op,ctx,event):
             return
         mat = studio.material(ctx)
         source = op.pressed.action[1]
-        dest = landing(mat,region.get("hits",()),y)
+        hits = region.get("hits",())
+        if op.effect:
+            dest = effect_landing(hits,y,source)
+            if dest:
+                target,after,index = dest
+                op.drop = (source,index,"EFFECT")
+                op.data["fx_drag"] = (source,target,after)
+            if event.type=="TIMER":
+                step = -1 if y<top+22 else 1 if y>top+h-22 else 0
+                if step and 0<=first+step<=limit:
+                    # Only scroll if the next row still belongs to this mask.
+                    visible = effect_ui.rows(mat)
+                    entry = visible[first-1 if step<0 else len(visible)-limit+first]
+                    if isinstance(entry,tuple) and entry[1]>=0:
+                        op.data["layers"] = first+step
+            return
+        dest = landing(mat,hits,y)
         if not dest:
             return
         target,zone = dest
         if event.type=="TIMER":
             step = -1 if y < top+22 else 1 if y > top+h-22 else 0
             if step and 0 <= first+step <= limit:
-                from . import folders
-                visible = [i for i,on in enumerate(folders.visibility(mat.spp_layers)) if on]
-                next_row = visible.index(target)+step
-                if 0 <= next_row < len(visible):
-                    target = visible[next_row]
-                    zone = "AFTER" if step > 0 else "BEFORE"
-                    op.data["layers"] = first+step
+                visible = effect_ui.rows(mat)
+                entry = visible[first-1 if step<0 else len(visible)-limit+first]
+                target = effect_ui.owner(entry)
+                zone = "AFTER" if step > 0 else "BEFORE"
+                op.data["layers"] = first+step
         if source == target:
             return
         try:
@@ -130,7 +161,9 @@ def modal(op,ctx,event):
             source,target,zone = op.drop
             area = interaction.main(ctx)
             with workspace.override(ctx,area):
-                if zone=="MASK":
+                if zone=="EFFECT":
+                    bpy.ops.spp.effect("EXEC_DEFAULT",True,action="MOVE",index=source,destination=target)
+                elif zone=="MASK":
                     bpy.ops.spp.copy_mask_to("EXEC_DEFAULT",True,source=source,target=target)
                 else:
                     bpy.ops.spp.reorder("EXEC_DEFAULT",True,source=source,target=target,zone=zone)

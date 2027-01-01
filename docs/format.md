@@ -24,14 +24,27 @@ For common procedural sources the add-on reads exposed numeric parameters and bu
 
 ## Blender window tests
 
-Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first three drive Blender with simulated events. The fourth compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
+Run each command in a dedicated test process from the repository root. Each opens a new factory-startup Blender window and quits that test process. The first four drive Blender with simulated events. The fifth compares the GPU preview with CPU bakes. Leave the test windows alone. Look for `PASS GUI` in each output. The other tests use [background mode](testing.md).
 
 ```text
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/drop_gui.py -- --drop-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/region_gui.py -- --region-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Validation for v0.16.0
+
+The installable ZIP passed 50 focused background tests, seven project suites and five window tests on Blender 5.1.2 for Windows.
+
+The [mask import test](../tests/mask_import_test.py) rebuilt six distinct project copies at 256 px. It unpacked 126 masks with supported records into 194 steps, or 1,076 with individual recorded actions. Counts exclude the hidden backups. Four steps were live Levels or inversions and one was a live uniform fill. In each run all 126 top steps were images. The test checked Blender’s active paint canvas, restored each pre-unpack base from the backup and checked persistence after reopening a .blend.
+
+The largest per-mask mean absolute difference before and after unpacking was 0.00119 on a 0–1 scale. Both sides of that comparison come from this reader. It measures consistency when splitting the reconstructed masks. No independent Painter reference was available for the intermediate steps.
+
+The [GPU preview test](../tests/preview_gui.py) compared a synthetic stack containing a live grayscale fill and transparent mask paint with Cycles. Mean absolute error at 128 px was 0.00029 on mask coverage and 0.00043 on base color. The [effect test](../tests/mask_stack_test.py) checks active targets, copies between different resolutions, links and save/reopen. The [dock test](../tests/effect_ui_test.py) checks row order, insertion and hit bounds at 80 sizes. The [window test](../tests/effect_gui.py) checks brush input, alpha erasing, Levels handles, Escape, drag, keyboard moves and undo. A separate 1190 × 752 window exercised Shift-click, the generator dialog and mask settings.
+
+**Limits.** The active mask chip uses a 64 px GPU preview when available. On failure it falls back to the base chip. Small marks can disappear at thumbnail size. The Classic panel lists steps in application order, the reverse of the dedicated dock. Existing generators and spatial filters produce snapshots. Mask links work within one material. Large stacks can exceed Blender’s shader or memory limits. Only the first UV tile is editable. The window tests used simulated events on Blender 5.1.2 for Windows. Physical tablets, custom keymaps, installation dialogs and other graphics backends remain unverified.
 
 ## Validation for v0.15.0
 

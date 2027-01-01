@@ -304,7 +304,8 @@ class SPP_OT_finish(bpy.types.Operator):
     bl_description = "Use a locally generated tile. Painted images override their generated channels"
     bl_options = {"UNDO"}
     kind: EnumProperty(items=KINDS, options={"SKIP_SAVE"})
-    mode: EnumProperty(items=MODES, options={"SKIP_SAVE"})
+    mode: EnumProperty(items=MODES+[("MASKED","Masked fill","Add a fill and paint its black mask")],
+                       options={"SKIP_SAVE"})
 
     @classmethod
     def poll(cls, context):
@@ -313,7 +314,7 @@ class SPP_OT_finish(bpy.types.Operator):
 
     @classmethod
     def description(cls, context, props):
-        verb = {"PAINT": "Paint", "FILL": "Add", "REPLACE": "Apply to the selected layer"}
+        verb = {"PAINT": "Paint", "FILL": "Add", "MASKED": "Mask", "REPLACE": "Apply to the selected layer"}
         return (verb[props.mode] + " • " + finishes.FINISHES[props.kind].label +
                 ". The material remains editable in Layer properties")
 
@@ -324,13 +325,15 @@ class SPP_OT_finish(bpy.types.Operator):
         if self.mode == "REPLACE" and (not layer or layer.folder or layer.paint):
             self.report({"WARNING"}, "Select a fill or material brush layer without a paint image")
             return {"CANCELLED"}
-        if self.mode == "PAINT":
+        if self.mode in {"PAINT","MASKED"}:
             obj = context.active_object
             if not obj.data.uv_layers.active or (len(obj.material_slots) > 1 and obj.data.users > 1):
                 self.report({"WARNING"}, "Material painting needs a UV map and editable face selection")
                 return {"CANCELLED"}
         try:
             tiles = image(self.kind), image(self.kind, True)
+            mask = (graph.make_image(finishes.FINISHES[self.kind].label+" • Mask",int(mat.spp_size),0)
+                    if self.mode=="MASKED" else None)
             ui.end_paint(context)
             if self.mode != "REPLACE":
                 label = finishes.FINISHES[self.kind].label
@@ -338,11 +341,15 @@ class SPP_OT_finish(bpy.types.Operator):
             mat.spp_ready = False
             try:
                 set_finish(layer, self.kind, tiles=tiles)
+                if mask:
+                    layer.mask = mask
             finally:
                 mat.spp_ready = True
             graph.build(mat)
-            studio.focus(context, "LAYER")
-            if self.mode == "PAINT":
+            studio.focus(context, "MASK" if mask else "LAYER")
+            if mask:
+                targets.select(context, mat, mat.spp_index, "MASK", paint=True)
+            elif self.mode == "PAINT":
                 targets.select(context, mat, mat.spp_index, "STROKES", paint=True)
             else:
                 targets.select(context, mat, mat.spp_index, "CONTENT")
