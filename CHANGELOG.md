@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.23.0
+
+- Paint with 19 original particle effects. Watch trajectories grow on a model and in the UV view. Adjust gravity, wind, travel, width, flow and density. Mirror a stroke across X and use the same seed for repeatable marks.
+- Use particle ink on paint layers, masks and paint steps. Work across UV seams on a connected surface. Cancel a live preview or undo a completed stroke. A GPU renderer and CPU fallback produce coverage at the target size.
+- Import a mix of local .sppr files. Recognized particle tools get a live effect and a static Blender stamp. Supported fill presets join the Materials shelf with editable constants and approximate surface detail, including polished metal. No external programs or source assets ship with the add-on.
+- Test saved assets, shelf actions, pressure, fast drags, cancellation, undo, 4K coverage, CPU and GPU agreement and particle edits on copies of real projects.
+
 ## 0.22.0
 
 - Paint along an editable path on a model or in its UV view. Choose a line, stitching, zipper, braid, scallop, text, decal or drawing tip. Work across UV seams, mirror the stroke, adjust handles, vary pressure and change styles on the canvas.

@@ -6,6 +6,8 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/path_geometry_test.py
 .\test.ps1 -Script tests/path_layer_test.py
 .\test.ps1 -Script tests/preset_test.py
+.\test.ps1 -Script tests/material_preset_test.py
+.\test.ps1 -Script tests/particle_test.py
 .\test.ps1 -Script tests/letter_test.py
 .\test.ps1 -Script tests/project_write_test.py
 .\test.ps1 -Script tests/action_test.py
@@ -87,9 +89,21 @@ Pass additional folders as separate arguments. The script deduplicates by conten
 
 The [window tests](format.md#blender-window-tests) check point placement, handle movement, selected points, hiding the old stroke, cancel, undo and editing in both views. The GPU test compares live placement and tiled baking against a CPU render on split UVs and a curved surface. Neither comparison uses Painter as its renderer.
 
+## Test particle paint
+
+Run the following on local copies of projects. Duplicate files are skipped by content.
+
+```powershell
+.\test.ps1 -Script tests/particle_import_test.py -Inputs 'samples'
+```
+
+The script checks that the particle solver deposits ink on every texture set. The synthetic test separately checks disconnected parts. For each unique project, it paints a layer and its mask on one set, saves and reloads the .blend, exports a new .spp at 256 px and reimports that file. It compares the cached color and the recovered paint and mask pixels. It verifies the original file digest again after the test.
+
+The [Blender window tests](format.md#blender-window-tests) cover particle gestures, a fast sweep, cancellation, undo, imported cards, both views, mask ink, CPU and GPU rendering, and 4K output. Use a disposable Blender process.
+
 ## Test a brush library
 
-The preset and lettering tests run on original synthetic files. To include real brush files, supply a folder of local copies with `.\test.ps1 -Script tests/preset_test.py -Inputs 'samples/brushes'`. This checks import, repeat import, saved settings and packed images after reloading the scene. The folder can contain up to 512 files at the default 256 px.
+The preset and lettering tests run on original synthetic files. To include real brush files, supply a folder of local copies with `.\test.ps1 -Script tests/preset_test.py -Inputs 'samples/brushes'`. This checks import, repeat import, saved settings and packed images after reloading the scene. The folder can contain up to 512 files at the default 256 px. Use `.\test.ps1 -Script tests/material_preset_test.py -Inputs 'samples/brushes'` to include fill materials, dynamic particle settings and reimport of a mixed batch.
 
 To test actual paint marks, run the following in a disposable Blender process. Leave the window alone during input simulation. Replace the folder argument with your own path.
 
@@ -97,7 +111,7 @@ To test actual paint marks, run the following in a disposable Blender process. L
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_batch_gui.py -- --preset-batch-test --brush-folder=samples/brushes
 ```
 
-The test activates each readable preset on a sphere. Draw brushes use a 108 px radius and must leave a mark in each view. Smudge tools must change a colored checkerboard. The test logs unsupported files separately. These are functional checks. They do not compare strokes to the Painter application.
+The test activates each readable brush on a sphere. Particle tools use their static Blender stamp in this particular test. Draw brushes use a 108 px radius and must leave a mark in each view. Smudge tools must change a colored checkerboard. The test logs unsupported files separately. These are functional checks. They do not compare strokes to the Painter application.
 
 ## Project round trips
 

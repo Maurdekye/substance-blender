@@ -36,11 +36,13 @@ FINISHES = {
     "RUBBER": Finish("Rubber", "TECH", "2b3037", "656978", .70, .045, .13, .14),
     "GRIP": Finish("Grip", "TECH", "c28830", "eebb62", .5, .12, .27, .28),
     "FLECK": Finish("Composite", "TECH", "373a3f", "c4a27e", .22, .018, .09, .17),
-    "METAL": Finish("Brushed metal", "TECH", "c4c8cc", "d6c7a3", .28, .013, .09, .24, 1.)
+    "METAL": Finish("Brushed metal", "TECH", "c4c8cc", "d6c7a3", .28, .013, .09, .24, 1.),
+    "POLISH": Finish("Polished metal", "TECH", "ddb76b", "fff3c9", .154, .008, .067, .19, 1.)
 }
 SOURCE = {
     "fabric_cotton_jersey": "JERSEY", "fabric_wool_herringbone": "WOOL",
     "leather_skin": "HIDE", "leather_suede": "SUEDE",
+    "metal_brushed": "METAL", "metal_polished": "POLISH",
     "plastic_composite": "FLECK", "plastic_grip": "GRIP", "rubber_raw": "RUBBER",
 }
 
@@ -190,6 +192,17 @@ def fields(kind, u, v):
         bump = .5 + .085 * lint + .16 * fine + .04 * wash
         rough = .48 + .29 * lint + .27 * fine
         accent = smooth((fine - .59) * 4) * .14
+    elif kind == "POLISH":
+        # A fine polished surface with sparse directional scuffs. Choosing
+        # integer bases keeps the scratches seamless in both dimensions.
+        wear = np.zeros_like(u)
+        for a,b in ((1,0),(1,1),(2,-1),(1,3)):
+            x,y = a*u+b*v,a*v-b*u
+            scratches = noise(rng,x,y,10,115)
+            wear = np.maximum(wear,smooth((scratches-.54)*5.))
+        bump = .50+.08*fine+.065*lint+.031*wash-.23*wear
+        rough = .38+.072*lint+.096*wash+.6*wear
+        accent = .46*wear
     elif kind == "METAL":
         cut = noise(rng, u, v, 8, 365)
         mark = noise(rng, u, v, 3, 97)
@@ -212,9 +225,10 @@ def normals(tile):
     return n
 
 
-def preview(kind, side=96):
+def preview(kind, side=96, values=None):
     """Analytic lit swatch for the material shelf. Memory independent of canvas size."""
     spec = FINISHES[kind]
+    values = values or {}
     axis = ((np.arange(side, dtype=np.float32) + .5) / side - .5) * 2.12
     x, y = np.meshgrid(axis, axis)
     r = np.sqrt(x ** 2 + y ** 2)
@@ -223,11 +237,11 @@ def preview(kind, side=96):
     u, v = x * shrink * .096 + .5, y * shrink * .096 + .5
     tile = fields(kind, u, v)
     h, rough, accent = (tile[:, :, i] for i in range(3))
-    tint, thread = np.asarray(linear(spec.color), np.float32), np.asarray(linear(spec.accent), np.float32)
+    tint, thread = np.asarray(values.get("color",linear(spec.color)), np.float32), np.asarray(values.get("accent",linear(spec.accent)), np.float32)
     accent *= spec.accent_mix
     albedo = tint * (1 - accent[:, :, None]) + thread * accent[:, :, None]
     albedo *= (1 + 2 * spec.variation * (h - .5))[:, :, None]
-    roughness = saturate(spec.rough + spec.spread * (rough - .5))
+    roughness = saturate(values.get("rough",spec.rough) + spec.spread * (rough - .5))
     dy, dx = np.gradient(h)
     power = min(2.1, spec.range * 15 + .45)
     n = np.stack((x - dx * z * power, y - dy * z * power, z), axis=2)
@@ -238,7 +252,7 @@ def preview(kind, side=96):
     lighting = .16 + .98 * light + .65 * rim ** 3 + .18 * z
     color = albedo * lighting[:, :, None]
     specular = high ** (10 + 92 * (1 - roughness) ** 2)
-    color += ((.36 * (1 - roughness) ** 2 + .025 + spec.metallic) * specular)[:, :, None]
+    color += ((.36 * (1 - roughness) ** 2 + .025 + values.get("metal",spec.metallic)) * specular)[:, :, None]
     color += (rim ** 12)[:, :, None] * np.asarray([.04, .073, .105], np.float32)
     alpha = smooth((1 - r) * side * .48 + .5)
     out = np.zeros_like(tile)

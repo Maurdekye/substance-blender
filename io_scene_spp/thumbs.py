@@ -93,7 +93,11 @@ def material_chip(kind):
     from .finishes import preview
     name = "material:" + kind
     if name not in _icons:
-        a = preview(kind, 96)
+        if kind.startswith("fill:"):
+            from .material_preset import preview as local_preview
+            a = local_preview(kind,96)
+        else:
+            a = preview(kind, 96)
         key = _icons.new(name)
         key.image_size = (96, 96)
         key.image_pixels_float = a.ravel()

@@ -75,9 +75,11 @@ def exercise():
     with workspace.override(ctx,find_area("VIEW_3D")):
         mat = ctx.active_object.active_material
         files = sorted((root/source).glob('*.sppr'))
-        bag,added,issues = preset_import.load(files,256)
+        mats = []
+        bag,added,issues = preset_import.load(files,256,mats)
+        assert len(bag)+len(mats)+sum(issues.values())==len(files)
         assert len(bag)>0
-        print("LOADED",added,issues,flush=True)
+        print("LOADED",added,issues,"materials",len(mats),flush=True)
         preset_import.show(ctx,bag[0])
         start = time.perf_counter()
         for i in range(50):

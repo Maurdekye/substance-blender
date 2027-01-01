@@ -90,6 +90,8 @@ On the bottom shelf, click **Materials** and choose **Fill** to cover the set, *
 
 Click **All brushes** or right-click the **Brushes** tab to search by name or source. Click the × beside the filter to return to the full shelf. **Import** accepts one or more local `.sppr` files. **Text** creates lettering without leaving Blender. See [brushes and lettering](brushes.md) for the full workflow and compatibility details.
 
+Select **Particle brushes** on the left or choose **Particles** in the brush filter. Hold on the model or UV view to preview a mark. Release to apply, press **Esc** during a stroke to cancel or right-click to open motion and ink settings. See the [particle guide](particles.md). Supported `.sppr` fill tools appear under **Materials → Imported**.
+
 Choose a paint layer or a mask, then pick a tip on **Brushes**. Right-click the canvas or choose **Settings** on the shelf to open the inspector. Drag its title to move it. Right-click again, click the close button or press Esc to put it away. In Split you can open it over either view.
 
 - **Try a stroke.** Draw in the test area above the tabs. The test stays off your model. Right-click the pad to restore the sample curve. The sketch approximates spacing, angle, hardness and pressure at a reduced size. Check the actual result on the model.

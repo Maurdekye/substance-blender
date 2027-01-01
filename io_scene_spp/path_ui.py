@@ -311,6 +311,8 @@ def shelf(p,ctx,s):
     else:
         choices = []
         for label,image,action,on,tip in palette.entries(ctx,{},tab):
+            if action[0]!="ASSET":
+                continue
             _,kind,asset = action
             which = "DECAL" if tab=="IMAGE" else "BRUSH"
             if kind=="LOCAL":

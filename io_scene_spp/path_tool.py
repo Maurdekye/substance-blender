@@ -113,7 +113,7 @@ class SPP_OT_path(bpy.types.Operator):
                     ctx.mode in {"OBJECT","PAINT_TEXTURE"} and not active(ctx))
 
     def invoke(self,ctx,event):
-        from . import brush_panel, interaction, pattern_transform
+        from . import brush_panel, interaction, pattern_transform, particle_tool
         if ctx.scene.spp_paint.quick:
             self.report({"WARNING"},"Finish Quick Mask before starting a path")
             return CANCEL
@@ -124,6 +124,7 @@ class SPP_OT_path(bpy.types.Operator):
             self.report({"WARNING"},str(exc)[:180])
             return CANCEL
         region_tool.stop(ctx)
+        particle_tool.stop(ctx)
         pattern_transform.stop(ctx)
         brush_panel.close(ctx)
         self.host = (ctx.window.as_pointer(),ctx.screen.session_uid)

@@ -3,6 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
+from . import particle_tool, particle_ui
 from . import path_tool, region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform, brush_panel
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
@@ -330,6 +331,8 @@ def command(context, action, event, hit):
     data = state(context)
     wm = context.window_manager
     mat = studio.material(context)
+    if cmd=="PHYSICS":
+        return particle_ui.command(context,args,event,hit)
     if cmd=="SLIDE" and args[0] in {"size","strength","spacing"} and brush_panel.eligible(context):
         return brush_panel.action(context,"BR_VALUE",args,event,hit)
     if cmd.startswith("BR_"):
@@ -382,7 +385,8 @@ def command(context, action, event, hit):
             return bpy.ops.spp.options("INVOKE_DEFAULT",section="BRUSH" if args[0] in {
                 "size","strength","spacing"} else "LAYER")
         if cmd=="FINISH":
-            return bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=args[0],mode="PAINT")
+            from . import surface
+            return surface.apply_finish(args[0],"PAINT")
         if cmd=="TOOL":
             return bpy.ops.spp.options("INVOKE_DEFAULT",section="BRUSH")
         return
@@ -411,6 +415,9 @@ def command(context, action, event, hit):
     elif cmd == "MODE":
         wm.spp_finish_mode = args[0]
     elif cmd == "POP":
+        if args[0]=="BRUSH" and particle_tool.active(context):
+            bpy.ops.spp.physics_settings("INVOKE_DEFAULT")
+            return
         if args[0]=="BRUSH" and brush_panel.toggle(context):
             return
         bpy.ops.spp.options("INVOKE_DEFAULT",section=args[0])
@@ -505,7 +512,8 @@ def act(context, cmd, args, event, mat, data):
         bpy.ops.spp.add("EXEC_DEFAULT",True,kind=kind)
     elif cmd == "FINISH":
         mode = "MASKED" if event.ctrl else context.window_manager.spp_finish_mode
-        bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=args[0],mode=mode)
+        from . import surface
+        surface.apply_finish(args[0],mode)
     elif cmd == "REPOSITION":
         if graph.selected(mat).source=="UV_DECAL":
             bpy.ops.spp.uv_stamp("INVOKE_DEFAULT",True,edit=True)
@@ -626,6 +634,7 @@ class SPP_OT_pointer(bpy.types.Operator):
                 if s.get("stencil_host")!=context.area.as_pointer():
                     s["stencil_host"] = context.area.as_pointer()
                     deck.refresh(context)
+            particle_tool.hover(context,event,owned or hit is not None)
             region_tool.hover(context,event,owned or hit is not None)
             return {"PASS_THROUGH"}
         if not hit:
@@ -635,6 +644,13 @@ class SPP_OT_pointer(bpy.types.Operator):
                     return {"FINISHED"}
                 if event.type=="RIGHTMOUSE":
                     pattern_transform.stop(context)
+                    return {"FINISHED"}
+            if not owned and particle_tool.active(context) and not (event.alt or event.ctrl or event.oskey):
+                if event.type=="LEFTMOUSE":
+                    bpy.ops.spp.particle_stroke("INVOKE_DEFAULT",True)
+                    return {"FINISHED"}
+                if event.type=="RIGHTMOUSE" and not event.shift:
+                    bpy.ops.spp.physics_settings("INVOKE_DEFAULT")
                     return {"FINISHED"}
             if not owned and region_tool.active(context) and not (event.alt or event.ctrl or event.oskey):
                 if event.type=="LEFTMOUSE":
@@ -735,6 +751,7 @@ def register_inputs():
     for name,st in (("Node Editor","NODE_EDITOR"),("Image","IMAGE_EDITOR"),("3D View","VIEW_3D"),
                     ("Image Paint","EMPTY"),("Object Mode","EMPTY")):
         km = cfg.keymaps.new(name=name,space_type=st,region_type="WINDOW")
+        _items.append((km,km.keymap_items.new("spp.particle_exit","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.end_transform","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.close_brush","ESC","PRESS",head=True)))
         for key,event,mods in (("ESC","PRESS",{}),("A","PRESS",{"shift":True}),("A","RELEASE",{"any":True})):

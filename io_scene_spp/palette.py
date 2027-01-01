@@ -20,7 +20,8 @@ def entries(context, state, tab):
         query = wm.spp_finish_search.strip().casefold()
         category = wm.spp_finish_category
         verb = {"FILL":"Add","PAINT":"Paint","REPLACE":"Replace with"}[wm.spp_finish_mode]
-        return [(v.label,("material",k),("FINISH",k),bool(layer and layer.finish == k),verb+" "+v.label)
+        from . import material_preset
+        return material_preset.entries(query,category,verb)+[(v.label,("material",k),("FINISH",k),bool(layer and layer.finish == k),verb+" "+v.label)
                 for k,v in finishes.FINISHES.items()
                 if (query in (k+" "+v.category+" "+v.label).casefold() if query else category in {"ALL",v.category})]
     brush = tip_stack.painter(context.tool_settings.image_paint.brush)
@@ -28,6 +29,8 @@ def entries(context, state, tab):
     current = mat.spp_stamp if mat else None
     stock = current.get("_spp_patch","") if current else ""
     if tab=="BRUSH":
+        from . import particle_styles, particle_tool
+        physics = particle_tool.active(context)
         if tip_stack.screen(brush):
             brush = tip_stack.plain(brush)
             selected = brush.get("_spp_asset","") if brush else ""
@@ -38,6 +41,12 @@ def entries(context, state, tab):
             result = [(label,("tip",k),("ASSET","BRUSH",k),selected==k,label+" brush")
                       for k,(label,*_) in shapes.TIPS.items()
                       if all(t in (label+" "+k+" "+shapes.keywords(k)).casefold() for t in tokens)]
+        if source=="PHYSICS" or (source=="ALL" and tokens):
+            result.extend((label,("physics",k),("PHYSICS","PICK",k),
+                           bool(physics and not physics.brush and wm.spp_particles.kind==k),
+                           label+" • surface particles")
+                          for k,label in particle_styles.NAMES.items()
+                          if all(t in (label+" "+k+" particles physics").casefold() for t in tokens))
         if source=="STARTER":
             return result
         saved, imported = [],[]
@@ -46,6 +55,8 @@ def entries(context, state, tab):
                     or item.get(tip_stack.WORKING) or tip_stack.ERASING in item or tip_stack.screen(item)):
                 continue
             preset = item.get("spp_preset_id")
+            if source=="PHYSICS" and "spp_particles" not in item:
+                continue
             if source=="SAVED" and preset or source=="IMPORTED" and not preset:
                 continue
             name = item.name.removeprefix("Painter • ")
@@ -68,7 +79,8 @@ def entries(context, state, tab):
                 info += " • right-click for a new version"
             elif kind:
                 info += " • "+kind+(" • approximated" if not item.get("spp_preset_bitmap") else "")
-            (imported if preset else saved).append((name,chip,("ASSET","LOCAL",item.name),brush==item,info))
+            active = (item.session_uid==physics.brush if physics else brush==item)
+            (imported if preset else saved).append((name,chip,("ASSET","LOCAL",item.name),active,info))
         return saved[::-1]+result+imported
     result = []
     if mat:
@@ -110,6 +122,12 @@ def sources(mat):
 
 
 def preview(tag,data):
+    if tag=="fill":
+        from . import material_preset
+        return material_preset.preview(data)
+    if tag=="physics":
+        from . import particle_shelf
+        return particle_shelf.preview(data)
     if tag=="graphic":
         return thumbs.graphic(*data)
     if tag=="ribbon":
@@ -273,6 +291,13 @@ class SPP_OT_asset(bpy.types.Operator):
 def apply(context,mat,tab,key):
     from . import region_tool
     region_tool.stop(context)
+    from . import particle_tool
+    if tab=="LOCAL" and deck.active(context):
+        brush = bpy.data.brushes.get((key,None))
+        if brush and "spp_particles" in brush:
+            particle_tool.begin(context,brush=brush,show=False)
+            return
+    particle_tool.stop(context)
     if bpy.ops.spp.shelf_asset(tab=tab,key=key)=={"FINISHED"} and tab.startswith("IMAGE"):
         if workspace.viewport(context):
             bpy.ops.spp.project("INVOKE_DEFAULT",True,mode="DECAL")

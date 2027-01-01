@@ -56,7 +56,13 @@ def enabled(context):
 
 
 def dispatch(context, action, event):
-    from . import region_tool
+    from . import region_tool, particle_tool
+    if particle_tool.active(context):
+        if action in {"POINT","LINE","SNAP","POSITION_STENCIL"}:
+            return {"PASS_THROUGH"}
+        if action=="PROPERTIES":
+            bpy.ops.spp.physics_settings("INVOKE_DEFAULT")
+            return {"FINISHED"}
     if action=="POSITION_STENCIL":
         if not bpy.ops.spp.move_stencil.poll():
             return {"PASS_THROUGH"}

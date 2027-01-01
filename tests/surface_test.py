@@ -127,4 +127,4 @@ for key in finishes.FINISHES:
     assert layer.finish_tile == surface.image(key)
 assert len(mat.spp_layers) == before
 addon.unregister()
-print("PASS 12 surface presets, UV repeat, normal rotation, edited values, brush, freeze, clone and reload")
+print("PASS",len(finishes.FINISHES),"surface presets, UV repeat, normal rotation, edited values, brush, freeze, clone and reload")

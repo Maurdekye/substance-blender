@@ -207,7 +207,10 @@ def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
     if tab.startswith("IMAGE"):
         decal = prepare(ctx,source,dest,tab,key,width,depth,angle)
     elif tab == "SURFACE":
-        if key not in finishes.FINISHES:
+        if key.startswith("fill:"):
+            from . import material_preset
+            material_preset.recipe(material_preset.lookup(key))
+        elif key not in finishes.FINISHES:
             raise ValueError("Unknown material")
     elif tab == "STENCIL_FILE":
         stencil = palette.user_image(source,key)
@@ -229,8 +232,12 @@ def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
         projection.commit(mat,image,pixels,box,dest.mode)
         studio.focus(ctx,"LAYER")
     elif tab == "SURFACE":
-        if bpy.ops.spp.finish(kind=key,mode=dest.mode) != {"FINISHED"}:
+        from . import surface
+        if surface.apply_finish(key,dest.mode) != {"FINISHED"}:
             raise ValueError("Unable to apply this material")
+    elif tab=="LOCAL" and "spp_particles" in brush and deck.active(ctx):
+        from . import particle_tool
+        particle_tool.begin(ctx,brush=brush,show=False)
     else:
         palette.select_brush(ctx,mat,tab,key,stencil=stencil)
         brush = ctx.tool_settings.image_paint.brush

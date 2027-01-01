@@ -36,12 +36,14 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.22.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.23.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/path_gui.py -- --path-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/path_gpu_gui.py -- --path_gpu-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/particle_gui.py -- --particle-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/particle_gpu_gui.py -- --particle_gpu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/brush_gui.py -- --brush-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/stencil_gui.py -- --stencil-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
@@ -57,9 +59,17 @@ A .blend stores the control points, style, source image reference and a digest o
 
 The tool preset reader tries numbered preset documents in descending order, then the unnumbered document. It requires a complete `DataToolPreset` record. It handles tagged and class-table encodings. Resource links are resolved against embedded data only. Embedded 16-bit grayscale tips include a v1 numeric format with value 4 and a v2 named format. The byte order of the older samples was inferred from spatial continuity.
 
-An offline corpus of 275 tool presets produced 254 local brushes. The 250 draw tools and four smudge tools include 11 embedded bitmap tips. Six text ribbons use Blender lettering. The remaining 21 files describe 19 particle effects and two fills. No Painter program, commercial brush library, example project or generated asset from those files is included.
+An offline corpus of 275 tool presets produced 273 local brushes and two fills. The brushes included 250 drawing tools, four smudge tools and 19 particle effects. The drawing tools included 11 embedded bitmaps and six text ribbons. No Painter program, commercial brush library, example project or generated asset from those files is included.
 
 [Preset tests](../tests/preset_test.py) check selection, pressure switches, color and mask images, duplicate import, a smudge tool and saved assets. [Window tests](../tests/preset_gui.py) paint in the UV and 3D views. [Lettering tests](../tests/letter_test.py) check alpha, color, multiline alignment, stencils and reopening. These tests cover Blender behavior. Appearance and dynamics can differ from Painter. See [known limitations](brushes.md#what-transfers).
+
+## Particle simulation
+
+A local emitter maps numerical settings to bounded surface trails. Lengths are relative to the texture set. The solver follows a triangle mesh, applying wind, gravity, branching, curl or spreading as appropriate. An emission stays on its connected part. Mirroring looks for a compatible surface across object X. Each trail is a sequence of tapered segments with a time and a coverage value. Rasterization checks triangle interiors, depth, surface component and width in UV space. Contributions combine by maximum coverage. The preview reveals the same marks over time.
+
+The add-on stores a numeric recipe and a generated brush stamp for a supported imported effect. The reader identifies known particle families from emitter and receiver references and selected parameters. It never opens referenced executables or simulates them through an external runtime. Timing, color, spacing and trajectories can differ. Fill presets use supported constants and material settings. They do not embed the original source graphs.
+
+[Particle tests](../tests/particle_test.py) check 19 effects, fixed seeds, pen width, gravity direction, UV seams, mirrored marks and disconnected parts. [Renderer checks](../tests/particle_gpu_gui.py) compare CPU and GPU results on a split UV plane and a sphere, with an extra 4K comparison. [Window checks](../tests/particle_gui.py) use real press, motion and release events for the preview, undo and redo, mask ink and local shelf cards. See [project tests](testing.md#test-particle-paint) for the file checks.
 
 ## Project copies
 
@@ -185,7 +195,7 @@ We interpret fill values 0 through 3 as polygon, triangle, connected part and UV
 
 ### Local surfaces
 
-The twelve presets generate a periodic 512 px tile with relief, roughness variation and accent coverage, plus a tangent normal texture. They use original mathematical patterns. The importer reads supported UV-mapped inputs for jersey, herringbone, leather, suede, rubber, grip and composite. One seven-slot project yielded 20 such rows and seven distinct pairs of generated textures. The add-on reads available parameter values and estimates the rest. It cannot execute the source graph. Synthetic tests check tile repetition, rotated normals, offsets, height, painting, duplication and reopening.
+The thirteen presets generate a periodic 512 px tile with relief, roughness variation and accent coverage, plus a tangent normal texture. They use original mathematical patterns. The importer reads supported UV-mapped inputs for jersey, herringbone, leather, suede, rubber, grip, composite, brushed metal and polished metal. One seven-slot project yielded 20 such rows and seven distinct pairs of generated textures. The add-on reads available parameter values and estimates the rest. It cannot execute the source graph. Synthetic tests check tile repetition, rotated normals, offsets, height, painting, duplication and reopening.
 
 ### Measured differences
 

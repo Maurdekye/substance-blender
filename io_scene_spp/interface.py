@@ -4,6 +4,7 @@ import bpy
 from . import unified
 import numpy as np
 
+from . import particle_tool, particle_ui
 from . import path_layers, path_tool, path_ui, region_tool, region_ui, effect_ui, mask_stack, mask_history, pattern_edit, pattern_panel
 from . import pattern_transform, brush_panel
 from . import deck, finishes, folders, graph, sets, stack_tools, studio, targets, tools, workspace
@@ -106,7 +107,8 @@ def viewbar(p, context, mat):
     p.rect(0,43,w,1,BG)
     settings = context.tool_settings.image_paint
     polygon = mat and region_tool.active(context)
-    painting = bool(not polygon and mat and context.mode == "PAINT_TEXTURE" and settings.canvas and settings.brush)
+    particles = mat and particle_tool.active(context)
+    painting = bool(not polygon and not particles and mat and context.mode == "PAINT_TEXTURE" and settings.canvas and settings.brush)
     if w < 190:
         p.button((10,7,w-20,29),("POP","VIEW"),"View options","split","Views")
         return
@@ -128,7 +130,7 @@ def viewbar(p, context, mat):
         p.button((start,8,width,28), "UV", tip[sheet.next_wire(context)], "polygon",
                  label.get(style,"UVs") if width>32 else "",active=style!="OFF")
         start += width+10
-    elif polygon:
+    elif polygon or particles:
         start = 13
     elif painting:
         swatch_button(p,(start,9,32,26),("POP","COLOR"),paint_color(context),"Brush color")
@@ -154,14 +156,16 @@ def viewbar(p, context, mat):
     else:
         right -= 40
         p.button((right,7,34,29),("POP","VIEW"),"Switch views","split")
-    if mat and (right-start > 345 or (not painting and not polygon and right-start > 140)):
+    if mat and (right-start > 345 or (not painting and not polygon and not particles and right-start > 140)):
         right -= 144
         name = sheet.channel(mat) if image and sheet.enabled(context) else mat.spp_display_channel
         select(p,right,7,132,("POP","DISPLAY"),"Mask" if mat.spp_preview else
                NAMES.get(name,"Material"),"Preview channel   C   •   Material   M",
                "sphere",mat.spp_preview or mat.spp_display_channel != "LIT",30)
 
-    if polygon and not (image and both):
+    if particles and not (image and both):
+        particle_ui.strip(p,context,start,right)
+    elif polygon and not (image and both):
         region_ui.strip(p,context,mat,start,right)
     elif image and (both or not painting):
         target = context.space_data.image
@@ -238,6 +242,9 @@ def canvas(p, context, state):
         return
     mat = studio.material(context)
     polygon = mat and region_tool.active(context)
+    particles = mat and particle_tool.active(context)
+    if particles and context.area.type in particle_tool.CANVAS:
+        particle_tool.overlay(context)
     if polygon:
         region_ui.marquee(p,context,polygon)
     if mat and context.area.type=="IMAGE_EDITOR":
@@ -249,18 +256,23 @@ def canvas(p, context, state):
         pattern_transform.bar(p,context,mat)
         uvbar(p,context,state,mat)
         if workspace.viewport(context):
-            brush_panel.status(p,context,mat)
+            if particles:
+                particle_ui.status(p,context,particles,p.w-198)
+            else:
+                brush_panel.status(p,context,mat)
             return
     enabled = context.window_manager.spp_keys
     active = tools.mode(context)
     all_tools = [(("TOOL",k), name + ("    " + KEYS[k] if enabled and k in KEYS else ""),
                   ICONS[k],k==active) for k,name,_,_ in tools.TOOLS]
     all_tools.insert(2,(("PATH",),"Paint along path  •  Right-click for settings","path",False))
+    all_tools.insert(3,(("PHYSICS","TOGGLE"),"Particle brushes  •  Right-click for settings",
+                        "particles",bool(particles)))
     all_tools += [(("PICK",),"Pick color    P","sample",False),
                   (("QUICK",),"Edit quick mask    U","mask",context.scene.spp_paint.quick),
                   (("TAB","STENCIL"),"Choose a stencil","stencil",state.get("tab")=="STENCIL")]
     size = min(36, max(25,(p.h-144)/len(all_tools)))
-    if p.h < 425:
+    if p.h < 145+25*len(all_tools):
         count = max(1,int((p.h-120)/size)-1)
         all_tools = all_tools[:count]+[(("POP","BRUSH"),"More tools","more",False)]
     top, left = 61, 15
@@ -278,10 +290,13 @@ def canvas(p, context, state):
             p.rect(left,y+8,2,size-16,ACCENT,1)
         y += size
 
-    brush_panel.status(p,context,mat)
+    if not particles:
+        brush_panel.status(p,context,mat)
     room = p.w-(198 if context.area.type=="IMAGE_EDITOR" else 35)
     if room > 64 and p.h > 250:
-        if polygon:
+        if particles:
+            particle_ui.status(p,context,particles,room)
+        elif polygon:
             region_ui.status(p,context,mat,polygon,room)
         elif mat.spp_preview or mat.spp_display_channel != "LIT":
             p.button((15,p.h-45,min(152,room),29),("TOOL","MATERIAL"),"Return to material    M",
@@ -620,6 +635,9 @@ def controls(p, context, mat, layer, top):
     if path_tool.active(context):
         path_ui.dock(p,context,path_tool.active(context),top)
         return
+    if particle_tool.active(context):
+        particle_ui.dock(p,context,top)
+        return
     if region_tool.active(context):
         region_ui.controls(p,context,mat,top)
         return
@@ -815,7 +833,7 @@ def brush_header(p,context,x):
     """Keep the most useful actions on narrow shelves. Right-click Brushes to search."""
     wm = context.window_manager
     active = wm.spp_brush_category!="ALL" or bool(wm.spp_brush_search.strip())
-    actions = [(("PRESET_IMPORT",),"Import Painter brushes (.sppr)","open","Import",90)]
+    actions = [(("PRESET_IMPORT",),"Import Painter tool presets (.sppr)","open","Import",90)]
     if brush_panel.eligible(context):
         actions.append((("BR_OP","SAVE"),"Save your tip and stroke settings","save","Save brush",108))
     actions.append((("LETTERING","BRUSH"),"Make a text brush","type","Text",73))
@@ -838,7 +856,7 @@ def brush_header(p,context,x):
     if not search:
         return
     title = wm.spp_brush_search or {"ALL":"All brushes","SAVED":"Saved",
-        "IMPORTED":"Imported","STARTER":"Built-in"}[wm.spp_brush_category]
+        "IMPORTED":"Imported","STARTER":"Built-in","PHYSICS":"Particles"}[wm.spp_brush_category]
     width = min(190,cursor-x-3)
     if active and width>=126:
         cursor -= 28
@@ -880,8 +898,12 @@ def shelf(p, context, state):
             segments(p,w-205,6,191,MODES,mode,"MODE",29)
         if w-x > 382:
             select(p,w-367,7,151,("POP","FILTER"),wm.spp_finish_search or
-                   {"ALL":"All materials","FABRIC":"Fabric","SKIN":"Leather","TECH":"Hard"}[wm.spp_finish_category],
+                   {"ALL":"All materials","FABRIC":"Fabric","SKIN":"Leather","TECH":"Hard","LOCAL":"Imported"}[wm.spp_finish_category],
                    "Filter materials","search",height=27)
+        space = w-x-(375 if w-x>382 else 212 if w-x>208 else 12)
+        if space>36:
+            p.button((x+6,6,92 if space>104 else 30,29),("PRESET_IMPORT",),
+                     "Import Painter tool presets (.sppr)","open","Import" if space>104 else "",bg=RAISED)
     elif tab=="MASK":
         from . import smart_ui
         smart_ui.header(p,context,x)

@@ -2,7 +2,7 @@
 import math
 import json
 import bpy
-from bpy.props import EnumProperty
+from bpy.props import EnumProperty, StringProperty
 
 from . import graph, finishes, projection
 
@@ -30,7 +30,7 @@ def record(row, action, source, name, values):
         return float(v) if isinstance(v, (float, int)) and math.isfinite(v) else default
 
     def value(suffix, default):
-        for prefix in ("fabric", "leather", "rubber_raw", "plastic", "warp"):
+        for prefix in ("fabric", "leather", "rubber_raw", "plastic", "warp", "metal"):
             k = prefix + "_" + suffix
             if k in values:
                 return number(k, default)
@@ -64,6 +64,10 @@ def record(row, action, source, name, values):
         info["accent_mix"] = number("hand_tipped_intensity", .2)
     if kind == "RUBBER":
         info["amplitude"] *= number("grain_intensity", .3)
+    if kind in {"POLISH","METAL"}:
+        info["variation"] = number("metal_color_variation",1.)*spec.variation
+        info["amplitude"] *= .12*number("scratches_depth",1.)
+        info["spread"] *= number("scratches_intensity",1.)
     row["surface_recipe"] = json.dumps(info, separators=(",", ":"))
 
 
@@ -298,12 +302,19 @@ def freeze(context, mat, key):
                         floating=key in {"height", "normal"})
 
 
+def apply_finish(key,mode):
+    if key.startswith("fill:"):
+        return bpy.ops.spp.finish("EXEC_DEFAULT",True,asset=key,mode=mode)
+    return bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=key,mode=mode)
+
+
 class SPP_OT_finish(bpy.types.Operator):
     bl_idname = "spp.finish"
     bl_label = "Apply Surface Material"
     bl_description = "Use a locally generated tile. Painted images override their generated channels"
     bl_options = {"UNDO"}
     kind: EnumProperty(items=KINDS, options={"SKIP_SAVE"})
+    asset: StringProperty(options={"SKIP_SAVE","HIDDEN"})
     mode: EnumProperty(items=MODES+[("MASKED","Masked fill","Add a fill and paint its black mask")],
                        options={"SKIP_SAVE"})
 
@@ -315,7 +326,8 @@ class SPP_OT_finish(bpy.types.Operator):
     @classmethod
     def description(cls, context, props):
         verb = {"PAINT": "Paint", "FILL": "Add", "MASKED": "Mask", "REPLACE": "Apply to the selected layer"}
-        return (verb[props.mode] + " • " + finishes.FINISHES[props.kind].label +
+        label = "Imported material" if props.asset else finishes.FINISHES[props.kind].label
+        return (verb[props.mode] + " • " + label +
                 ". The material remains editable in Layer properties")
 
     def execute(self, context):
@@ -331,16 +343,28 @@ class SPP_OT_finish(bpy.types.Operator):
                 self.report({"WARNING"}, "Material painting needs a UV map and editable face selection")
                 return {"CANCELLED"}
         try:
-            tiles = image(self.kind), image(self.kind, True)
-            mask = (graph.make_image(finishes.FINISHES[self.kind].label+" • Mask",int(mat.spp_size),0)
+            from . import material_preset
+            config = None
+            kind = self.kind
+            if self.asset:
+                preset = material_preset.lookup(self.asset)
+                config = material_preset.recipe(preset)
+                label = preset.name.removeprefix("Painter • ")
+                kind = (config["detail"] or {}).get("kind")
+            else:
+                label = finishes.FINISHES[kind].label
+            tiles = (image(kind),image(kind,True)) if kind else None
+            mask = (graph.make_image(label+" • Mask",int(mat.spp_size),0)
                     if self.mode=="MASKED" else None)
             ui.end_paint(context)
             if self.mode != "REPLACE":
-                label = finishes.FINISHES[self.kind].label
                 layer = studio.insert(mat, label, "MATERIAL" if self.mode == "PAINT" else "FILL", build=False)
             mat.spp_ready = False
             try:
-                set_finish(layer, self.kind, tiles=tiles)
+                if config:
+                    material_preset.configure(layer,config,tiles)
+                else:
+                    set_finish(layer, self.kind, tiles=tiles)
                 if mask:
                     layer.mask = mask
             finally:
@@ -371,19 +395,27 @@ def shelf(layout, context):
     matches = [(k, v) for k, v in finishes.FINISHES.items()
                if (search in (k + " " + v.category + " " + v.label).lower() if search else
                    wm.spp_finish_category in {"ALL", v.category})]
-    if not matches:
+    from . import material_preset
+    local = material_preset.entries(search,wm.spp_finish_category,"Apply")
+    box.operator("import_scene.painter_brushes",text="Import tool presets (.sppr)",icon="FILE_FOLDER")
+    if not matches and not local:
         box.label(text="No matching materials", icon="INFO")
         return
     grid = layout.grid_flow(row_major=True, columns=3, even_columns=True, even_rows=True, align=False)
-    for kind, item in matches:
+    for kind,label in ([(entry[1][1],entry[0]) for entry in local]+
+                       [(k,v.label) for k,v in matches]):
         cell = grid.column(align=True)
         icon = thumbs.material_chip(kind)
         if icon:
             swatch = cell.row()
             swatch.alignment = "CENTER"
             swatch.template_icon(icon_value=icon, scale=3.25)
-        op = cell.operator("spp.finish", text=item.label)
-        op.kind, op.mode = kind, wm.spp_finish_mode
+        op = cell.operator("spp.finish",text=label)
+        op.mode = wm.spp_finish_mode
+        if kind.startswith("fill:"):
+            op.asset = kind
+        else:
+            op.kind = kind
 
 
 def controls(layout, layer):

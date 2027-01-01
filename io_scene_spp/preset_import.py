@@ -15,7 +15,8 @@ from . import graph, patterns, preset_read, tip_stack
 from .brush_pad import SIDE
 
 CATEGORIES = [("ALL","All","Show all brushes"),("STARTER","Built-in","Included tips"),
-              ("IMPORTED","Imported","Painter tool presets"),("SAVED","Saved","Your local brushes")]
+              ("IMPORTED","Imported","Painter tool presets"),("SAVED","Saved","Your local brushes"),
+              ("PHYSICS","Particles","Simulate marks on the surface")]
 MAX_FILES = 512
 PIXEL_BUDGET = 32*1024*1024
 PROBLEMS = (OSError, ValueError, KeyError, TypeError, IndexError, RuntimeError,
@@ -28,6 +29,8 @@ def name_for(value):
 
 
 def label(spec):
+    if spec.particles:
+        return "Particles"
     if spec.shape=="DataSourceText":
         return "Text stamp"
     if spec.kind=="RIBBON":
@@ -68,6 +71,15 @@ def configure(brush,spec):
     slot.use_random = cfg["angle_jitter"]>.0001
     slot.random_angle = min(math.tau,cfg["angle_jitter"]*2.)
     brush.use_secondary_overlay = False
+    if spec.particles:
+        # The workspace runs the surface solver. In Blender's regular Texture
+        # Paint workspace the asset is a static impression of the same effect.
+        brush["spp_particles"] = json.dumps(spec.particles,sort_keys=True)
+        brush.spacing = 78
+        brush.size = 102
+        brush.use_pressure_size = True
+        brush.use_pressure_strength = False
+        brush.use_accumulate = False
     brush["spp_preset_kind"] = label(spec)
     brush["spp_preset_config"] = json.dumps(cfg,sort_keys=True)
     brush["spp_preset_tip"] = spec.shape[:80]
@@ -133,7 +145,8 @@ def create(spec,side,key):
         raise
 
 
-def load(paths,side):
+def load(paths,side,materials=None):
+    from . import material_preset
     if not paths or len(paths)>MAX_FILES:
         raise ValueError(f"Choose 1–{MAX_FILES} brush files")
     if side not in (128,256,512,1024):
@@ -144,10 +157,19 @@ def load(paths,side):
              tip_stack.ERASING not in b and b.mask_texture and b.mask_texture.type=="IMAGE"
              and b.mask_texture.image}
     found,issues = [],Counter()
+    stored = {m["spp_fill_id"]:m for m in material_preset.assets()}
     added = 0
     for path in paths:
         try:
             spec = preset_read.read(path,side)
+            if isinstance(spec,material_preset.Fill):
+                if materials is None:
+                    raise ValueError("Material preset")
+                if spec.token not in stored:
+                    stored[spec.token] = material_preset.create(spec)
+                    added += 1
+                materials.append(stored[spec.token])
+                continue
             key = f"{spec.token}-{side}"
             if key not in known:
                 if (added+1)*side*side>PIXEL_BUDGET:
@@ -187,8 +209,8 @@ def show(context,first):
 
 class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
     bl_idname = "import_scene.painter_brushes"
-    bl_label = "Import Painter Brushes"
-    bl_description = "Add local .sppr brushes to the Brushes shelf. Procedural tips are approximations"
+    bl_label = "Import Painter Tool Presets"
+    bl_description = "Add local .sppr files to Brushes or Materials. Generated effects are approximations"
     bl_options = {"UNDO"}
     filename_ext = ".sppr"
     filter_glob: StringProperty(default="*.sppr",options={"HIDDEN"})
@@ -204,7 +226,8 @@ class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
         layout.prop(self,"side")
         layout.prop(self,"activate")
         layout.label(text="Saved inside this .blend",icon="PACKAGE")
-        layout.label(text="Procedural tips are approximate",icon="INFO")
+        layout.label(text="Fill presets appear under Materials",icon="MATERIAL")
+        layout.label(text="Procedural effects are approximate",icon="INFO")
 
     def invoke(self,context,event):
         if self.files or (self.filepath and self.properties.is_property_set("filepath")):
@@ -219,24 +242,42 @@ class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
         else:
             paths = [Path(bpy.path.abspath(self.filepath))] if self.filepath else []
         try:
-            items,added,issues = load(paths,int(self.side))
+            materials = []
+            items,added,issues = load(paths,int(self.side),materials)
         except (ValueError,MemoryError) as exc:
             self.report({"ERROR"},str(exc) or "Try fewer files or smaller tips")
             return {"CANCELLED"}
         parts = [f"{added} imported"]
-        if len(items)>added:
-            parts.append(f"{len(items)-added} already on shelf")
+        count = len(items)+len(materials)
+        if count>added:
+            parts.append(f"{count-added} already on shelf")
+        if materials:
+            parts.append(f"{len(materials)} on Materials")
         if issues:
             parts.append(f"{sum(issues.values())} skipped")
             parts.extend(f"{k} ({n})" for k,n in issues.most_common(3))
-        if not items:
+        if not count:
             self.report({"WARNING"}," • ".join(parts))
             return {"CANCELLED"}
-        show(context,items[0])
+        if items:
+            show(context,items[0])
+        else:
+            from . import deck, interaction
+            context.window_manager.spp_finish_search = ""
+            context.window_manager.spp_finish_category = "LOCAL"
+            if context.screen and context.window:
+                state = interaction.state(context)
+                state["tab"] = "SURFACE"
+                state["shelf_SURFACE"] = 0
+                deck.refresh(context)
         mat = studio.material(context)
-        if self.activate and len(items)==1 and mat and context.mode in {"OBJECT","PAINT_TEXTURE"}:
+        if self.activate and count==1 and items and mat and context.mode in {"OBJECT","PAINT_TEXTURE"}:
             try:
-                palette.select_brush(context,mat,"LOCAL",items[0].name)
+                from . import deck
+                if deck.active(context) and "spp_particles" in items[0]:
+                    palette.apply(context,mat,"LOCAL",items[0].name)
+                else:
+                    palette.select_brush(context,mat,"LOCAL",items[0].name)
             except PROBLEMS as exc:
                 parts.append("Choose from Brushes • "+str(exc)[:95])
         self.report({"WARNING"} if issues else {"INFO"}," • ".join(parts))
@@ -262,7 +303,7 @@ class SPP_OT_brush_filter(bpy.types.Operator):
     bl_options = {"INTERNAL"}
 
     def invoke(self,context,event):
-        return context.window_manager.invoke_popup(self,width=310)
+        return context.window_manager.invoke_popup(self,width=402)
 
     def draw(self,context):
         wm = context.window_manager

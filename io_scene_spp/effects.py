@@ -17,7 +17,10 @@ def fill_values(row,source,channels):
     for key,suffix,flag in (("color","color",1),("rough","roughness",128),("metal","metallic",8192)):
         if not channels & flag or not values.get("channel_"+("basecolor" if flag==1 else suffix),1):
             continue
-        for prefix in ("fabric","leather","rubber_raw","plastic","warp","base"):
+        if key=="metal" and name in {"metal_brushed","metal_polished"}:
+            row[key] = 1.
+            row.fill = True
+        for prefix in ("fabric","leather","rubber_raw","plastic","warp","base","metal"):
             v=values.get(prefix+"_"+suffix)
             if key=="color" and isinstance(v,(list,tuple)) and len(v)>=3:
                 # These procedural material swatches behave like sRGB in the

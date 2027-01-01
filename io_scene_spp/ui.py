@@ -1,7 +1,7 @@
 import traceback
 import bpy
 
-from . import unified, spp_export, preset_import, letters, path_layers, path_tool
+from . import unified, spp_export, preset_import, letters, path_layers, path_tool, particle_tool, particle_ui
 from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProperty, FloatVectorProperty,
                        IntProperty, PointerProperty, StringProperty)
 from bpy_extras.io_utils import ImportHelper
@@ -745,7 +745,7 @@ def menu(self,context):
     self.layout.operator("import_scene.painter_brushes",text="Painter Brushes (.sppr)")
 
 
-CLASSES=(path_layers.SPP_PathOptions,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
@@ -808,6 +808,7 @@ def register():
     thumbs.register()
     for name,prop in PROPS.items():
         setattr(bpy.types.Material,name,prop)
+    bpy.types.WindowManager.spp_particles=PointerProperty(type=particle_tool.SPP_ParticleOptions,options={"SKIP_SAVE"})
     bpy.types.WindowManager.spp_path=PointerProperty(type=path_layers.SPP_PathOptions,options={"SKIP_SAVE"})
     bpy.types.WindowManager.spp_keys=BoolProperty(name="Painter shortcuts",options={"SKIP_SAVE"},
         get=shortcuts.get_keys,set=shortcuts.set_keys,
@@ -824,7 +825,8 @@ def register():
                                                            default="")
     bpy.types.WindowManager.spp_finish_category=EnumProperty(items=[
         ("ALL","All","All presets"),("FABRIC","Fabric","Woven or knitted fabric"),
-        ("SKIN","Leather","Leather and suede"),("TECH","Hard","Rubber, plastic and metal")],
+        ("SKIN","Leather","Leather and suede"),("TECH","Hard","Rubber, plastic and metal"),
+        ("LOCAL","Imported","Materials imported from local presets")],
         name="Surface category",options={"SKIP_SAVE"})
     bpy.types.WindowManager.spp_section=EnumProperty(items=studio.SECTIONS,name="Properties",options={"SKIP_SAVE"})
     bpy.types.Object.spp_show_sets=BoolProperty(name="Show texture sets",default=True)
@@ -895,6 +897,7 @@ def unregister():
     del bpy.types.WindowManager.spp_finish_category
     del bpy.types.WindowManager.spp_finish_search
     del bpy.types.WindowManager.spp_section
+    del bpy.types.WindowManager.spp_particles
     del bpy.types.WindowManager.spp_path
     del bpy.types.WindowManager.spp_keys
     del bpy.types.Text.spp_unassigned_index

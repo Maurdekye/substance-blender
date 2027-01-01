@@ -160,7 +160,8 @@ def ensure_canvas(context, mat):
 
 
 def brush_mode(context, mat, action):
-    from . import deck, pattern_transform, region_tool, tip_stack
+    from . import deck, pattern_transform, region_tool, tip_stack, particle_tool
+    particle_tool.stop(context)
     if deck.active(context) and pattern_transform.active(context):
         pattern_transform.stop(context)
     region_tool.stop(context)
@@ -195,7 +196,9 @@ def brush_mode(context, mat, action):
 
 
 def mode(context):
-    from . import region_tool
+    from . import region_tool, particle_tool
+    if particle_tool.active(context):
+        return "PARTICLES"
     if region_tool.active(context):
         return "POLYGON"
     settings = context.tool_settings.image_paint
@@ -215,7 +218,12 @@ def command(context, action):
     if action in {"MATERIAL", "CHANNEL", "PREVIOUS", "MESH", "MESH_BACK"}:
         display(context, mat, action)
         return
-    from . import deck, pattern_transform, region_tool
+    from . import deck, pattern_transform, region_tool, particle_tool
+    if action=="INVERT" and particle_tool.active(context):
+        particle_tool.invert(context)
+        return
+    if action in {"PROJECT","BAKE","EXPORT","STENCIL"}:
+        particle_tool.stop(context)
     if (action in {"POLYGON","PROJECT","STENCIL"} and deck.active(context)
             and pattern_transform.active(context)):
         pattern_transform.stop(context)

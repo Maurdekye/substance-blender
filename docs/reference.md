@@ -100,7 +100,7 @@ Choose **Materials** on the bottom shelf, or **Assets → Materials** in Classic
 
 Choose a color, accent, tile count, offset and angle. Adjust relief and roughness variation on the layer. A painted channel overrides its generated detail. The brush beside a generated channel bakes that channel into a packed canvas before you paint. Removing the override discards those edits and shows the procedural pattern again. Duplicate the layer to keep both.
 
-The twelve built-in materials use original patterns created locally with NumPy. The importer can use seven of them to approximate selected UV-mapped materials with exposed parameters in an `.spp`. A preview sphere illustrates the preset under fixed lighting. Your model's UVs, lights and channel choices determine the actual appearance.
+The thirteen built-in materials use original patterns created locally with NumPy. The importer can use nine of them to approximate selected UV-mapped materials with exposed parameters in an `.spp`. A preview sphere illustrates the preset under fixed lighting. Your model's UVs, lights and channel choices determine the actual appearance.
 
 ## Tile a texture or import a channel
 
@@ -113,7 +113,7 @@ A regular image fill can carry one mapped destination channel. Paint other chann
 
 ## Paint with a custom brush tip
 
-For individual `.sppr` files, use **File → Import → Painter Brushes** or drop them on a 3D or UV view. See [the brush guide](brushes.md) for the differences between imported bitmaps, approximate procedural tips and text.
+Use [Particle brushes](particles.md) for live surface effects. For individual `.sppr` files, use **File → Import → Painter Brushes** or drop them on a 3D or UV view. See [the brush guide](brushes.md) for the differences between imported bitmaps, approximate procedural tips and text.
 
 In the studio, [open the brush inspector](workspace.md#brush-stencil-or-decal) for a test pad, stroke controls and a separate stencil. Use **Save brush** to keep a tip and its settings in the active file. The workflow below covers the sidebar, including images and brush tips read from a project.
 

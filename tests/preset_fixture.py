@@ -15,7 +15,7 @@ def alpha():
 
 
 def preset(path,shape="RoundBrush",version=1,smear=False,particle=False,bitmap=False,legacy=False,
-           flow=.67,follow=False,extras=None,action_type=None):
+           flow=.67,follow=False,extras=None,action_type=None,physics=None,fill=None):
     head = pack("<III",0x1b7c2fdd,version,0)+(bytes(8) if version else bytes([18]))
     reader = EditableDocument(head)
     reader.version = version
@@ -42,14 +42,22 @@ def preset(path,shape="RoundBrush",version=1,smear=False,particle=False,bitmap=F
     else:
         settings = obj("DataProcedural",urlToSbsRes=(16,"resource://local/"+shape+"?v=1"))
         tip = obj("DataSourceProcedural",procedural=(18,settings))
-    emitter = obj("DataEmitterPhysics" if particle else "DataEmitterStroke",
+    urls = {}
+    if physics:
+        urls = dict(urlEmitter=(16,"local://stamps/"+physics[0]+"?v=1"),
+                    urlReceiver=(16,"local://surface/"+physics[1]+"?v=1"))
+    emitter = obj("DataEmitterPhysics" if particle or physics else "DataEmitterStroke",
                   spacing=(1,.215),rotation=(1,0.),pressureSizeEnabled=(10,True),
                   pressureFlowEnabled=(10,True),pressureFlowMinimum=(1,.25),
-                  rotationJitter=(1,0.),followPath=(10,follow),positionJitter=(1,0.))
+                  rotationJitter=(1,0.),followPath=(10,follow),positionJitter=(1,0.),**urls)
     brush = obj("DataBrush",stampsEmitter=(18,emitter),brushSize=(1,.072),brushSizeSpace=(5,1),
                 flow=(1,flow),**(extras or {}))
     action = obj(action_type or ("DataActionSmudge" if smear else "DataActionPaint"),
                  brush=(18,brush),sourceTransparent=(18,tip),opacity=(1,.8))
+    if fill is not None:
+        sources = [obj("DataSourceUniform",channelTypes=(12,key),color=(3,value))
+                   for key,value in fill.items()]
+        action = obj("DataActionFill",channelTypes=(12,sum(fill)),sources=(19,sources),projection=(9,0))
     doc = obj("DataToolPreset",preset=(18,action))
     w = Writer(reader)
     w.value(18,doc,0)

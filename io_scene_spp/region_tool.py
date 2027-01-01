@@ -66,7 +66,7 @@ def sync_cursors(*_):
         for win in wm.windows:
             if win.screen and win.scene:
                 data = interaction._state.get((win.as_pointer(),win.screen.session_uid),{})
-                collection = filling if (data.get("path") or (data.get("polygon") and win.workspace.get(deck.MARK))) else other
+                collection = filling if (data.get("path") or ((data.get("polygon") or data.get("particles")) and win.workspace.get(deck.MARK))) else other
                 collection.add(win.scene.session_uid)
     for scene in bpy.data.scenes:
         if scene.library:
@@ -106,7 +106,8 @@ def stop(ctx):
 
 
 def toggle(ctx):
-    from . import interaction
+    from . import interaction, particle_tool
+    particle_tool.stop(ctx)
     if active(ctx):
         stop(ctx)
         return
@@ -405,18 +406,23 @@ def invalidate(*_):
     sync_cursors()
     from . import interaction
     for data in tuple(interaction._state.values()):
-        if s:=data.get("polygon"):
-            s.reset()
+        for key in ("polygon","particles"):
+            if s:=data.get(key):
+                s.reset()
 
 
 @persistent
 def mesh_changed(_,deps):
     from . import interaction
     active_tools = [d["polygon"] for d in tuple(interaction._state.values()) if d.get("polygon")]
-    if not active_tools:
+    emitters = [d["particles"] for d in tuple(interaction._state.values()) if d.get("particles")]
+    if not active_tools and not emitters:
         return
     for update in deps.updates:
         if update.is_updated_geometry and isinstance(update.id,(bpy.types.Mesh,bpy.types.Object)):
+            for s in emitters:
+                if s.key and update.id.original.session_uid in s.key[:2]:
+                    s.reset()
             for s in active_tools:
                 if s.key and update.id.original.session_uid in s.key[:2]:
                     s.reset()

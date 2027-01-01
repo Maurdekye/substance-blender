@@ -17,7 +17,8 @@ def state(ctx):
 
 
 def eligible(ctx):
-    if not deck.active(ctx) or region_tool.active(ctx) or pattern_transform.active(ctx):
+    from . import particle_tool
+    if not deck.active(ctx) or particle_tool.active(ctx) or region_tool.active(ctx) or pattern_transform.active(ctx):
         return False
     b = controls.active(ctx)
     return bool(b and b.image_brush_type=="DRAW" and (b.blend!="ERASE_ALPHA" or tip_stack.ERASING in b))

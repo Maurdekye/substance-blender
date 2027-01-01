@@ -85,9 +85,13 @@ class Brush:
     bitmap: object = None
     material: str = ""
     stencil: object = None
+    particles: object = None
 
     def tip(self,side):
         from . import preset_shapes
+        if self.particles:
+            from . import particle_shelf
+            return particle_shelf.card(self.particles,side)
         if self.shape=="DataSourceText":
             from . import letters
             return letters.square(letters.raster(**self.parameters,side=side),side)
@@ -126,7 +130,8 @@ def read(path,side=256):
         data,token = document(archive,root)
         action = data["preset"]
         if action["_class"]=="DataActionFill":
-            raise Unsupported("Material preset")
+            from . import material_preset
+            return material_preset.read(path,token,action)
         if action["_class"] not in {"DataActionPaint","DataActionSmudge"}:
             raise Unsupported("Unknown preset tool")
         brush = action["brush"]
@@ -138,8 +143,6 @@ def read(path,side=256):
             kind = "RIBBON"
         if not kind:
             raise Unsupported("Unknown brush type")
-        if kind=="PARTICLES":
-            raise Unsupported("Particle simulation")
         tip = next(iter(images.sources(action,"sourceTransparent")),None)
         shape,params = get(tip)
         color = next(iter(images.sources(action,"sourceColor")),None)
@@ -182,4 +185,8 @@ def read(path,side=256):
             cull_angle=number(brush.get("cullingAngle"),.5),
             has_stencil=bool(stencil))
         tool = "SMEAR" if action["_class"]=="DataActionSmudge" else "DRAW"
-        return Brush(path.stem,token,kind,tool,shape,params,config,bitmap,material,screen)
+        particles = None
+        if kind=="PARTICLES":
+            from . import particle_styles
+            particles = particle_styles.preset(emitter,brush,params,config["flow"]*config["opacity"])
+        return Brush(path.stem,token,kind,tool,shape,params,config,bitmap,material,screen,particles)

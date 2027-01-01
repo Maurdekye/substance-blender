@@ -168,11 +168,11 @@ def restrict(ctx,mat,target,mask):
         mask *= np.clip(values,0.,1.)
 
 
-def replace(ctx,mat,target,result):
+def replace(ctx,mat,target,result,title="Polygon paint"):
     """Pointer swap gives each gesture a Blender undo step, even in native paint mode."""
     old = target.image
     if target.owner is None:
-        graph.add_layer(mat,"Polygon paint",paint=result)
+        graph.add_layer(mat,title,paint=result)
     else:
         node = mat.node_tree.nodes.get(target.node)
         fast = old and node and node.type=="TEX_IMAGE" and node.image==old
@@ -212,6 +212,14 @@ def apply(ctx,mat,uv,settings,reverse=False):
     mask = coverage(uv,w,h,settings.antialias)
     if not np.any(mask):
         raise ValueError("The selected faces cover no pixels in the first UV tile")
+    return deposit(ctx,mat,target,mask,rgb,settings.opacity,settings.blend,erase)
+
+
+def deposit(ctx,mat,target,mask,rgb,opacity,blend,erase,title="Polygon paint"):
+    """Commit an image once, sharing the same limits and undo path across tools."""
+    w,h = target.size(mat)
+    if mask.shape!=(h,w):
+        raise ValueError("The paint target size changed")
     restrict(ctx,mat,target,mask)
     if not np.any(mask):
         raise ValueError("This region is protected by your paint limit")
@@ -225,14 +233,15 @@ def apply(ctx,mat,uv,settings,reverse=False):
         if target.gray:
             white = rgb[0]<.5
             pixels[:] = (float(white),)*3+(1.,)
-    if not composite(pixels,mask,rgb,settings.opacity,settings.blend,target.alpha,erase):
-        raise ValueError("Region already matches this fill")
-    title = old.name if old else ("Polygon paint" if not target.gray else target.owner.name+" • Mask")
-    result = graph.packed(title,pixels,
+    if not composite(pixels,mask,rgb,opacity,blend,target.alpha,erase):
+        raise ValueError("Region already matches this fill" if title=="Polygon paint" else
+                         "These pixels already match the brush")
+    name = old.name if old else (title if not target.gray else target.owner.name+" • Mask")
+    result = graph.packed(name,pixels,
         color=(old.colorspace_settings.name=="sRGB" if old else not target.gray),
         floating=bool(old and old.is_float),alpha=target.alpha or bool(old and old.depth in {32,64,128}))
     result["_spp_filled"] = True
     if white:
         result["spp_white_mask"] = True
-    replace(ctx,mat,target,result)
+    replace(ctx,mat,target,result,title)
     return result
