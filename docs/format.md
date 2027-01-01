@@ -36,14 +36,22 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.21.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.22.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/path_gui.py -- --path-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/path_gpu_gui.py -- --path_gpu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/brush_gui.py -- --brush-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/stencil_gui.py -- --stencil-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Surface paths
+
+The [curve](../io_scene_spp/path_curve.py) stores triangle references and barycentric weights for the evaluated material surface. Tangents live in a local frame. The [surface query](../io_scene_spp/path_surface.py) constrains a curve to a connected region and checks the material faces and UV signature before reopening it. The [CPU renderer](../io_scene_spp/path_raster.py) samples a strip in surface space and writes its coverage through the triangle UVs. Very small features use up to 8 × 8 samples per pixel. A [tiled GPU bake](../io_scene_spp/path_render.py) accelerates larger paths in a Blender window. Both use only tile 1001.
+
+A .blend stores the control points, style, source image reference and a digest of the rendered mark. A change to the mark protects the painted revision during the next edit. [Project copies](#project-copies) use the generated images and the existing layer writer. See the [path tests](testing.md#test-paths-and-ribbons) for per-set checks.
 
 ## Brush preset files
 

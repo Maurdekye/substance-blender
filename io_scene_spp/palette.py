@@ -1,7 +1,7 @@
 """Reusable local shelf assets."""
 import bpy
 
-from . import unified
+from . import unified, thumbs
 import numpy as np
 from bpy.props import StringProperty
 
@@ -78,8 +78,9 @@ def entries(context, state, tab):
             name = image.name
             if "spp_lettering" in image:
                 desc = "Right-click for a new version • "
+                name = name.removeprefix("Text • ")
             checked = bool(brush and tip_stack.screen(brush) and brush.get(tip_stack.IMAGE)==image)
-            result.append((name,raw_chip(image),("ASSET",tab+"_FILE",key),
+            result.append((name,thumbs.asset_key(image),("ASSET",tab+"_FILE",key),
                            current==image if tab=="IMAGE" else checked,desc+name))
     if tab=="STENCIL":
         result += [(label,("shape",k),("ASSET","STENCIL",k),selected=="STENCIL:"+k,
@@ -109,6 +110,11 @@ def sources(mat):
 
 
 def preview(tag,data):
+    if tag=="graphic":
+        return thumbs.graphic(*data)
+    if tag=="ribbon":
+        from . import path_ui
+        return path_ui.icon(data)
     if tag=="smart":
         from . import mask_presets
         return mask_presets.preview(data)

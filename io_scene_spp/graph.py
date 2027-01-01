@@ -73,6 +73,8 @@ def rewire(item,context):
 
 
 class SPP_Mask(bpy.types.PropertyGroup):
+    path_recipe: StringProperty(options={"HIDDEN"})
+    path_input: PointerProperty(type=bpy.types.Image)
     solid: BoolProperty(name="Grayscale fill",update=rewire)
     value: FloatProperty(name="Grayscale",min=0,max=1,default=.5,subtype="FACTOR",update=refresh)
     live: BoolProperty(name="Live levels",update=rewire)
@@ -102,6 +104,8 @@ def step_changed(layer, context):
 
 
 class SPP_Layer(bpy.types.PropertyGroup):
+    path_recipe: StringProperty(options={"HIDDEN"})
+    path_input: PointerProperty(type=bpy.types.Image)
     anchor_id: StringProperty()
     marked: BoolProperty(name="Selected",options={"SKIP_SAVE"})
     original_index: IntProperty(default=-1)

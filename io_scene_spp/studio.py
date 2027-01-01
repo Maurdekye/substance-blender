@@ -125,6 +125,10 @@ class SPP_MT_layer(bpy.types.Menu):
         from .ui import button
         layout = self.layout
         layout.operator("spp.add", text="Paint layer", icon="BRUSH_DATA").kind = "PAINT"
+        from . import path_layers
+        layout.operator("spp.path",text="Paint along path",icon="CURVE_BEZCURVE")
+        if material(context) and path_layers.selected(material(context)):
+            layout.operator("spp.path",text="Edit path",icon="GREASEPENCIL").edit = True
         layout.operator("spp.add", text="Material strokes", icon="MATERIAL").kind = "MATERIAL"
         layout.operator("spp.add", text="Fill layer", icon="COLOR").kind = "FILL"
         layout.operator("spp.image_fill", text="Image fill", icon="IMAGE_DATA").edit = False

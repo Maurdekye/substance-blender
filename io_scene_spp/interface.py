@@ -4,7 +4,7 @@ import bpy
 from . import unified
 import numpy as np
 
-from . import region_tool, region_ui, effect_ui, mask_stack, mask_history, pattern_edit, pattern_panel
+from . import path_layers, path_tool, path_ui, region_tool, region_ui, effect_ui, mask_stack, mask_history, pattern_edit, pattern_panel
 from . import pattern_transform, brush_panel
 from . import deck, finishes, folders, graph, sets, stack_tools, studio, targets, tools, workspace
 from .drawkit import (BG, PANEL, RAISED, FIELD, LINE, SUBTLE, MUTED, INK, ACCENT,
@@ -233,6 +233,9 @@ def uvbar(p, context, state, mat):
 
 
 def canvas(p, context, state):
+    if state.get("path"):
+        path_tool.strip(context,p,state["path"])
+        return
     mat = studio.material(context)
     polygon = mat and region_tool.active(context)
     if polygon:
@@ -252,6 +255,7 @@ def canvas(p, context, state):
     active = tools.mode(context)
     all_tools = [(("TOOL",k), name + ("    " + KEYS[k] if enabled and k in KEYS else ""),
                   ICONS[k],k==active) for k,name,_,_ in tools.TOOLS]
+    all_tools.insert(2,(("PATH",),"Paint along path  •  Right-click for settings","path",False))
     all_tools += [(("PICK",),"Pick color    P","sample",False),
                   (("QUICK",),"Edit quick mask    U","mask",context.scene.spp_paint.quick),
                   (("TAB","STENCIL"),"Choose a stencil","stencil",state.get("tab")=="STENCIL")]
@@ -266,7 +270,7 @@ def canvas(p, context, state):
     p.rect(left,top,44,h,fade(PANEL,.985),9)
     y = top+5
     for j,(action,tip,icon,on) in enumerate(all_tools):
-        if j in (4,8):
+        if j in (5,9):
             p.rect(left+9,y+2,26,1,LINE)
             y += 6
         p.button((left+5,y,34,size-1),action,tip,icon,active=on,size=min(20,size*.60))
@@ -338,6 +342,9 @@ def chip(p, layer, key, x, y, size, on, mask=False, live=None):
     if live and live.has_data and live.source in {"GENERATED","FILE"}:
         p.canvas(live,"mask" if mask or live!=img else key,x+3,y+3,size-6)
     image = raw_chip(img)
+    if not mask and key=="color" and layer.stamp and layer.source in {"DECAL","UV_DECAL"}:
+        from . import thumbs
+        image = thumbs.asset_key(layer.stamp) or image
     if not image and not img and key == "color" and layer.finish_detail and layer.finish in finishes.FINISHES:
         image = ("material", layer.finish)
     if image:
@@ -347,6 +354,8 @@ def chip(p, layer, key, x, y, size, on, mask=False, live=None):
         color = srgb(v) if key in {"color","glow"} else (
             tuple(v)+(1.,) if key == "normal" else ((v+1)*.5 if key == "height" else v,)*3+(1.,))
         p.rect(x+3,y+3,size-6,size-6,color,3)
+        if key=="color" and layer.path_recipe:
+            p.icon("path",x+size*.5,y+size*.5,DARK if sum(color[:3])>1.3 else INK,18)
     elif mask:
         p.rect(x+3,y+3,size-6,size-6,INK if img.get("spp_white_mask") else rgb("07090c"),3)
     else:
@@ -608,6 +617,9 @@ def ink(p,context,y,painting,left=15,width=None):
 def controls(p, context, mat, layer, top):
     w, h = p.w, p.h-top-40
     p.rect(0,top,w,h,PANEL)
+    if path_tool.active(context):
+        path_ui.dock(p,context,path_tool.active(context),top)
+        return
     if region_tool.active(context):
         region_ui.controls(p,context,mat,top)
         return
@@ -618,13 +630,17 @@ def controls(p, context, mat, layer, top):
         return
     target = mat.spp_target
     mask = target in {"MASK","EFFECT"}
+    if target=="EFFECT" and path_layers.selected(mat) and h>=145:
+        path_ui.edit_button(p,top+5,w)
+        top += 34
+        h -= 34
     if target=="EFFECT" and not context.scene.spp_paint.quick:
         item = mask_stack.active(layer)
         if item:
             effect_ui.controls(p,context,mat,layer,item,top)
             return
     painting = targets.session(context,mat) and context.mode=="PAINT_TEXTURE" and tools.mode(context)
-    title = ("Quick mask" if context.scene.spp_paint.quick else ROLES.get(target) or
+    title = ("Quick mask" if context.scene.spp_paint.quick else "Path" if path_layers.selected(mat) else ROLES.get(target) or
              ("Folder" if layer.folder else "Decal" if layer.stamp else
               "Paint" if layer.paint else "Fill"))
     prop = "MASK" if mask else "LAYER"
@@ -640,6 +656,9 @@ def controls(p, context, mat, layer, top):
     y += 36
     if h < 112:
         return
+    if path_layers.selected(mat) and target!="EFFECT":
+        path_ui.edit_button(p,y,w)
+        y += 35
     if (target=="MASK" and not context.scene.spp_paint.quick and
             pattern_panel.controls(p,context,mat,layer,layer,y,top+h)):
         return
@@ -940,6 +959,9 @@ def render(p, context, state, kind):
     if kind == deck.DOCK:
         dock(p, context, state)
     elif kind == deck.SHELF:
-        shelf(p, context, state)
+        if state.get("path"):
+            path_ui.shelf(p,context,state["path"])
+        else:
+            shelf(p, context, state)
     else:
         canvas(p, context, state)

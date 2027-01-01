@@ -3,7 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform, brush_panel
+from . import path_tool, region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform, brush_panel
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
 from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
@@ -34,7 +34,16 @@ def draw():
     context = bpy.context
     if context.area and context.area.type in {"VIEW_3D","IMAGE_EDITOR"}:
         sheet_render.refresh(context)
+    editor = path_tool.active(context)
     if not supported(context):
+        if (editor and context.area and context.area.type in brush_panel.CANVAS and
+                context.region and context.region.type=="WINDOW"):
+            r = context.region
+            page = drawkit.Page(r.width,r.height,context.preferences.system.ui_scale,editor.hover)
+            path_tool.strip(context,page,editor)
+            cache = _gpu.setdefault(context.window.as_pointer(),drawkit.Cache())
+            page.paint(cache,r.as_pointer())
+            return
         if (context.window and context.area and context.area.type in brush_panel.CANVAS
                 and context.mode=="PAINT_TEXTURE" and stencil_view.enabled(tip_stack.active(context))):
             cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
@@ -47,7 +56,7 @@ def draw():
         page = drawkit.Page(r.width, r.height, context.preferences.system.ui_scale, data.get("hover"))
         item = state(context).get("carry")
         cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
-        if area in brush_panel.CANVAS and brush_panel.eligible(context):
+        if not editor and area in brush_panel.CANVAS and brush_panel.eligible(context):
             forced = bool(stencil_move.active(context))
             host = state(context).get("stencil_host")
             if forced or not host or host==context.area.as_pointer() or not any(
@@ -58,12 +67,14 @@ def draw():
         shelf_drag.uv(context,item)
         interface.render(page, context, state(context), area)
         page.paint(cache, r.as_pointer())
-        if area in brush_panel.CANVAS:
+        if editor and area in {deck.DOCK,deck.SHELF}:
+            editor.maps[r.as_pointer()] = (page.hits,page.s)
+        if not editor and area in brush_panel.CANVAS:
             brush_panel.draw(page,context,cache)
             stencil_move.draw(page,context,cache)
         if item:
             shelf_drag.badge(context,item,cache)
-        else:
+        elif not editor:
             hint(context,data,page,cache)
         data.update(hits=page.hits, scrolls=page.scrolls, scale=page.s, height=page.pixels,
                     subject=interface.subject(context))
@@ -77,6 +88,7 @@ def draw():
 
 @persistent
 def reset(*_):
+    path_tool.reveal_all()
     stencil_view.reset()
     for fn in _hints.values():
         if bpy.app.timers.is_registered(fn):
@@ -98,6 +110,7 @@ def register():
         shelf_drag.model,(),"WINDOW","POST_VIEW")))
     for space in (bpy.types.SpaceView3D,bpy.types.SpaceNodeEditor,bpy.types.SpaceImageEditor):
         _handles.append((space,space.draw_handler_add(draw,(),"WINDOW","POST_PIXEL")))
+    bpy.app.handlers.save_pre.append(path_tool.reveal_all)
     bpy.app.handlers.load_pre.append(reset)
     bpy.app.handlers.exit_pre.append(reset)
     register_inputs()
@@ -106,6 +119,8 @@ def register():
 def unregister():
     stencil_view.release_all()
     sheet_render.unregister()
+    if path_tool.reveal_all in bpy.app.handlers.save_pre:
+        bpy.app.handlers.save_pre.remove(path_tool.reveal_all)
     if reset in bpy.app.handlers.load_pre:
         bpy.app.handlers.load_pre.remove(reset)
     if reset in bpy.app.handlers.exit_pre:
@@ -319,6 +334,8 @@ def command(context, action, event, hit):
         return brush_panel.action(context,"BR_VALUE",args,event,hit)
     if cmd.startswith("BR_"):
         return brush_panel.action(context,cmd,args,event,hit)
+    if event.type=="RIGHTMOUSE" and cmd=="PATH":
+        return bpy.ops.spp.path_options("INVOKE_DEFAULT")
     if event.type == "RIGHTMOUSE":
         if cmd in {"HANDLE","POSITION","POSITION_CENTER"}:
             return pattern_transform.stop(context)
@@ -474,6 +491,8 @@ def act(context, cmd, args, event, mat, data):
         bpy.ops.spp.texture_set("INVOKE_DEFAULT",True,action=args[0],slot=args[1])
     elif not mat:
         raise ValueError("Open a project or choose Paint selected mesh first")
+    elif cmd=="PATH":
+        bpy.ops.spp.path("INVOKE_DEFAULT",True,edit=bool(args and args[0]=="EDIT"))
     elif cmd == "TOOL":
         bpy.ops.spp.tool(action=args[0])
     elif cmd == "PICK":

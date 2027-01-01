@@ -66,7 +66,7 @@ def sync_cursors(*_):
         for win in wm.windows:
             if win.screen and win.scene:
                 data = interaction._state.get((win.as_pointer(),win.screen.session_uid),{})
-                collection = filling if data.get("polygon") and win.workspace.get(deck.MARK) else other
+                collection = filling if (data.get("path") or (data.get("polygon") and win.workspace.get(deck.MARK))) else other
                 collection.add(win.scene.session_uid)
     for scene in bpy.data.scenes:
         if scene.library:

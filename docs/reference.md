@@ -4,6 +4,10 @@ Start with the [workspace guide](workspace.md) for the studio controls and the [
 
 When upgrading, keep your old scenes. Reimport an `.spp` in a new scene for all new source records. Existing 0.2 scenes can load mesh maps for imported sets through the Mesh Maps panel. Newly placed stamps and supported projected color images rebuilt from the embedded mesh have a stored projector. Reimport and rebuild to unpack original mask actions.
 
+## Paint along path
+
+Choose the third tool in the Painter workspace or use **Paint along path** in the Painter sidebar. The [path guide](paths.md) covers surface points, stroke settings, ribbons, mask steps and the distinction between editable Blender curves and exported pixels.
+
 ## Import destinations
 
 | Choice | Result |

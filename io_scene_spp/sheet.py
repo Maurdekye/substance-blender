@@ -96,6 +96,8 @@ class Stack:
         self.layers = mat.spp_layers
         self.masks = {}
         self.solo = stack_tools.solo_bounds(mat)
+        from . import path_tool
+        self.hidden = path_tool.hidden(mat)
 
     def mask(self,index,parents=()):
         if index in self.masks:
@@ -106,8 +108,8 @@ class Stack:
         value = pattern_edit.preview(layer,layer.mask)
         if not value:
             return WHITE
-        for item in layer.masks:
-            if not item.visible or item.opacity <= 0:
+        for j,item in enumerate(layer.masks):
+            if self.hidden==(index,j) or not item.visible or item.opacity <= 0:
                 continue
             if item.live:
                 source = WHITE
@@ -136,6 +138,8 @@ class Stack:
         if key == "MESH" and mat.spp_mesh_index < len(mat.spp_mesh_maps):
             return mat.spp_mesh_maps[mat.spp_mesh_index].image
         if key == "STROKES" and layer:
+            if self.hidden==(mat.spp_index,-1):
+                return color(0.)
             image = getattr(layer,"cover_"+mat.spp_layer_channel,None) or layer.coverage
             if image:
                 return image
@@ -159,7 +163,7 @@ class Stack:
             layer = self.layers[i]
             prior = below[i] if layer.folder else field
             amount = layer.opacity*getattr(layer,"opacity_"+key)
-            if not amount or not stack_tools.is_visible(layer,i,self.solo):
+            if not amount or self.hidden==(i,-1) or not stack_tools.is_visible(layer,i,self.solo):
                 field = prior
                 continue
             mode = graph.mode(layer,key)

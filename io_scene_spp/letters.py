@@ -121,13 +121,14 @@ def text_brush(value,align,spacing,side):
 
 
 def decal(value,align,spacing,side,color):
-    from . import graph
+    from . import graph, thumbs
     mask = raster(value,side,align,spacing)
     pixels = np.empty((*mask.shape,4),"f")
     pixels[:,:,:3] = color
     pixels[:,:,3] = mask
     image = graph.packed("Text • "+value.splitlines()[0][:40],pixels,color=True,alpha=True)
     image["_spp_user_stamp"] = True
+    thumbs.record_asset(image,pixels)
     image["spp_lettering"] = json.dumps(dict(value=value,align=align,spacing=spacing,
         color=tuple(color)),ensure_ascii=False)
     image.use_fake_user = True

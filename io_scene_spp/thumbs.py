@@ -130,3 +130,53 @@ def layer_chip(layer, key):
     swatch[[0, -1], :, :3] = 85
     swatch[:, [0, -1], :3] = 85
     return _icon(swatch.tobytes())
+
+
+SHELF = 112
+_CARD = "_spp_shelf_image"
+
+
+def fit(rgba,side=SHELF):
+    """Preserve aspect, premultiply before filtering and keep the margin transparent."""
+    h,w = rgba.shape[:2]
+    scale = (side-6)/max(w,h)
+    rows,cols = max(1,round(h*scale)),max(1,round(w*scale))
+    n = 4
+    y = np.minimum(h-1,((np.arange(rows*n)+.5)*h/(rows*n)).astype(int))
+    x = np.minimum(w-1,((np.arange(cols*n)+.5)*w/(cols*n)).astype(int))
+    grid = np.nan_to_num(rgba[y[:,None],x],nan=0,neginf=0,posinf=1).astype("f")
+    np.clip(grid,0.,1.,out=grid)
+    grid[:,:,:3] *= grid[:,:,3:]
+    card = np.zeros((side,side,4),"f")
+    yy,xx = (side-rows)//2,(side-cols)//2
+    card[yy:yy+rows,xx:xx+cols] = grid.reshape(rows,n,cols,n,4).mean(axis=(1,3))
+    return card
+
+
+def record_asset(image,rgba):
+    """Store one small shelf preview only for decals and stencils created here."""
+    if not image.library and min(rgba.shape[:2]):
+        data = np.rint(fit(rgba)*255.).astype("u1").tobytes()
+        image[_CARD] = base64.b64encode(data).decode("ascii")
+
+
+def asset_key(image):
+    from . import drawkit
+    if not image:
+        return
+    if _CARD in image:
+        return ("graphic",(image.name,image.session_uid))
+    return drawkit.raw_chip(image)
+
+
+def graphic(name,uid):
+    image = bpy.data.images.get((name,None))
+    if image and image.session_uid==uid:
+        raw = image.get(_CARD)
+        try:
+            if isinstance(raw,str) and len(raw)<=4*((SHELF*SHELF*4+2)//3):
+                sample = base64.b64decode(raw,validate=True)
+                return np.frombuffer(sample,np.uint8).reshape(SHELF,SHELF,4).astype("f")/255.
+        except ValueError:
+            pass
+    return np.zeros((SHELF,SHELF,4),"f")

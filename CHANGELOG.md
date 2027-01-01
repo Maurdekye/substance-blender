@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.22.0
+
+- Paint along an editable path on a model or in its UV view. Choose a line, stitching, zipper, braid, scallop, text, decal or drawing tip. Work across UV seams, mirror the stroke, adjust handles, vary pressure and change styles on the canvas.
+- Save a path as a layer or mask step. Reopen it from a .blend. A revision keeps any hand-painted changes as a separate version. Project copies export supported image data. Native Painter curves are outside this format writer.
+- Use tiled GPU rendering for larger strokes when available and a CPU renderer for background tests and small features. Keep thin lines visible with additional sampling. Preserve the aspect ratio of shelf graphics.
+- Add interactive 3D and UV tests, CPU and GPU comparisons and a project test that draws a path on each texture set before exporting and reimporting.
+
 ## 0.21.0
 
 - Filter the Brushes shelf by name or origin. Choose from 44 original tips including fur, lashes, freckles, braids, stitching and hardware.

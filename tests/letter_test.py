@@ -8,7 +8,7 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import io_scene_spp as addon
-from io_scene_spp import letters, palette, projection, tip_stack, workspace
+from io_scene_spp import letters, thumbs, palette, projection, tip_stack, workspace
 
 addon.register()
 ctx = bpy.context
@@ -20,6 +20,14 @@ def check(name):
     assert im.packed_file and pixels[:,:,3].max()>.99 and pixels[:,:,3].min()==0
     assert im.size[0]>im.size[1] and im.size[0]<=512
     assert letters.values(im)["value"]=="Pilot 86\nWings"
+    key = thumbs.asset_key(im)
+    assert key[0]=="graphic"
+    preview = thumbs.graphic(*key[1])
+    rows,cols = np.where(preview[:,:,3]>.2)
+    rr,cc = np.where(pixels[:,:,3]>.2)
+    assert abs(np.ptp(cols)/np.ptp(rows)-np.ptp(cc)/np.ptp(rr))<.08
+    assert not np.any(preview[:2]) and not np.any(preview[-2:])
+    assert np.all(preview[:,:,:3]<=preview[:,:,3:])
     return pixels
 
 

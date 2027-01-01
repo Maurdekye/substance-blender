@@ -267,7 +267,9 @@ class SPP_OT_image(bpy.types.Operator,ImportHelper):
             image["_spp_user_stamp"]=True
             if image.size[0]*image.size[1]<=2048**2:
                 from . import thumbs
-                thumbs.record(image,rgba(image))
+                pixels = rgba(image)
+                thumbs.record(image,pixels)
+                thumbs.record_asset(image,pixels)
             mat.spp_stamp=image
             return {"FINISHED"}
         except Exception as exc:
