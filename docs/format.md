@@ -22,6 +22,22 @@ The importer records numeric instructions for selected fill and paint actions. O
 
 For common procedural sources the add-on reads exposed numeric parameters and builds its own approximations. [SubCraft’s procedural notes](https://github.com/Aalzard/subcraft/blob/main/docs/spp-procedurals.md) also describe parameter storage and the uncertainty around numeric blend identifiers. Adobe documents [Painter blending modes](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/blending-modes) and [layer stack operations](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/layerstack-module/navigation). The file format’s numeric values were not established from those APIs. Many saved effects and per-channel blending modes have no equivalent in this importer. Lighting filters, anchor dependencies, triplanar sampling, grid deformation and exact layer isolation are incomplete or omitted.
 
+## Validation for v0.12.0
+
+The same 67-map comparison at 256 px reproduced the [0.11 measurements](#measured-differences). The parser and resize changes were checked separately against the previous code on six distinct project copies and a public sample. Parsed documents, 234 serialized mask records and 73 decoded channel images matched. Downsampling to the 1024 px cap gave identical pixels where resizing was necessary. On one large local project, opening with polygon recovery and a 1024 px cap took about 12 seconds to reach Texture Paint, down from about 16 seconds on the same machine. These are individual runs. Blender can still pause while importing.
+
+The release ZIP ran 40 focused background tests in Blender 5.1.2 for Windows, plus five suites using private project copies. The graphical test used Blender’s simulated window events on a generated UV sphere. It checked pixel changes from 3D and 2D painting, matching paint and mask pixels through four undo and redo steps, local brushes, a movable stencil and a placed decal. Additional graphical checks covered laptop-sized controls, set scrolling, import and cancellation, local view, view transitions, projection previews, returning to the same mask after reopening a saved file, and shortcut persistence.
+
+The controls use Blender draw handlers inside the dedicated workspace. The dock and shelf occupy two node editor areas. Keep the add-on enabled to display them. Blender may log missing editor types if it is disabled while this layout is open. The standard workspace and the material data stay in the scene. Live projected artwork is a guide. Final placement runs a separate UV rasterizer with occlusion checks. The outline remains available when the preview shader cannot run. Physical tablets, customized input maps, operating system file drops, other GPU backends and the installation dialog remain unverified.
+
+### Repeating the graphical check
+
+Run this only in a dedicated test process from the repository root. It opens a new factory-startup Blender window, sends simulated events within that window and quits the test process. Leave the test window alone. Look for `PASS GUI` in its output. The other tests use [background mode](../README.md#develop-and-test).
+
+```text
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
+```
+
 ## Validation for v0.11.0
 
 The release ZIP ran 37 focused tests in Blender 5.1.2 on Windows. Additional tests used local project copies. A graphical test checked the material shelf on an original jacket and switched between a saved material and a reconstructed set on an imported multi-material object.

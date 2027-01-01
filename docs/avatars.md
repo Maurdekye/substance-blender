@@ -2,6 +2,17 @@
 
 For the dedicated Painter workspace, see [workspace and shortcuts](workspace.md). These examples use the **3D Viewport → N → Painter** sidebar in Blender 5.1. Start in Object Mode, use Material Preview, and save to a new `.blend`. The add-on reads a trusted copy of the project locally. For installation and a feature reference see the [main guide](../README.md).
 
+## Quick start in the Painter workspace
+
+Choose **Painter** above the viewport, then **Open .spp** or **Paint selected mesh**. On an imported saved-map project, choose a texture set on the right and try one of these edits.
+
+- **Paint a seam** by choosing **Brushes → Stitch**, then dragging on the model. Adjust Size and Spacing at the top.
+- **Add a patch** by clicking an image under **Decals**, moving onto the sleeve, scrolling for size and clicking once. Use **Reposition as copy** to try another location.
+- **Paint through a shape** by selecting a mask thumbnail, clicking **Reveal**, then choosing the shape under **Stencils**. Hold S and middle-drag to move it.
+- **Inspect original layers** by clicking **Saved maps** in the stack. Rebuild at 512 px for a quick comparison.
+
+For the native controls in the walkthrough below, use the original Blender workspace or **Painter → Classic controls**.
+
 ## Choose the right starting point
 
 | Goal | Start here |

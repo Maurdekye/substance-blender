@@ -201,6 +201,11 @@ class SPP_MT_project(bpy.types.Menu):
             layout.operator("spp.texture_set", text="Check UVs", icon="UV").action = "CHECK"
             layout.operator("spp.bake_snapshot", icon="RENDER_STILL")
         layout.separator()
+        from . import deck
+        if deck.active(context):
+            layout.operator("spp.workspace", text="Classic controls", icon="PROPERTIES").view = "CLASSIC"
+        else:
+            layout.operator("spp.workspace", text="Painter studio", icon="BRUSH_DATA").view = "OPEN"
         layout.operator("spp.workspace", text="New Painter workspace", icon="WORKSPACE").view = "NEW"
 
 

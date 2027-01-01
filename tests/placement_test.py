@@ -24,6 +24,8 @@ with bpy.context.temp_override(area=area,region=region):
     class TestPlacement:
         modal=projection.SPP_OT_project.modal
         def cancel(self,context):
+            raise AssertionError("Unexpected cancellation")
+        def finish(self,context):
             self.ended=True
         def report(self,level,message):
             print(level,message,flush=True)
@@ -31,19 +33,41 @@ with bpy.context.temp_override(area=area,region=region):
         op=TestPlacement()
         op.obj=obj
         op.mat=mat
+        op.slot=obj.active_material_index
+        op.index=mat.spp_index
+        op.edit=False
+        op.image=mat.spp_stamp
+        op.width=mat.spp_width
+        op.depth=mat.spp_depth
         op.area=area
         op.mode=mode
         op.factor=1
         op.angle=0
         op.region=region
         op.view=area.spaces.active.region_3d
-        args=dict(shift=False,value='PRESS',mouse_x=region.x+region.width//2,
+        args=dict(shift=False,ctrl=False,value='PRESS',mouse_x=region.x+region.width//2,
                   mouse_y=region.y+region.height//2)
         assert op.modal(bpy.context,SimpleNamespace(type="WHEELUPMOUSE",**args))=={"RUNNING_MODAL"}
         assert len(op.outline)==5 and op.factor>1
+        initial=op.factor
+        assert op.modal(bpy.context,SimpleNamespace(type="WHEELDOWNMOUSE",
+                        **{**args, "shift":True}))=={"RUNNING_MODAL"}
+        assert op.angle<0 and op.factor==initial
+        assert op.modal(bpy.context,SimpleNamespace(type="WHEELUPMOUSE",
+                        **{**args,"ctrl":True}))=={"RUNNING_MODAL"}
+        assert op.depth>mat.spp_depth and op.frame is not None
         assert op.modal(bpy.context,SimpleNamespace(type="LEFTMOUSE",**args))=={"FINISHED"}
         assert op.ended
         print(mode,op.outline)
-    assert graph.selected(mat).mask
+    assert graph.selected(mat).mask and mat.spp_target=="CONTENT"
+    from io_scene_spp import projectors
+    layer=graph.selected(mat)
+    old_paint,old_mask=layer.paint,layer.mask
+    frame=tuple((np.asarray(layer.placement[:3]),np.asarray(layer.placement[3:]).reshape(3,3)))
+    projectors.reposition(mat,0,0,obj.data,frame)
+    assert not mat.spp_layers[1].visible and mat.spp_layers[0].visible
+    assert mat.spp_layers[1].mask==old_mask and mat.spp_layers[1].paint==old_paint
+    assert mat.spp_layers[0].paint!=old_paint and mat.spp_layers[0].mask!=old_mask
+    assert mat.spp_layers[0].stamp==mat.spp_stamp
     print("PASS viewport ray cast, placement, scaling, stencil")
 addon.unregister()

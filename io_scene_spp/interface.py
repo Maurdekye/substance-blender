@@ -1,0 +1,710 @@
+"""Responsive controls for the dedicated Painter canvas, layer stack and shelf."""
+import bpy
+import numpy as np
+
+from . import deck, finishes, folders, graph, sets, stack_tools, studio, targets, tools, workspace
+from .drawkit import (BG, PANEL, RAISED, FIELD, LINE, SUBTLE, MUTED, INK, ACCENT,
+                      ACTIVE, HOVER, ALERT, DARK, rgb, fade, srgb, raw_chip)
+
+
+CHANNELS = {key: label for key, label, *_ in graph.CHANNEL_INFO}
+NAMES = {"LIT": "Material", "MESH": "Mesh map", "STROKES": "Coverage", **CHANNELS}
+ROLES = {"MASK": "Mask", "STROKES": "Material strokes", "CHANNEL": "Channel strokes", "EFFECT": "Mask paint"}
+ICONS = {"PAINT":"brush", "ERASE":"erase", "PROJECT":"project", "POLYGON":"polygon",
+         "SMEAR":"smear", "CLONE":"clone", "BLUR":"blur", "BUCKET":"fill"}
+KEYS = {"PAINT":"1", "ERASE":"2", "PROJECT":"3", "POLYGON":"4", "SMEAR":"5", "CLONE":"6"}
+SHELVES = (("SURFACE","Materials"), ("BRUSH","Brushes"), ("STENCIL","Stencils"), ("IMAGE","Decals"))
+MODES = (("FILL","Fill"), ("PAINT","Brush"), ("REPLACE","Replace"))
+
+
+def subject(context):
+    mat = studio.material(context)
+    layer = graph.selected(mat) if mat else None
+    return (context.screen.session_uid,
+            context.active_object.session_uid if context.active_object else 0,
+            mat.session_uid if mat else 0, len(mat.spp_layers) if mat else 0,
+            mat.spp_index if mat else -1, layer.as_pointer() if layer else 0)
+
+
+def brush_prop(context, name):
+    paint = context.tool_settings.image_paint
+    prefs = paint.unified_paint_settings
+    prop = "color" if name == "secondary_color" else name
+    use = getattr(prefs, "use_unified_" + prop, False)
+    return prefs if use else paint.brush
+
+
+def paint_color(context):
+    owner = brush_prop(context, "color")
+    return tuple(owner.color) + (1.,) if owner else INK
+
+
+def value_label(val, units="%"):
+    if units == "%":
+        return f"{round(val*100)}%"
+    if units == "x":
+        return f"{val:.2f}×"
+    return f"{round(val)}{units}"
+
+
+def bar(p, x, y, w, name, val, prop, units="%", fraction=None, height=27, color=ACCENT):
+    if w < 36:
+        return
+    f = val if fraction is None else fraction
+    hover = p.hit((x,y,w,height), ("SLIDE",prop), f"{name}    Drag to adjust  •  Shift for precision")
+    p.rect(x, y, w, height, HOVER if hover else FIELD, 4)
+    level = round(max(0.,min(1.,f))*(w-2))
+    if level:
+        p.rect(x+1, y+1, level, height-2, fade(color,.13 if hover else .065), 3)
+    p.rect(x+3, y+height-2, max(0,level-4), 1, fade(color,.88 if hover else .64), .5)
+    if w >= 78:
+        p.text(x+8,y+height/2, name, MUTED, 12, w-56)
+    p.text(x+w-8,y+height/2, value_label(val,units), INK, 12, min(w-10,55), "RIGHT")
+
+
+def select(p, x, y, w, action, title, tip, icon="", active=False, height=27):
+    if w < 35:
+        return
+    hover = p.hit((x,y,w,height), action, tip)
+    p.rect(x, y, w, height, HOVER if hover else ACTIVE if active else FIELD, 5)
+    color = ACCENT if active else INK if hover else MUTED
+    if icon and w >= 88:
+        p.icon(icon,x+16,y+height*.5,color,16)
+        offset = 30
+    else:
+        offset = 9
+    p.text(x+offset,y+height*.5,title,color,12,w-offset-22)
+    p.icon("down",x+w-12,y+height*.5,color,13)
+
+
+def segments(p, x, y, w, items, current, prefix, height=28):
+    p.rect(x,y,w,height,FIELD,6)
+    cell = (w-4)/len(items)
+    for i, (key,label) in enumerate(items):
+        active = key == current
+        p.button((x+2+cell*i,y+2,cell,height-4),(prefix,key),label,label=label,
+                 bg=HOVER if active else None, fg=INK if active else MUTED)
+
+
+def swatch_button(p, box, action, color, tip):
+    x, y, w, h = box
+    hover = p.hit(box, action, tip)
+    p.rect(x,y,w,h,ACCENT if hover else LINE,5)
+    p.rect(x+1,y+1,w-2,h-2,color,4)
+
+
+def viewbar(p, context, mat):
+    w = p.w
+    image = context.area.type == "IMAGE_EDITOR"
+    both = sum(a.type in {"VIEW_3D","IMAGE_EDITOR"} for a in context.screen.areas) > 1
+    here = "SPLIT" if both else "IMAGE" if image else "MODEL"
+    p.hit((0,0,w,44))
+    p.rect(0,0,w,44,PANEL)
+    p.rect(0,43,w,1,BG)
+    settings = context.tool_settings.image_paint
+    painting = bool(mat and context.mode == "PAINT_TEXTURE" and settings.canvas and settings.brush)
+    if w < 190:
+        p.button((10,7,w-20,29),("POP","VIEW"),"View options","split","Views")
+        return
+    start = 13
+    if both and image:
+        p.icon("grid",22,22,MUTED,17)
+        p.text(39,22,"2D",INK,13,25)
+        start = 74
+        if w > 365:
+            sp = context.space_data
+            p.button((68,8,74,28), "UV", "Toggle UV wireframe", "polygon","UVs",
+                     active=sp.overlay.show_overlays and sp.uv_editor.show_uv)
+            start = 152
+    elif painting:
+        swatch_button(p,(start,9,32,26),("POP","COLOR"),paint_color(context),"Brush color")
+        start += 40
+    else:
+        p.icon("box",23,22,MUTED,18)
+        p.text(41,22,context.active_object.name if context.active_object else "3D view",INK,13,min(214,w*.23))
+        start = min(214,w*.23)+54
+
+    right = w - 11
+    view_w = 141 if w > 360 else 102
+    if right-start >= view_w+40:
+        right -= 32
+        p.button((right,7,31,29),("FRAME",),"Frame the model and image    F","fit", size=18)
+        right -= view_w+6
+        segments(p,right,7,view_w,(("MODEL","3D"),("SPLIT","Split"),("IMAGE","2D")),here,"VIEW",30)
+    else:
+        right -= 40
+        p.button((right,7,34,29),("POP","VIEW"),"Switch views","split")
+    if mat and (right-start > 345 or (not painting and right-start > 140)):
+        right -= 144
+        select(p,right,7,132,("POP","DISPLAY"),"Mask" if mat.spp_preview else
+               NAMES.get(mat.spp_display_channel,"Material"),"Preview channel   C   •   Material   M",
+               "sphere",mat.spp_preview or mat.spp_display_channel != "LIT",30)
+
+    if both and image:
+        label = context.space_data.image.name if context.space_data.image else "Select a paint target"
+        p.text(start,22,label,MUTED,12,right-start-8)
+    elif painting:
+        size = brush_prop(context, "size").size
+        strength = brush_prop(context, "strength").strength
+        spacing = settings.brush.spacing
+        fields = [("Size",size,"size"," px",size/300),("Flow",strength,"strength","%",strength),
+                  ("Spacing",spacing*.01,"spacing","%",spacing/100)]
+        count = min(3, max(0,int((right-start-36)/111)))
+        width = min(141, (right-start-36)/max(1,count))
+        for name,val,prop,unit,f in fields[:count]:
+            bar(p,start,8,width-7,name,val,prop,unit,f,28)
+            start += width
+        for action,tip,icon,on in ((("POP","BRUSH"),"Brush settings    Right-click","adjust",False),
+                                   (("TOOL","MIRROR"),"Mirror across X    L","mirror",settings.use_symmetry_x)):
+            if start+33 <= right:
+                p.button((start,7,31,30),action,tip,icon,active=on,size=18)
+                start += 35
+    elif mat:
+        if right-start >= 118:
+            p.button((start,7,107,30),("TOOL","PAINT"),"Paint on a new layer or resume the current target",
+                     "brush","Paint",bg=RAISED)
+            start += 118
+        if right-start >= 180:
+            p.text(start,22,mat.spp_set,MUTED,12,right-start-10)
+
+
+def canvas(p, context, state):
+    mat = studio.material(context)
+    viewbar(p,context,mat)
+    if not mat or p.h < 172:
+        return
+    if context.area.type == "IMAGE_EDITOR" and workspace.viewport(context):
+        return
+    enabled = context.window_manager.spp_keys
+    active = tools.mode(context)
+    all_tools = [(("TOOL",k), name + ("    " + KEYS[k] if enabled and k in KEYS else ""),
+                  ICONS[k],k==active) for k,name,_,_ in tools.TOOLS]
+    all_tools += [(("PICK",),"Pick color    P","sample",False),
+                  (("QUICK",),"Edit quick mask    U","mask",context.scene.spp_paint.quick),
+                  (("TAB","STENCIL"),"Choose a stencil","stencil",state.get("tab")=="STENCIL")]
+    size = min(36, max(25,(p.h-144)/len(all_tools)))
+    if p.h < 425:
+        count = max(1,int((p.h-120)/size)-1)
+        all_tools = all_tools[:count]+[(("POP","BRUSH"),"More tools","more",False)]
+    top, left = 61, 15
+    h = 10 + size*len(all_tools) + 12
+    p.hit((left,top,44,h))
+    p.rect(left-1,top+2,46,h+1,fade(BG,.35),10)
+    p.rect(left,top,44,h,fade(PANEL,.985),9)
+    y = top+5
+    for j,(action,tip,icon,on) in enumerate(all_tools):
+        if j in (4,8):
+            p.rect(left+9,y+2,26,1,LINE)
+            y += 6
+        p.button((left+5,y,34,size-1),action,tip,icon,active=on,size=min(20,size*.60))
+        if on:
+            p.rect(left,y+8,2,size-16,ACCENT,1)
+        y += size
+
+    if p.w > 300 and p.h > 250:
+        if mat.spp_preview or mat.spp_display_channel != "LIT":
+            p.button((15,p.h-45,152,29),("TOOL","MATERIAL"),"Return to material    M",
+                     "sphere","Show material",bg=PANEL,fg=ACCENT)
+        elif context.mode == "PAINT_TEXTURE" and targets.session(context,mat) and graph.selected(mat):
+            layer = graph.selected(mat)
+            role = "Quick mask" if context.scene.spp_paint.quick else ROLES.get(
+                mat.spp_target,CHANNELS.get(mat.spp_layer_channel,"Paint"))
+            w = min(270,p.w-35,86+len(role + layer.name)*6.4)
+            box = (15,p.h-45,w,29)
+            hov = p.hit(box,("END",),"Finish painting and return to Object Mode")
+            p.rect(*box,HOVER if hov else fade(PANEL,.96),7)
+            p.dot(30,p.h-30,3.3,ACCENT)
+            p.text(42,p.h-30,"Done painting" if hov else role + "   /   "+layer.name,
+                   INK if hov else MUTED,12,w-54)
+            p.icon("check",w-1,p.h-30,ACCENT,15)
+
+
+def window(state, key, items, count, selected=None, changed=None):
+    """Keep the selection in view on change while allowing manual scrolling."""
+    count = max(1,count)
+    total = len(items)
+    start = state.get(key,0)
+    if selected is not None and state.get(key+"_selected") != changed:
+        if selected < start:
+            start = selected
+        elif selected >= start+count:
+            start = selected-count+1
+        state[key+"_selected"] = changed
+    start = state[key] = min(max(0,start),max(0,total-count))
+    return start, items[start:start+count]
+
+
+def scrollbar(p, x, y, height, total, first, count, key):
+    if total <= count:
+        return
+    h = min(height, max(14,height*count/total))
+    yy = y+(height-h)*first/(total-count)
+    hover = p.hit((x-6,y,11,height),("SCROLL",key,y,height,h,total-count),"Scroll")
+    p.rect(x-2,y,3,height,FIELD,1.5)
+    p.rect(x-2,yy,3,h,MUTED if hover else LINE,1.5)
+
+
+def chip(p, layer, key, x, y, size, on, mask=False):
+    frame = ACCENT if on else ALERT if mask and not layer.use_mask else LINE
+    p.rect(x,y,size,size,frame,5)
+    gap = 2 if on else 1
+    p.rect(x+gap,y+gap,size-2*gap,size-2*gap,BG,4)
+    img = layer.mask if mask else layer.paint if key == "color" else getattr(layer,"map_"+key)
+    enabled = mask or getattr(layer,"use_"+key)
+    if not mask and layer.folder:
+        p.icon("folder",x+size*.5,y+size*.5,ACCENT if on else MUTED,18)
+        return
+    if not enabled:
+        p.dot(x+size*.5,y+size*.5,2.5,SUBTLE)
+        return
+    image = raw_chip(img)
+    if not image and not img and key == "color" and layer.finish_detail and layer.finish in finishes.FINISHES:
+        image = ("material", layer.finish)
+    if image:
+        p.image(image,x+3,y+3,size-6,size-6)
+    elif not img:
+        v = getattr(layer,key)
+        color = srgb(v) if key in {"color","glow"} else (
+            tuple(v)+(1.,) if key == "normal" else ((v+1)*.5 if key == "height" else v,)*3+(1.,))
+        p.rect(x+3,y+3,size-6,size-6,color,3)
+    elif mask:
+        p.rect(x+3,y+3,size-6,size-6,INK if img.get("spp_white_mask") else rgb("07090c"),3)
+    else:
+        p.icon("brush",x+size*.5,y+size*.5,MUTED,16)
+    if mask and not layer.use_mask:
+        p.icon("close",x+size*.5,y+size*.5,ALERT,19)
+
+
+def project_row(p, context):
+    w = p.w
+    p.rect(0,0,w,47,PANEL)
+    if w >= 299:
+        p.button((9,8,109,31),("MENU","project"),"Project menu and workspace settings",
+                 "layers","Painter",size=20,text_size=15,fg=ACCENT)
+        p.icon("down",116,24,MUTED,13)
+    else:
+        p.button((8,8,30,31),("MENU","project"),"Project menu","layers",fg=ACCENT)
+    if w > 192:
+        p.button((w-181,8,31,31),"OPEN","Open a Painter project","open",size=18)
+        p.button((w-147,8,31,31),"SAVE","Save as a Blender file","save",size=17)
+    if w > 148:
+        p.button((w-108,8,95,31),("TOOL","EXPORT"),"Export texture maps    Ctrl Shift E",
+                 "export","Export",accent=True,size=16,text_size=13)
+    p.rect(0,46,w,1,BG)
+
+
+def texture_sets(p,context,state,obj):
+    w = p.w
+    count = len(obj.material_slots)
+    idx = obj.active_material_index
+    hidden, solo = sets.state(obj)
+    open_list = obj.spp_show_sets
+    p.rect(0,47,w,39,PANEL)
+    p.button((8,52,24,28),"SETS","Collapse or expand texture sets","down" if open_list else "right",size=14)
+    p.hit((32,50,w-142,31),"SETS","Collapse or expand texture sets")
+    current = obj.active_material
+    title = "Texture sets" if open_list else ((current.spp_set or current.name) if current else obj.name)
+    p.text(36,66,title,INK,14,w-149)
+    if open_list and w > 249:
+        p.text(129,66,str(count),SUBTLE,12,35)
+    p.button((w-100,52,27,27),("SET","SOLO",idx),"Isolate this texture set    Alt Q","solo",active=solo>=0)
+    p.button((w-71,52,27,27),("SET","ALL",idx),"Show all texture sets","eye",active=bool(hidden))
+    p.button((w-41,52,27,27),("POP","MAPS"),"Resolution, mesh maps and assignments","adjust")
+    if not open_list:
+        return 89
+    rows = int(min(5, max(1,(p.h-537)//73)))
+    step = 29
+    first, visible = window(state,"sets",range(count),rows,idx,(obj.session_uid,idx))
+    top = 86
+    height = len(visible)*step
+    p.scroll((0,top,w,height),"sets",first,count,rows)
+    p.rect(0,top,w,height+7,PANEL)
+    for j,slot in enumerate(visible):
+        y = top+j*step
+        mat = obj.material_slots[slot].material
+        active = slot == idx
+        name = mat.spp_set if mat and mat.spp_ready and mat.spp_set else mat.name if mat else "Empty slot"
+        on = slot==solo if solo>=0 else slot not in hidden
+        hover = p.hit((10,y,w-21,step-1),("SET","SELECT",slot),name+"    Select texture set")
+        if hover or active:
+            p.rect(10,y,w-21,step-1,HOVER if hover else ACTIVE,5)
+        p.button((12,y,28,step-1),("SET","VISIBLE",slot),"Visibility   •   Alt-click to isolate",
+                 "eye" if on else "hidden",size=15,fg=MUTED if on else SUBTLE)
+        col = ACCENT if active else INK if on else SUBTLE
+        p.icon("box",54,y+14,col,15)
+        p.text(70,y+14,name,col,13,w-147)
+        if mat and slot in obj.get("_spp_bad_uv",()):
+            p.text(w-23,y+14,"UVs?",ALERT,11,45,"RIGHT")
+        elif mat and mat.spp_ready:
+            p.text(w-23,y+14,mat.spp_size,ACCENT if active else SUBTLE,11,45,"RIGHT")
+        else:
+            p.text(w-23,y+14,"Set up",MUTED,11,48,"RIGHT")
+    scrollbar(p,w-6,top,height,count,first,rows,"sets")
+    return top+height+10
+
+
+def stack_header(p,ctx,mat,layer,y):
+    w = p.w
+    p.rect(0,y,w,80,PANEL)
+    p.text(15,y+21,"Layers",INK,15,62)
+    buttons = [(("ADD","PAINT"),"New paint layer","brush"), (("ADD","FILL"),"New fill layer","fill"),
+               (("ADD","FOLDER"),"New folder","folder"),
+               (("MENU","mask") if layer and layer.mask else ("ADD","BLACK"),"Mask options" if layer and layer.mask
+                else "Add black mask  •  Right-click for options","mask"),
+               (("STACK","DUPLICATE"),"Duplicate selection    Ctrl D","duplicate"),
+               (("STACK","DELETE"),"Remove selected layers","trash"),
+               (("MENU","layer"),"More layer actions","more")]
+    if w < 279:
+        buttons = buttons[:2]+buttons[3:4]+buttons[-1:]
+    if not layer:
+        buttons = buttons[:3]+buttons[-1:]
+    cell = max(22,min(32,(w-90)/len(buttons)))
+    for i,(action,tip,icon) in enumerate(buttons):
+        p.button((w-10-cell*(len(buttons)-i),y+6,cell-1,30),action,tip,icon,size=17)
+    k = mat.spp_layer_channel
+    cx = int((w-36)*.323)
+    select(p,13,y+43,cx,("POP","CHANNEL"),CHANNELS.get(k,"Base Color"),"Select layer channel")
+    if layer:
+        ident = "blend" if k == "color" else "blend_"+k
+        if not (layer.folder and k=="normal") and hasattr(layer,ident):
+            mode = layer.bl_rna.properties[ident].enum_items.get(getattr(layer,ident))
+            select(p,18+cx,y+43,cx,("POP","BLEND"),mode.name if mode else "Blend","Blend mode")
+        value = getattr(layer,"opacity_"+k)
+        bar(p,23+cx*2,y+43,w-36-cx*2,"Opacity",value,"opacity_"+k)
+    else:
+        p.button((19+cx,y+43,w-32-cx,27),("ADD","PAINT"),"Add your first paint layer","brush","Start painting",bg=RAISED)
+    return y+80
+
+
+def layers(p,ctx,state,mat,top,limit):
+    w = p.w
+    h = limit-top
+    p.rect(0,top,w,h,BG)
+    visible = [i for i,on in enumerate(folders.visibility(mat.spp_layers)) if on]
+    count = len(visible)
+    if count == 0:
+        p.text(w/2,top+29,"Ready to paint",INK,15,w-40,"CENTER")
+        if h>75:
+            p.text(w/2,top+52,"Add a layer or choose a material below.",MUTED,12,w-30,"CENTER")
+        if h>115 and mat.spp_source:
+            p.button((19,top+76,w-38,30),("POP","SOURCE"),"Reconstruct original editable layers",
+                     "layers","Rebuild original layers",bg=RAISED)
+        return
+    source = (mat.spp_source and h >= 121 and w >= 246
+              and not any(layer.source == "REBUILD" for layer in mat.spp_layers))
+    if source:
+        h -= 44
+    idx = mat.spp_index
+    selected = visible.index(idx) if idx in visible else 0
+    step = 40 if h>172 else 34
+    rows = max(1,int((h-8)/step))
+    first, entries = window(state,"layers",visible,rows,selected,(mat.session_uid,idx,count))
+    p.scroll((0,top,w,h),"layers",first,count,rows)
+    key = mat.spp_layer_channel
+    solo = stack_tools.solo_bounds(mat)
+    for j,i in enumerate(entries):
+        layer = mat.spp_layers[i]
+        y = top+4+j*step
+        mid = y+(step-2)/2
+        selected = i == idx
+        on = stack_tools.is_visible(layer,i,solo)
+        mask = selected and mat.spp_target in {"MASK","EFFECT"}
+        hover = p.hit((8,y,w-17,step-2),("ROW",i),layer.name+"   •   Double-click to rename")
+        if selected or hover or layer.marked:
+            p.rect(8,y,w-18,step-2,ACTIVE if selected else HOVER if hover else RAISED,5)
+        if selected:
+            p.rect(8,y+5,2,step-12,ACCENT,1)
+        eye = "solo" if solo and solo[0] == i else "eye" if on else "hidden"
+        p.button((12,mid-13,26,26),("EYE",i),"Visibility   •   Alt-click to isolate",eye,
+                 fg=MUTED if on else SUBTLE, size=16)
+        x = 42 + min(6,layer.depth)*10
+        if layer.folder:
+            p.button((x-3,mid-13,17,26),("FOLD",i),"Expand or collapse folder",
+                     "right" if layer.folded else "down",size=14)
+            x += 16
+        side = min(30,step-6)
+        chip(p,layer,key,x,mid-side/2,side,selected and not mask)
+        p.hit((x-1,mid-step/2,side+3,step),("TARGET",i,"CONTENT"),"Select layer contents")
+        x += side+5
+        if layer.mask:
+            chip(p,layer,key,x,mid-side/2,side,mask,True)
+            p.hit((x-1,mid-step/2,side+3,step),("TARGET",i,"MASK"),
+                  "Paint mask   •   Alt to isolate   •   Shift to disable")
+            x += side+5
+        x += 4
+        right = w-20
+        if layer.marked:
+            p.icon("check",right-6,mid,ACCENT,14)
+            right -= 20
+        if layer.opacity < .999:
+            p.text(right,mid,value_label(layer.opacity),SUBTLE if not selected else MUTED,11,45,"RIGHT")
+            right -= 42
+        if layer.masks or layer.adjust:
+            p.text(right,mid,"fx",ACCENT if selected else SUBTLE,12,18,"RIGHT")
+            right -= 23
+        p.text(x,mid,layer.name,INK if selected or on else SUBTLE,13,right-x)
+    scrollbar(p,w-6,top+6,h-12,count,first,rows,"layers")
+    if source:
+        y = top+6+len(entries)*step
+        n = len(mat.spp_source)
+        box = (9,y,w-20,38)
+        hover = p.hit(box,("POP","SOURCE"),"Inspect or rebuild the original stack as editable layers")
+        p.rect(*box,HOVER if hover else PANEL,5)
+        p.icon("layers",26,y+19,MUTED,16)
+        img = raw_chip(graph.get_image(mat,1))
+        if img:
+            p.image(img,44,y+7,24,24)
+        left = 77 if img else 43
+        p.text(left,y+19,"Saved maps" if img else "Project source",MUTED,13,w-left-111)
+        p.text(w-38,y+19,f"{n} layer" if n==1 else f"{n} layers",ACCENT,12,70,"RIGHT")
+        p.icon("right",w-25,y+19,ACCENT,14)
+
+
+def controls(p, context, mat, layer, top):
+    w, h = p.w, p.h-top
+    p.rect(0,top,w,h,PANEL)
+    if not layer:
+        p.text(17,top+23,"Project",INK,15,w-45)
+        p.button((15,top+48,w-30,32),("POP","SOURCE"),"Imported layers and source images",
+                 "layers","Original layers",bg=RAISED)
+        return
+    target = mat.spp_target
+    mask = target in {"MASK","EFFECT"}
+    painting = targets.session(context,mat) and context.mode=="PAINT_TEXTURE" and tools.mode(context)
+    title = ("Quick mask" if context.scene.spp_paint.quick else ROLES.get(target) or
+             ("Folder" if layer.folder else "Decal" if layer.stamp else
+              "Paint" if layer.paint else "Fill"))
+    prop = "MASK" if mask else "LAYER"
+    p.text(15,top+22,title,INK,15,w*.41)
+    if w>240:
+        p.button((w-157,top+8,27,27),("EDIT","UP"),"Move layer up","up",size=16)
+        p.button((w-130,top+8,27,27),("EDIT","DOWN"),"Move layer down","down",size=16)
+        p.button((w-101,top+8,27,27),("POP","NAME"),"Rename layer","pen",size=15)
+    p.button((w-70,top+8,55,27),("POP",prop),"All "+prop.lower()+" settings",label="More",bg=RAISED)
+    y = top+47
+    pad, col = 15, (w-38)/2
+    bar(p,pad,y,w-30,"Layer opacity",layer.opacity,"opacity")
+    y += 36
+    if h < 112:
+        return
+    if mask or target in {"CHANNEL","STROKES"} or context.scene.spp_paint.quick:
+        on = painting and min(paint_color(context)[:3]) > .5
+        for j,(key,label,c) in enumerate((("WHITE","Reveal",INK),("BLACK","Hide",rgb("08090c")))):
+            x = pad+j*(col+8)
+            is_on = bool(painting and (on if j==0 else not on))
+            hover = p.hit((x,y,col,29),("INK",key),label+" with the brush    X to swap")
+            p.rect(x,y,col,29,HOVER if hover else ACTIVE if is_on else RAISED,5)
+            p.dot(x+17,y+14,6.4,LINE)
+            p.dot(x+17,y+14,5.7,c)
+            p.text(x+32,y+14,label,ACCENT if is_on else INK,13,col-35)
+        y += 39
+        if mask and p.h-y > 30:
+            cell = (w-42)/3
+            for i,(key,name,active) in enumerate((("spp_preview","Solo",mat.spp_preview),
+                                                   ("invert","Invert",layer.invert),
+                                                   ("use_mask","Enabled",layer.use_mask))):
+                p.button((pad+i*(cell+6),y,cell,27),("TOGGLE",key),name+" mask",label=name,active=active,bg=RAISED)
+            y += 37
+        if p.h-y > 33:
+            if mask:
+                p.button((pad,y,col,28),("POP","MASK"),"Generators, effects and mask links",
+                         "adjust","Effects",bg=RAISED)
+                p.button((pad+col+8,y,col,28),("MENU","mask"),"Mask actions","mask","Mask",bg=RAISED)
+            else:
+                p.button((pad,y,w-30,29),("POP","LAYER"),"Edit the channels painted together",
+                         "layers","Material channels",bg=RAISED)
+        return
+    if layer.folder:
+        p.button((pad,y,w-30,29),("POP","LAYER"),"Lighting and saved detail","sphere","Folder properties",bg=RAISED)
+        if p.h-y>74:
+            p.button((pad,y+38,w-30,29),("MENU","mask"),"Choose mask operation","mask","Mask options",bg=RAISED)
+        return
+    if layer.stamp and layer.source in {"DECAL","LUMA","ALPHA"}:
+        p.button((pad,y,w-30,29),"REPOSITION","Move on the model. Keep the old pixels in a hidden layer",
+                 "project","Reposition as copy",bg=RAISED)
+        if p.h-y>70:
+            p.button((pad,y+38,col,28),("TARGET",mat.spp_index,"CONTENT"),"Paint over this placement",
+                     "brush","Paint",bg=RAISED)
+            p.button((pad+col+8,y+38,col,28),("MENU","mask"),"Mask options","mask","Mask",bg=RAISED)
+        if p.h-y>106:
+            p.button((pad,y+75,w-30,28),("POP","LAYER"),"Adjust the projector box",
+                     "adjust","Placement settings",bg=RAISED)
+        return
+    if layer.paint and painting:
+        swatch_button(p,(pad,y,col-38,27),("POP","COLOR"),paint_color(context),"Brush color")
+        p.button((pad+col-34,y,32,27),("TOOL","INVERT"),"Swap colors    X","swap")
+        p.button((pad+col+8,y,col,27),("POP","BRUSH"),"Edit brush and stencil","adjust","Brush",bg=RAISED)
+        y += 36
+        if p.h-y > 34:
+            p.button((pad,y,col,27),("TOOL","LAZY"),"Stabilize the stroke    D",label="Stabilizer",bg=RAISED,
+                     active=context.tool_settings.image_paint.brush.use_smooth_stroke)
+            p.button((pad+col+8,y,col,27),("TOOL","MIRROR"),"Mirror across X    L","mirror","Mirror",bg=RAISED,
+                     active=context.tool_settings.image_paint.use_symmetry_x)
+            y += 36
+        if p.h-y > 33:
+            p.button((pad,y,w-30,28),("POP","LAYER"),"Channel controls and layer adjustments",
+                     "layers","Channels",bg=RAISED)
+        return
+    if layer.use_color and not layer.paint:
+        p.text(pad,y+13,"Base color",MUTED,12,col-12)
+        swatch_button(p,(pad+col+8,y,col,26),("POP","BASE"),srgb(layer.color),"Change fill color")
+    else:
+        p.button((pad,y,w-30,27),("POP","LAYER"),"Enable or paint a channel","layers","Edit channels",bg=RAISED)
+    y += 35
+    if p.h-y > 35:
+        for j,(key,name) in enumerate((("rough","Roughness"),("metal","Metallic"))):
+            x = pad+j*(col+8)
+            on = getattr(layer,"use_"+key)
+            if on and not getattr(layer,"map_"+key):
+                bar(p,x,y,col,name,getattr(layer,key),key)
+            else:
+                p.button((x,y,col,28),("POP","LAYER") if on else ("TOGGLE","use_"+key),
+                         "Edit channel" if on else "Enable "+name,"image" if on else "plus",name,bg=RAISED,size=14)
+        y += 36
+    if p.h-y > 33:
+        if layer.finish_detail and layer.finish in finishes.FINISHES:
+            bar(p,pad,y,col,"Scale",layer.finish_density,"finish_density","x",layer.finish_density/6)
+            p.button((pad+col+8,y,col,28),("POP","SURFACE"),"Change mapping and surface detail",
+                     "adjust",finishes.FINISHES[layer.finish].label,bg=RAISED)
+        else:
+            p.button((pad,y,col,28),("MENU","mask"),"Mask actions","mask","Mask",bg=RAISED)
+            p.button((pad+col+8,y,col,28),("POP","LAYER"),"All channels and effects",
+                     "layers","Channels",bg=RAISED)
+
+
+def dock(p, context, state):
+    w,h = p.w,p.h
+    p.hit((0,0,w,h))
+    p.rect(0,0,w,h,BG)
+    if w < 180 or h < 290:
+        p.button((5,8,w-10,30),("MENU","project"),"Painter project menu","layers","Painter",bg=PANEL)
+        p.text(11,58,"Widen the panel",MUTED,12,w-20)
+        return
+    project_row(p, context)
+    obj = context.active_object
+    mesh = obj and obj.type == "MESH"
+    y = texture_sets(p,context,state,obj) if mesh and obj.material_slots and h>420 else 50
+    mat = studio.material(context)
+    if not mat:
+        p.text(19,y+35,"Start painting",INK,18,w-36)
+        p.text(19,y+67,"Open a project or select a UV mesh.",MUTED,13,w-36)
+        p.button((18,y+94,w-36,36),"OPEN","Work from an .spp copy","open","Open .spp",accent=True)
+        if mesh:
+            p.button((18,y+142,w-36,36),"NEW","Assign a new material to the active slot",
+                     "brush","Paint selected mesh",bg=RAISED)
+            if h-y > 240:
+                p.button((18,y+192,w-36,30),("POP","MAPS"),"Assign an imported set to this slot",
+                         "layers","Use existing set",bg=PANEL)
+        return
+    layer = graph.selected(mat)
+    top = stack_header(p,context,mat,layer,y)
+    footer = h-40
+    controls_h = min(209, max(0, footer-top-95))
+    if controls_h < 87:
+        controls_h = 0
+    elif controls_h > 127 and h>640:
+        controls_h = min(209,footer-top-127)
+    bottom = footer-controls_h
+    layers(p,context,state,mat,top,bottom)
+    if controls_h:
+        controls(p,context,mat,layer,bottom)
+    p.rect(0,footer,w,40,PANEL)
+    p.rect(0,footer,w,1,LINE)
+    cell = (w-18)/3
+    for j,(key,label,icon) in enumerate((("SOURCE","Source","layers"),("MAPS","Maps","box"),("VIEW","View","adjust"))):
+        p.button((9+j*cell,footer+6,cell-2,27),("POP",key),label+" settings",icon,label,size=15)
+
+
+def shelf(p, context, state):
+    from . import palette
+    w,h = p.w,p.h
+    p.hit((0,0,w,h))
+    p.rect(0,0,w,h,BG)
+    wm = context.window_manager
+    tab = state.get("tab","SURFACE")
+    if w < 228 or h < 75:
+        p.button((8,8,w-16,28),("POP","ASSETS"),"Open the asset shelf","grid","Assets",bg=PANEL)
+        return
+    p.rect(0,0,w,41,PANEL)
+    x = 15
+    if w >= 480:
+        p.icon("grid",24,20,ACCENT,17)
+        x = 46
+    for key,title in SHELVES:
+        tw = min(91,(w-48)/4)
+        active = tab == key
+        hover = p.hit((x,1,tw,40),("TAB",key),title)
+        if active:
+            p.rect(x+8,39,tw-16,2,ACCENT,1)
+        p.text(x+tw*.5,20,title,ACCENT if active else INK if hover else MUTED,13,tw-5,"CENTER")
+        x += tw
+    mode = wm.spp_finish_mode
+    if tab == "SURFACE":
+        if w-x > 208:
+            segments(p,w-205,6,191,MODES,mode,"MODE",29)
+        if w-x > 382:
+            select(p,w-367,7,151,("POP","FILTER"),wm.spp_finish_search or
+                   {"ALL":"All materials","FABRIC":"Fabric","SKIN":"Leather","TECH":"Hard"}[wm.spp_finish_category],
+                   "Filter materials","search",height=27)
+    elif tab != "BRUSH" and w-x > 116:
+        p.button((w-124,6,107,29),("LOAD",tab),"Load an image from disk","open","Import",bg=RAISED)
+    if tab == "IMAGE" and w-x > 535:
+        p.text(x+12,20,"Choose a decal to place on the model",MUTED,12,w-x-270)
+    if tab != "SURFACE" and w-x > 250:
+        p.button((w-245,6,111,29),("POP","STAMPS" if tab!="BRUSH" else "BRUSH"),
+                 "More asset controls","adjust","Settings",bg=RAISED)
+    entries = palette.entries(context,state,tab)
+    if not entries:
+        p.text(21,77,"No matching assets",MUTED,13,w-36)
+        p.button((18,93,min(w-36,180),26),("POP","FILTER") if tab=="SURFACE" else ("LOAD",tab),
+                 "Asset options",label="Filter" if tab=="SURFACE" else "Import image",bg=RAISED)
+        return
+    available = h-41
+    min_w = max(82,min(110,available*.76))
+    can_scroll = len(entries)*min_w > w-26
+    side = 37 if can_scroll else 12
+    n = max(1,int((w-side*2)/min_w))
+    n = min(len(entries),n)
+    spacing = min(150,(w-side*2)/n)
+    key = "shelf_"+tab
+    start, items = window(state,key,entries,n)
+    p.scroll((0,39,w,h-39),key,start,len(entries),n)
+    yy = 41+available*.5
+    if can_scroll:
+        for x,d,name,on in ((6,-1,"left",start>0),(w-33,1,"right",start+n<len(entries))):
+            p.button((x,yy-16,27,32),("PAGE",key,d*n,len(entries)-n),"Page through assets",name,
+                     fg=INK if on else SUBTLE)
+    card = min(152,available-18)
+    show_name = card >= 64
+    y = yy-card*.5
+    size = min(spacing-18,card-(25 if show_name else 6))
+    for i,(name,preview,action,active,tip) in enumerate(items):
+        x = side+i*spacing
+        center = x+spacing*.5
+        box = (x+3,y,spacing-6,card)
+        hover = p.hit(box,action,tip)
+        if active or hover:
+            p.rect(*box,ACCENT if active else LINE,7)
+        p.rect(x+4,y+1,spacing-8,card-2,ACTIVE if active else HOVER if hover else PANEL,6)
+        if size>=10:
+            bottom = y+(.5*(card-size-(18 if show_name else 0)))
+            if preview:
+                p.image(preview,center-size*.5,bottom,size,size)
+            else:
+                p.icon("image",center,bottom+size*.5,MUTED,25)
+        if show_name:
+            p.text(center,y+card-13,name,INK if hover else ACCENT if active else MUTED,12,spacing-11,"CENTER")
+
+
+def swatch(tag,data):
+    from . import palette
+    return palette.preview(tag,data)
+
+
+def render(p, context, state, kind):
+    if kind == deck.DOCK:
+        dock(p, context, state)
+    elif kind == deck.SHELF:
+        shelf(p, context, state)
+    else:
+        canvas(p, context, state)

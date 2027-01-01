@@ -2,21 +2,23 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.11.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
+**Experimental v0.12.0 · tested on Blender 5.1.2 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate. Keep your original project. This add-on cannot save an `.spp` or reproduce the entire Painter engine.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.11.0/substance-blender-0.11.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.12.0/substance-blender-0.12.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 ## Start with an avatar
 
 1. In Blender, open **Edit → Preferences → Add-ons**. Use the menu at the top right to select **Install from Disk** and choose the release ZIP intact. Enable **Painter Project • Avatar Layers**. The GitHub source archive has a different folder layout.
-2. In **Object Mode**, choose **File → Import → Substance Painter Project (.spp)**. Work from a copy of a trusted project. Choose the destination and map size in the file browser. The importer opens the file read-only.
-3. Leave **Open Painter workspace** enabled to open the model beside a dock for texture sets, layers, tools and properties. Choose **Saved maps** for the closest starting appearance or rebuild a set for approximate editing. You can also open the workspace later from **3D Viewport → N → Painter**.
-4. Choose a texture set. Add a **Fill layer**, choose a color, then use **Add black mask** in the mask menu. Paint white to reveal the fill and black to hide it. Alt-click the mask thumbnail to check coverage. Click it normally to resume mask painting.
-5. Click **Done** and use **File → Save As** to save a new `.blend`. The add-on packs edited images before saving. Keep it enabled for layer controls when reopening the file.
+2. Choose **File → Import → Substance Painter Project (.spp)**. Select a trusted copy of your project and a maximum map size. The importer reads the file without changing it.
+3. Keep **Open Painter workspace**, **Saved maps** and **Start painting** enabled. A separate workspace opens with the model framed and a transparent paint layer above the saved result. Select a texture set on the right and start painting on the model.
+4. To recolor a detail, choose **Fill** on the Materials shelf, then a material. Click the mask icon beside **Layers** to add a black mask. Brush with **Reveal** or **Hide**. To inspect the coverage, Alt-click the mask thumbnail.
+5. Use the save icon above the layer stack to save a new `.blend`. The add-on packs edited images before saving. Keep it enabled for layer controls when you reopen the scene.
 
-The [workspace guide](docs/workspace.md) covers the new dock, 3D and 2D views, shortcuts, layer selection, quick masks and copying masks between sets. The **N → Painter** sidebar also provides the tools described below. If you enable Painter shortcuts, use the dock’s K icon to turn them off before using Blender’s N shortcut.
+**Want to edit an original layer?** Click **Saved maps** in the stack or **Source** below it. Pick a working resolution and choose **Rebuild Original Layers**. Hide the rebuilt folder to compare with the project’s saved result. A 512 px rebuild is a good first check.
 
-To start on an existing Blender model without an `.spp`, select a UV mesh and use **New Painter Material** in the Painter sidebar. This assigns a new material to the active slot and starts with the old material’s diffuse color. An existing shader network stays on the old material. Save a copy of your scene first.
+**Already have a Blender mesh?** Select a mesh with UVs, click **Painter** in the top bar, then **Paint selected mesh**. This assigns a fresh material to the active slot. The old shader stays on the previous material. Save a copy of the scene first.
+
+The [workspace guide](docs/workspace.md) covers the shelf, 3D and UV views, layer controls, shortcuts and masks. Use **Painter → Classic controls** to open the earlier native panel layout. The **3D Viewport → N → Painter** sidebar is available in ordinary Blender workspaces.
 
 When upgrading, keep your old scenes. Reimport an `.spp` in a new scene for all new source records. Existing 0.2 scenes can load mesh maps for imported sets through the Mesh Maps panel. Newly placed stamps and supported projected color images rebuilt from the embedded mesh have a stored projector. Reimport and rebuild to unpack original mask actions.
 
@@ -81,6 +83,12 @@ For example, paint a glossy stripe over a matte sleeve without changing its colo
 
 ### Place a decal or paint through a stencil
 
+For a quick decal, click **Decals** below the model. Choose a patch or use **Import** and click your image. Scroll to resize the preview, Shift-scroll to rotate and Ctrl-scroll to set its depth. Click to place it or press Esc. **Reposition as copy** starts a new projection with the original artwork. A committed copy hides the previous layer. The preview is a guide. Check the UV seams and the other side of the mesh after placement.
+
+For a movable brush stencil, click **Stencils** and choose a shape. Hold **S** and drag with the middle mouse button to move it, the left to rotate or the right to resize.
+
+The following instructions use the native panels for additional projection controls.
+
 1. In Object Mode, open **Decals & Stencils**. Select a loaded image or use the folder button to load and pack a PNG or other supported image.
 2. Choose **Place color decal**, **Brightness** or **Alpha**. Brightness multiplies intensity by transparency. Alpha uses transparency alone. Use a transparent PNG for a cutout.
 3. Hover over the active material. The outline shows the projected area. Scroll for size, Shift-scroll for rotation, click to place, or press Esc to cancel. Adjust **Depth / width** to reduce projection through thin surfaces.
@@ -98,7 +106,7 @@ Projection rasterizes onto UVs at placement time using the evaluated mesh. First
 
 ### Choose a surface material
 
-In the Painter dock, open **Assets → Materials**. In the sidebar, open **Surface Materials**. Search by name or filter the previews. Choose **Fill** for a complete material, **Brush** to paint one footprint across channels, or **Replace** to change the selected fill while keeping its mask and painted images. Click the name under a preview.
+Choose **Materials** on the bottom shelf, or **Assets → Materials** in Classic controls. In the sidebar, open **Surface Materials**. Search by name or filter the previews. Choose **Fill** for a complete material, **Brush** to paint one footprint across channels, or **Replace** to change the selected fill while keeping its mask and painted images. Click the name under a preview.
 
 Choose a color, accent, tile count, offset and angle. Adjust relief and roughness variation on the layer. A painted channel overrides its generated detail. The brush beside a generated channel bakes that channel into a packed canvas before you paint. Removing the override discards those edits and shows the procedural pattern again. Duplicate the layer to keep both.
 
@@ -180,6 +188,9 @@ Height and normal use floating-point images. The other channels use 8-bit images
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/workbench_test.py
+.\test.ps1 -Script tests/palette_test.py
+.\test.ps1 -Script tests/reader_test.py
 .\test.ps1 -Script tests/projection_test.py
 .\test.ps1 -Script tests/placement_test.py
 .\test.ps1 -Script tests/stroke_test.py

@@ -9,6 +9,8 @@ _FORMATS = {k: struct.Struct("<"+v) for k,v in _FIXED.items()}
 _U32 = struct.Struct("<I")
 _U16 = struct.Struct("<H")
 _I64 = struct.Struct("<q")
+_STROKE = struct.Struct("<3fi")
+_TIMELINE = struct.Struct("<iff")
 
 
 class Document:
@@ -60,6 +62,26 @@ class Document:
                 raise ValueError(f"{name}.{key} at {self.pos}: {exc}") from exc
         return obj
 
+    def records(self, schema, n, depth):
+        """Use fixed-width reads only for exact version-one point schemas."""
+        name, fields = schema
+        if name == "DataStrokeKey" and fields == [("position", 2), ("time", 1), ("type", 9)]:
+            fmt = _STROKE
+        elif name == "DataTimelineKey" and fields == [("type", 9), ("value", 1), ("x", 1)]:
+            fmt = _TIMELINE
+        else:
+            return [self.fields(*schema, depth) for _ in range(n)]
+
+        start = self.pos
+        self.pos += fmt.size * n
+        self.budget -= n
+        if self.budget < 0 or depth > 100 or self.pos > len(self.data):
+            raise ValueError("Invalid point array")
+        rows = fmt.iter_unpack(memoryview(self.data)[start:self.pos])
+        if fmt == _STROKE:
+            return [{"_class":name, "position":(x,y), "time":t, "type":k} for x,y,t,k in rows]
+        return [{"_class":name, "type":k, "value":v, "x":x} for k,v,x in rows]
+
     def value(self, typ, depth):
         if typ == 16:
             return self.string()
@@ -89,8 +111,7 @@ class Document:
                     raise ValueError(f"Invalid array end {self.pos}, expected {end}")
                 return values
             if typ == 17 and n:
-                schema = self.schema()
-                return [self.fields(*schema, depth) for _ in range(n)]
+                return self.records(self.schema(), n, depth)
             return [self.value(18,depth+1) for _ in range(n)]
         fmt = _I64 if typ==9 and not self.version else _FORMATS.get(typ)
         if fmt is None:

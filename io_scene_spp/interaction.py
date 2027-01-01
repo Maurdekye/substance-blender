@@ -1,0 +1,523 @@
+"""Input and rendering limited to the Painter studio's own window regions."""
+import traceback
+import bpy
+from bpy.app.handlers import persistent
+
+from . import deck, workspace, drawkit, interface
+from bpy.props import StringProperty, IntProperty
+from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
+
+_handles = []
+_items = []
+_state = {}
+_regions = {}
+_gpu = {}
+_errors = set()
+
+
+def state(context):
+    return _state.setdefault((context.window.as_pointer(),context.screen.session_uid), {})
+
+
+def region(context):
+    return _regions.setdefault((context.window.as_pointer(),context.region.as_pointer()), {})
+
+
+def supported(context):
+    return bool(context.window and context.region and context.region.type == "WINDOW" and
+                deck.active(context) and deck.kind(context.area))
+
+
+def draw():
+    context = bpy.context
+    if not supported(context):
+        return
+    area = deck.kind(context.area)
+    data = region(context)
+    try:
+        r = context.region
+        page = drawkit.Page(r.width, r.height, context.preferences.system.ui_scale, data.get("hover"))
+        interface.render(page, context, state(context), area)
+        cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
+        page.paint(cache, r.as_pointer())
+        hint(context,data,page,cache)
+        data.update(hits=page.hits, scrolls=page.scrolls, scale=page.s, height=page.pixels,
+                    subject=interface.subject(context))
+    except Exception as exc:
+        name = (area, type(exc).__name__, str(exc)[:180])
+        if name not in _errors:
+            _errors.add(name)
+            print("Painter draw:", name, flush=True)
+            traceback.print_exc()
+
+
+@persistent
+def reset(*_):
+    for fn in _hints.values():
+        if bpy.app.timers.is_registered(fn):
+            bpy.app.timers.unregister(fn)
+    _hints.clear()
+    _state.clear()
+    _regions.clear()
+    _gpu.clear()
+    _errors.clear()
+
+
+def register():
+    if bpy.app.background:
+        return
+    for space in (bpy.types.SpaceView3D,bpy.types.SpaceNodeEditor,bpy.types.SpaceImageEditor):
+        _handles.append((space,space.draw_handler_add(draw,(),"WINDOW","POST_PIXEL")))
+    bpy.app.handlers.load_pre.append(reset)
+    register_inputs()
+
+
+def unregister():
+    if reset in bpy.app.handlers.load_pre:
+        bpy.app.handlers.load_pre.remove(reset)
+    for space,handle in _handles:
+        space.draw_handler_remove(handle,"WINDOW")
+    _handles.clear()
+    for km,item in _items:
+        try:
+            km.keymap_items.remove(item)
+        except (ReferenceError,RuntimeError):
+            pass
+    _items.clear()
+    reset()
+
+
+def main(context):
+    return workspace.viewport(context) or next((a for a in context.screen.areas if a.type == "IMAGE_EDITOR"), None)
+
+
+def local(context, event, data):
+    s = data.get("scale", context.preferences.system.ui_scale)
+    return event.mouse_region_x/s, (context.region.height-event.mouse_region_y)/s
+
+
+def blocked(context,r,x,y):
+    """Keep modal placement out of the overlay control strips."""
+    if not deck.active(context):
+        return False
+    data = _regions.get((context.window.as_pointer(),r.as_pointer()),{})
+    s = data.get("scale",context.preferences.system.ui_scale)
+    return drawkit.pick(data.get("hits",()),x/s,(r.height-y)/s) is not None
+
+
+def over(context,event):
+    if not supported(context):
+        return False
+    if deck.kind(context.area) in {deck.DOCK,deck.SHELF}:
+        return True
+    data = region(context)
+    return drawkit.pick(data.get("hits",()),*local(context,event,data)) is not None
+
+
+def owner_for(context, prop):
+    if prop in {"size","strength","spacing"}:
+        if prop == "spacing":
+            brush = context.tool_settings.image_paint.brush
+            if not brush:
+                raise ValueError("Choose a paint brush")
+            return gestures.owned(context,brush)
+        return interface.brush_prop(context,prop)
+    mat = studio.material(context)
+    return graph.selected(mat) if mat else None
+
+
+class SPP_OT_scrub(bpy.types.Operator):
+    bl_idname = "spp.scrub"
+    bl_label = "Adjust Painter Value"
+    bl_options = {"INTERNAL","UNDO","BLOCKING"}
+    prop: StringProperty(options={"SKIP_SAVE"})
+    width: IntProperty(min=1,default=120,options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        return deck.active(context) and studio.material(context) is not None
+
+    def invoke(self, context, event):
+        if self.prop not in {"opacity","rough","metal","size","strength","spacing","finish_density"} | {
+                "opacity_"+k for k in interface.CHANNELS}:
+            return {"CANCELLED"}
+        self.subject = interface.subject(context)
+        self.origin = event.mouse_x
+        self.low, self.high = {"size":(1,300),"spacing":(1,100),
+                               "finish_density":(.01,6.)}.get(self.prop,(0.,1.))
+        self.precise = event.shift
+        owner = owner_for(context,self.prop)
+        if not owner or not hasattr(owner,self.prop):
+            return {"CANCELLED"}
+        self.initial = self.base = getattr(owner,self.prop)
+        self.high = max(self.high,self.initial)
+        context.window_manager.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def modal(self,context,event):
+        if interface.subject(context) != self.subject:
+            return {"CANCELLED"}
+        if event.type=="LEFTMOUSE" and event.value=="RELEASE":
+            return {"FINISHED"}
+        owner = owner_for(context,self.prop)
+        if not owner:
+            return {"CANCELLED"}
+        if event.type in {"ESC","RIGHTMOUSE","WINDOW_DEACTIVATE"}:
+            setattr(owner,self.prop,self.initial)
+            deck.refresh(context)
+            return {"CANCELLED"}
+        if event.type=="MOUSEMOVE":
+            if event.shift != self.precise:
+                self.precise,self.base,self.origin = event.shift, getattr(owner,self.prop),event.mouse_x
+            factor = (event.mouse_x-self.origin)/self.width * (.1 if event.shift else 1.)
+            value = min(self.high,max(self.low,self.base+factor*(self.high-self.low)))
+            if isinstance(self.initial,int):
+                value = round(value)
+            if getattr(owner,self.prop) != value:
+                setattr(owner,self.prop,value)
+                deck.refresh(context)
+        return {"RUNNING_MODAL"}
+
+
+class SPP_OT_isolate(bpy.types.Operator):
+    bl_idname = "spp.isolate"
+    bl_label = "Isolate Model"
+    bl_options = {"INTERNAL"}
+
+    @classmethod
+    def poll(cls,context):
+        return bool(deck.active(context) and context.active_object and workspace.viewport(context))
+
+    def execute(self,context):
+        area = workspace.viewport(context)
+        deck.isolate(context,area,not area.spaces.active.local_view)
+        return {"FINISHED"}
+
+
+class SPP_OT_switch(bpy.types.Operator):
+    bl_idname = "spp.switch"
+    bl_label = "Painter Setting"
+    bl_options = {"INTERNAL","UNDO"}
+    prop: StringProperty(options={"SKIP_SAVE"})
+    index: IntProperty(default=-1,options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls,context):
+        return deck.active(context)
+
+    def execute(self,context):
+        obj = context.active_object
+        mat = studio.material(context)
+        if self.prop == "spp_show_sets" and obj:
+            obj.spp_show_sets = not obj.spp_show_sets
+        elif not mat:
+            return {"CANCELLED"}
+        elif self.prop == "spp_preview":
+            mat.spp_preview = not mat.spp_preview
+            workspace.sync(context)
+        elif self.prop in {"invert","use_mask","use_rough","use_metal","folded"}:
+            index = self.index if self.index >= 0 else mat.spp_index
+            if index >= len(mat.spp_layers):
+                return {"CANCELLED"}
+            layer = mat.spp_layers[index]
+            setattr(layer,self.prop,not getattr(layer,self.prop))
+        else:
+            return {"CANCELLED"}
+        deck.refresh(context)
+        return {"FINISHED"}
+
+
+class SPP_OT_sample(bpy.types.Operator):
+    bl_idname = "spp.pick_color"
+    bl_label = "Pick Brush Color"
+    bl_options = {"INTERNAL","BLOCKING"}
+
+    def invoke(self, context, event):
+        mat = studio.material(context)
+        if not mat:
+            return {"CANCELLED"}
+        tools.ensure_canvas(context,mat)
+        self.subject = interface.subject(context)
+        context.window.cursor_modal_set("EYEDROPPER")
+        context.window_manager.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def cancel(self, context):
+        context.window.cursor_modal_restore()
+
+    def modal(self, context, event):
+        if (event.type in {"ESC","RIGHTMOUSE","WINDOW_DEACTIVATE"} or
+                interface.subject(context)!=self.subject or not deck.active(context)):
+            self.cancel(context)
+            return {"CANCELLED"}
+        if event.type=="LEFTMOUSE" and event.value=="PRESS":
+            self.cancel(context)
+            for area in context.screen.areas:
+                if area.type not in {"VIEW_3D","IMAGE_EDITOR"}:
+                    continue
+                with workspace.override(context,area):
+                    r = context.region
+                    x, y = event.mouse_x-r.x, event.mouse_y-r.y
+                    if not (0 <= x < r.width and 0 <= y < r.height):
+                        continue
+                    if bpy.ops.paint.sample_color.poll():
+                        bpy.ops.paint.sample_color(location=(x,y),merged=True)
+                        deck.refresh(context)
+                        return {"FINISHED"}
+            return {"CANCELLED"}
+        return {"RUNNING_MODAL"}
+
+
+def command(context, action, event, hit):
+    cmd, *args = action
+    data = state(context)
+    wm = context.window_manager
+    mat = studio.material(context)
+    if event.type == "RIGHTMOUSE":
+        if cmd == "TOOL" and args[0] == "POLYGON":
+            return bpy.ops.spp.options("INVOKE_DEFAULT",section="POLYGON")
+        if cmd in {"ROW","TARGET","EYE"}:
+            part = args[1] if len(args)>1 else "CONTENT"
+            if mat and args[0] != mat.spp_index:
+                bpy.ops.spp.target("EXEC_DEFAULT",True,index=args[0],part=part,paint=False)
+            which = "mask" if part == "MASK" else "layer"
+            return bpy.ops.wm.call_menu(name="SPP_MT_"+which)
+        if cmd=="ADD" and args[0]=="BLACK":
+            return bpy.ops.wm.call_menu(name="SPP_MT_mask")
+        if cmd=="SLIDE":
+            return bpy.ops.spp.options("INVOKE_DEFAULT",section="BRUSH" if args[0] in {
+                "size","strength","spacing"} else "LAYER")
+        if cmd=="FINISH":
+            return bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=args[0],mode="PAINT")
+        if cmd=="TOOL":
+            return bpy.ops.spp.options("INVOKE_DEFAULT",section="BRUSH")
+        return
+    if cmd == "TAB":
+        data["tab"] = args[0]
+    elif cmd == "PAGE":
+        key, step, limit = args
+        data[key] = min(limit,max(0,data.get(key,0)+step))
+    elif cmd == "MODE":
+        wm.spp_finish_mode = args[0]
+    elif cmd == "POP":
+        bpy.ops.spp.options("INVOKE_DEFAULT",section=args[0])
+    elif cmd == "MENU":
+        bpy.ops.wm.call_menu(name="SPP_MT_"+args[0])
+    elif cmd == "UV" and context.area.type=="IMAGE_EDITOR":
+        sp = context.space_data
+        on = sp.overlay.show_overlays and sp.uv_editor.show_uv
+        sp.overlay.show_overlays = True
+        sp.uv_editor.show_uv = not on
+    elif cmd == "FRAME":
+        workspace.focus(context,True)
+    elif cmd == "VIEW":
+        bpy.ops.spp.workspace(view=args[0])
+    elif cmd == "SAVE":
+        bpy.ops.wm.save_as_mainfile("INVOKE_DEFAULT")
+    elif cmd == "SETS":
+        bpy.ops.spp.switch("EXEC_DEFAULT",True,prop="spp_show_sets")
+    elif cmd == "SLIDE":
+        bpy.ops.spp.scrub("INVOKE_DEFAULT",prop=args[0],width=round(hit.box[2]*region(context)["scale"]))
+    elif cmd == "FOLD":
+        bpy.ops.spp.switch("EXEC_DEFAULT",True,prop="folded",index=args[0])
+    elif cmd == "TOGGLE":
+        bpy.ops.spp.switch("EXEC_DEFAULT",True,prop=args[0])
+    else:
+        area = context.area if context.area.type in {"VIEW_3D","IMAGE_EDITOR"} else main(context)
+        if not area:
+            raise ValueError("Open a model or image view first")
+        with workspace.override(context,area):
+            act(context, cmd, args, event, mat, data)
+
+
+def act(context, cmd, args, event, mat, data):
+    if cmd == "OPEN":
+        bpy.ops.import_scene.painter_spp("INVOKE_DEFAULT",True,open_workspace=True)
+    elif cmd == "NEW":
+        if not bpy.ops.spp.new_material.poll():
+            raise ValueError("Select an editable mesh with a UV map first")
+        if bpy.ops.spp.new_material("EXEC_DEFAULT",True)=={"FINISHED"}:
+            deck.start(context)
+    elif cmd == "SET":
+        bpy.ops.spp.texture_set("INVOKE_DEFAULT",True,action=args[0],slot=args[1])
+    elif not mat:
+        raise ValueError("Open a project or choose Paint selected mesh first")
+    elif cmd == "TOOL":
+        bpy.ops.spp.tool(action=args[0])
+    elif cmd == "PICK":
+        bpy.ops.spp.pick_color("INVOKE_DEFAULT")
+    elif cmd == "QUICK":
+        tools.ensure_canvas(context,mat)
+        bpy.ops.spp.quick_mask("EXEC_DEFAULT",True,action="EDIT")
+    elif cmd == "ADD":
+        bpy.ops.spp.add("EXEC_DEFAULT",True,kind=args[0])
+    elif cmd == "FINISH":
+        bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=args[0],mode=context.window_manager.spp_finish_mode)
+    elif cmd == "REPOSITION":
+        bpy.ops.spp.project("INVOKE_DEFAULT",True,edit=True)
+    elif cmd == "LOAD":
+        bpy.ops.spp.load_image("INVOKE_DEFAULT",True)
+    elif cmd == "ASSET":
+        palette.apply(context,mat,*args)
+    elif cmd == "STACK":
+        bpy.ops.spp.stack("INVOKE_DEFAULT",True,action=args[0])
+    elif cmd == "EYE":
+        bpy.ops.spp.stack("INVOKE_DEFAULT",True,action="VISIBILITY",index=args[0])
+    elif cmd == "ROW" and event.value == "DOUBLE_CLICK":
+        bpy.ops.spp.options("INVOKE_DEFAULT",section="NAME")
+    elif cmd in {"TARGET","ROW"}:
+        bpy.ops.spp.target("INVOKE_DEFAULT",True,index=args[0],part=args[1] if cmd=="TARGET" else "CONTENT")
+    elif cmd == "INK":
+        tools.brush_mode(context,mat,"PAINT")
+        if targets.current(mat)[2] or context.scene.spp_paint.quick:
+            paint_history.stroke_color(context.scene,args[0]=="WHITE")
+    elif cmd == "END":
+        bpy.ops.spp.edit("EXEC_DEFAULT",True,action="EXIT")
+    elif cmd == "EDIT":
+        bpy.ops.spp.edit("EXEC_DEFAULT",True,action=args[0])
+
+
+_hints = {}
+
+
+def tip(context,data,hit):
+    wid, rid = context.window.as_pointer(),context.region.as_pointer()
+    if wid in _hints:
+        old = _hints.pop(wid)
+        if bpy.app.timers.is_registered(old):
+            bpy.app.timers.unregister(old)
+    data["tip"] = False
+    if not hit or not hit.tip:
+        return
+
+    def reveal():
+        _hints.pop(wid,None)
+        if data.get("hover") != hit:
+            return
+        ctx = bpy.context
+        win = next((w for w in ctx.window_manager.windows if w.as_pointer()==wid),None)
+        if win:
+            for area in win.screen.areas:
+                if any(r.as_pointer()==rid for r in area.regions):
+                    data["tip"] = True
+                    area.tag_redraw()
+                    return
+
+    _hints[wid] = reveal
+    bpy.app.timers.register(reveal,first_interval=.53)
+
+
+def hint(ctx, data, page, cache):
+    hit = data.get("hover")
+    if not data.get("tip") or not hit or hit not in page.hits or not hit.tip:
+        return
+    x,y,w,h = hit.box
+    scale = page.s
+    tw = min(page.w-14,16+drawkit.measure(hit.tip[:256],max(8,round(12*scale)))/scale)
+    tx = min(page.w-tw-6,max(6,x+(w-tw)*.5))
+    ty = y+h+6 if y+h+37 < page.h else max(4,y-34)
+    if x < 28 and w < 40 and page.w-tw > x+w+10:
+        tx,ty = x+w+8,y+(h-26)*.5
+    r = ctx.region
+    popup = drawkit.Page(r.width,r.height,scale)
+    popup.rect(tx-1,ty-1,tw+2,28,drawkit.LINE,5)
+    popup.rect(tx,ty,tw,26,drawkit.FIELD,4)
+    popup.text(tx+8,ty+13,hit.tip,drawkit.INK,12,tw-16)
+    popup.paint(cache,-r.as_pointer())
+
+
+def hover(context,data,hit):
+    wid = context.window.as_pointer()
+    for (other,_),state in tuple(_regions.items()):
+        if other != wid or state is data or not state.get("hover"):
+            continue
+        state["hover"] = None
+        state["tip"] = False
+        deck.refresh(context)
+    if data.get("hover") != hit:
+        data["hover"] = hit
+        tip(context,data,hit)
+        context.area.tag_redraw()
+
+
+class SPP_OT_pointer(bpy.types.Operator):
+    bl_idname = "spp.pointer"
+    bl_label = "Painter Controls"
+    bl_options = {"INTERNAL"}
+
+    @classmethod
+    def poll(cls,context):
+        return supported(context)
+
+    def invoke(self,context,event):
+        data = region(context)
+        x,y = local(context,event,data)
+        hit = drawkit.pick(data.get("hits",()),x,y)
+        owned = deck.kind(context.area) in {deck.DOCK,deck.SHELF}
+        if event.type == "MOUSEMOVE":
+            hover(context,data,hit)
+            return {"PASS_THROUGH"}
+        if not hit:
+            return {"FINISHED"} if owned else {"PASS_THROUGH"}
+        tip(context,data,None)
+        data["hover"] = None
+        if data.get("subject") != interface.subject(context):
+            deck.refresh(context)
+            return {"FINISHED"}
+        try:
+            if event.type.startswith("WHEEL"):
+                for box,key,first,limit in data.get("scrolls",()):
+                    if drawkit.Hit(box,(),"").contains(x,y):
+                        delta = 1 if event.type=="WHEELDOWNMOUSE" else -1
+                        state(context)[key] = min(limit,max(0,first+delta))
+                        break
+            elif hit.action and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
+                if hit.action[0] == "SCROLL":
+                    self.scroll = hit.action
+                    self.update_scroll(context,y)
+                    context.window_manager.modal_handler_add(self)
+                    return {"RUNNING_MODAL"}
+                if event.value != "DOUBLE_CLICK" or hit.action[0] == "ROW":
+                    command(context,hit.action,event,hit)
+        except (RuntimeError,ValueError,ReferenceError,IndexError) as exc:
+            self.report({"WARNING"},str(exc)[:180])
+        deck.refresh(context)
+        return {"FINISHED"}
+
+    def update_scroll(self,context,y):
+        _,key,top,h,length,limit = self.scroll
+        first = round((y-top-length/2)*limit/max(1,h-length))
+        state(context)[key] = min(limit,max(0,first))
+        context.area.tag_redraw()
+
+    def modal(self,context,event):
+        if event.type in {"ESC","WINDOW_DEACTIVATE"} or not supported(context):
+            return {"CANCELLED"}
+        if event.type in {"LEFTMOUSE","RIGHTMOUSE"} and event.value=="RELEASE":
+            return {"FINISHED"}
+        if event.type=="MOUSEMOVE":
+            self.update_scroll(context,local(context,event,region(context))[1])
+        return {"RUNNING_MODAL"}
+
+
+def register_inputs():
+    cfg = bpy.context.window_manager.keyconfigs.addon
+    if not cfg or _items:
+        return
+    # Blender routes wheel input through View2D before the node editor.
+    km = cfg.keymaps.new(name="View2D",space_type="EMPTY",region_type="WINDOW")
+    for key in ("WHEELUPMOUSE","WHEELDOWNMOUSE"):
+        _items.append((km,km.keymap_items.new("spp.pointer",key,"PRESS",any=True,head=True)))
+    for name,st in (("Node Editor","NODE_EDITOR"),("Image","IMAGE_EDITOR"),("3D View","VIEW_3D"),
+                    ("Image Paint","EMPTY"),("Object Mode","EMPTY")):
+        km = cfg.keymaps.new(name=name,space_type=st,region_type="WINDOW")
+        for key in ("LEFTMOUSE","MIDDLEMOUSE","RIGHTMOUSE","WHEELUPMOUSE","WHEELDOWNMOUSE","MOUSEMOVE"):
+            event_type = "ANY" if key=="MOUSEMOVE" else "PRESS"
+            item = km.keymap_items.new("spp.pointer",key,event_type,any=True,head=True)
+            _items.append((km,item))
+        if st=="NODE_EDITOR":
+            item = km.keymap_items.new("spp.pointer","LEFTMOUSE","DOUBLE_CLICK",head=True)
+            _items.append((km,item))
+
+
+CLASSES = (*popups.CLASSES,palette.SPP_OT_asset,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)

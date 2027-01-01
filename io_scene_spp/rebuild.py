@@ -95,6 +95,14 @@ def convert_row(mat,target,row,size):
     return layer
 
 
+def can_rebuild(context, mat):
+    if context.mode == "OBJECT":
+        return True
+    from . import deck, targets
+    return (context.mode == "PAINT_TEXTURE" and deck.active(context)
+            and targets.session(context, mat))
+
+
 class SPP_OT_rebuild(bpy.types.Operator):
     bl_idname="spp.rebuild_stack"
     bl_label="Rebuild Original Layers"
@@ -105,7 +113,7 @@ class SPP_OT_rebuild(bpy.types.Operator):
     def poll(cls,context):
         obj=context.active_object
         mat=obj.active_material if obj and obj.type=="MESH" else None
-        return bool(mat and mat.spp_ready and mat.spp_source and context.mode=="OBJECT"
+        return bool(mat and mat.spp_ready and mat.spp_source and can_rebuild(context,mat)
                     and not any(l.source=="REBUILD" for l in mat.spp_layers))
 
     def execute(self,context):
@@ -134,8 +142,8 @@ class SPP_OT_all_sets(bpy.types.Operator):
     @classmethod
     def poll(cls,context):
         ob=context.active_object
-        return bool(context.mode=="OBJECT" and ob and ob.type=="MESH" and
-                    ob.active_material and ob.active_material.spp_ready)
+        return bool(ob and ob.type=="MESH" and ob.active_material and ob.active_material.spp_ready
+                    and can_rebuild(context,ob.active_material))
 
     def invoke(self,context,event):
         if self.mode=="REBUILD":
@@ -169,6 +177,9 @@ class SPP_OT_all_sets(bpy.types.Operator):
         if cost>180_000_000:
             self.report({"WARNING"},"Choose a smaller size for this batch or rebuild sets individually")
             return {"CANCELLED"}
+        if context.mode == "PAINT_TEXTURE":
+            from .ui import end_paint
+            end_paint(context)
         count=0
         try:
             for slot,mat in todo:
@@ -230,8 +241,13 @@ def build_rows(self,context,rows,spare="",batch=False):
     if len(rows)>500 or len(rows)*size*size>180_000_000:
         self.report({"WARNING"} if batch else {"ERROR"},"Set too large to reconstruct at this resolution")
         return {"CANCELLED"}
+    if context.mode == "PAINT_TEXTURE":
+        from .ui import end_paint
+        end_paint(context)
     previous=len(mat.spp_layers)
     selected=mat.spp_index
+    old_target=mat.spp_target
+    old_preview=mat.spp_preview
     before=set(bpy.data.images)
     wm=context.window_manager
     wm.progress_begin(0,len(rows))
@@ -261,8 +277,13 @@ def build_rows(self,context,rows,spare="",batch=False):
                 mat.spp_layers.move(previous+i,i)
                 moved+=1
         mat.spp_index=0 if spare else previous
+        mat.spp_target="CONTENT"
+        mat.spp_preview=False
         mat.spp_ready=True
         graph.build(mat)
+        if not batch:
+            from . import workspace
+            workspace.sync(context)
         self.report({"INFO"},f"Reconstructed {len(rows)} rows, {partial} with notes. Compare before use.")
         return {"FINISHED"}
     except Exception as exc:
@@ -274,6 +295,8 @@ def build_rows(self,context,rows,spare="",batch=False):
         while len(mat.spp_layers)>previous:
             mat.spp_layers.remove(len(mat.spp_layers)-1)
         mat.spp_index=selected
+        mat.spp_target=old_target
+        mat.spp_preview=old_preview
         mat.spp_ready=True
         for image in set(bpy.data.images)-before:
             bpy.data.images.remove(image)

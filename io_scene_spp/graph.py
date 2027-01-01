@@ -208,7 +208,13 @@ def convert(name, flag, data, cap, directx):
         smaller = np.empty((h//step,w//step,channels),dtype=data.dtype)
         for y in range(0,h,step*64):
             rows = data[y:y+64*step].reshape(-1,step,w//step,step,channels)
-            block = rows.mean(axis=(1,3),dtype=np.float32)
+            # Add entire stripes in row-major order. NumPy's general multi-axis
+            # reduction is costly on these short interleaved RG / RGBA rows.
+            block = np.zeros((len(rows),w//step,channels),dtype=np.float32)
+            for dy in range(step):
+                for dx in range(step):
+                    block += rows[:,dy,:,dx,:]
+            block /= step*step
             if data.dtype==np.uint8:
                 np.rint(block,out=block)
             smaller[y//step:y//step+len(block)] = block
@@ -664,6 +670,9 @@ def add_layer(mat, name, paint=None, mask=None,folder=False):
         layer.mask = mask
         mat.spp_layers.move(len(mat.spp_layers)-1,0)
         mat.spp_index = 0
+        mat.spp_target = "CONTENT"
+        mat.spp_layer_channel = "color"
+        mat.spp_preview = False
     finally:
         mat.spp_ready = True
     build(mat)

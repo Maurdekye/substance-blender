@@ -115,20 +115,29 @@ def apply(context,handle,obj,slot,mat,index):
     evaluated=obj.evaluated_get(context.evaluated_depsgraph_get())
     local=evaluated.matrix_world.inverted()@handle.matrix_world
     frame=np.array(local.translation),np.array(local.to_3x3().inverted())
+    reposition(mat,slot,index,evaluated.data,frame,handle)
+
+
+def reposition(mat,slot,index,mesh,frame,handle=None):
+    layer=mat.spp_layers[index]
     original=layer.paint if layer.source=="DECAL" else layer.mask
     size=original.size[0] if original else int(mat.spp_size)
     if not size or size>4096:
         raise ValueError("Choose a stamp up to 4096 px")
-    data=projection.rasterize(evaluated.data,slot,size,projection.rgba(layer.stamp),frame,layer.source,
+    data=projection.rasterize(mesh,slot,size,projection.rgba(layer.stamp),frame,layer.source,
                               layer.project_faces,layer.project_gain)
     mat.spp_index=index
     channels.duplicate(mat,replace_projection=data)
     layer,old=mat.spp_layers[index],mat.spp_layers[index+1]
-    old.projector=None
+    if handle:
+        old.projector=None
     old.visible=False
     layer.visible=True
     layer.projector=handle
     remember(layer,old.stamp,frame)
+    mat.spp_target="CONTENT"
+    mat.spp_layer_channel="color"
+    mat.spp_preview=False
 
 
 class SPP_OT_projector(bpy.types.Operator):

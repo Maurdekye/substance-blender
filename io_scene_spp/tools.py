@@ -136,13 +136,13 @@ def ensure_canvas(context, mat):
     if context.mode == "PAINT_TEXTURE" and context.tool_settings.image_paint.canvas and targets.session(context, mat):
         return
     if not graph.selected(mat):
-        if bpy.ops.spp.add(kind="PAINT") != {"FINISHED"}:
+        if bpy.ops.spp.add("EXEC_DEFAULT",True,kind="PAINT") != {"FINISHED"}:
             raise ValueError("Add a paint layer to begin")
     elif targets.current(mat)[0]:
         targets.select(context, mat, mat.spp_index, mat.spp_target, True)
     elif not graph.selected(mat).folder:
         # Keep a uniform fill editable. Create a separate paint layer above it.
-        if bpy.ops.spp.add(kind="PAINT") != {"FINISHED"}:
+        if bpy.ops.spp.add("EXEC_DEFAULT",True,kind="PAINT") != {"FINISHED"}:
             raise ValueError("Select a paintable layer or mask first")
     else:
         raise ValueError("Select a paintable layer or a mask")
@@ -196,19 +196,27 @@ def command(context, action):
     if action in {"PROJECT", "POLYGON", "BAKE", "EXPORT"}:
         if action in {"PROJECT", "POLYGON"} and not workspace.viewport(context):
             raise ValueError("Switch to the model or split view")
-        ui.end_paint(context)
+        if action != "PROJECT":
+            ui.end_paint(context)
         if action == "PROJECT":
+            from . import deck
+            if deck.active(context):
+                from . import interaction
+                interaction.state(context)["tab"] = "IMAGE"
+                deck.refresh(context)
+                if not mat.spp_stamp:
+                    return
             if not mat.spp_stamp:
                 from .studio import focus
                 focus(context, "ASSETS")
                 context.window_manager.spp_asset_type = "STAMPS"
-                bpy.ops.spp.load_image("INVOKE_DEFAULT")
+                bpy.ops.spp.load_image("INVOKE_DEFAULT",True)
             else:
-                bpy.ops.spp.project("INVOKE_DEFAULT", mode="DECAL")
+                bpy.ops.spp.project("INVOKE_DEFAULT", True, mode="DECAL")
         elif action == "POLYGON":
             from .studio import focus
             focus(context, "MASK")
-            bpy.ops.spp.pick_mask("INVOKE_DEFAULT", action="ADD")
+            bpy.ops.spp.pick_mask("INVOKE_DEFAULT", True, action="ADD")
         elif action == "BAKE":
             bpy.ops.spp.bake_mesh("INVOKE_DEFAULT")
         else:

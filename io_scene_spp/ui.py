@@ -5,7 +5,7 @@ from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProp
 from bpy_extras.io_utils import ImportHelper
 from bpy.app.handlers import persistent
 
-from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures, detail, inks, lighting, surface
+from . import graph, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures, detail, inks, lighting, surface, deck, interaction
 from .graph import selected
 
 SIZES = [(str(1<<n),str(1<<n)+" px","") for n in range(8,13)]
@@ -83,6 +83,7 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
     bl_label = "Import Painter Project"
     bl_options = {"UNDO"}
     filename_ext = ".spp"
+    filepath: StringProperty(name="Project file", subtype="FILE_PATH", options={"SKIP_SAVE"})
     filter_glob: StringProperty(default="*.spp", options={"HIDDEN"})
     target: EnumProperty(name="Destination", items=[
         ("NEW","New mesh","Create a model from the embedded mesh, without rigging"),
@@ -103,6 +104,10 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
 
     open_workspace: BoolProperty(name="Open Painter workspace",default=False,
         description="Switch to the dedicated layout after import. The previous workspace is preserved")
+    isolate: BoolProperty(name="Show only the imported model",default=True,
+        description="Use a local view in the Painter workspace without hiding other scene objects")
+    first_layer: BoolProperty(name="Start painting",default=True,
+        description="Add a transparent paint layer on saved maps after opening the workspace")
     layers: EnumProperty(name="Original layers",items=[
         ("SAVED","Saved maps","Start with the project's visible composite. Rebuild later in Layers"),
         ("ACTIVE","Rebuild active set","Make an approximate editable folder on the active material"),
@@ -111,11 +116,15 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
 
     @classmethod
     def poll(cls,context):
-        return context.mode=='OBJECT'
+        return (context.mode == "OBJECT" or
+                (context.mode == "PAINT_TEXTURE" and deck.active(context)
+                 and targets.session(context, material(context))))
 
     def invoke(self,context,event):
         if not self.properties.is_property_set("open_workspace"):
             self.open_workspace=True
+        if self.filepath and self.properties.is_property_set("filepath"):
+            return self.execute(context)
         return ImportHelper.invoke(self,context,event)
 
     def draw(self,context):
@@ -126,6 +135,10 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
             box.prop(self,"polygons")
         box.prop(self,"size")
         box.prop(self,"layers")
+        if self.open_workspace and self.target!="MATCH":
+            box.prop(self,"isolate")
+        if self.open_workspace and self.layers=="SAVED":
+            box.prop(self,"first_layer")
         if self.layers!="SAVED":
             box.prop(self,"rebuild_size")
             box.label(text="Reconstruction is approximate",icon="INFO")
@@ -135,10 +148,20 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
         box.prop(self,"normals")
 
     def execute(self,context):
+        # Opening and cancelling the file chooser must leave a live stroke
+        # target intact. Only leave the current session once a file was chosen.
+        previous = material(context) if context.mode == "PAINT_TEXTURE" else None
         try:
+            if previous:
+                end_paint(context)
             obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals,self.inputs,int(self.maps),self.unassigned,self.polygons)
         except Exception as exc:
             traceback.print_exc()
+            if previous and material(context) == previous and targets.current(previous)[0]:
+                try:
+                    targets.select(context, previous, previous.spp_index, previous.spp_target, True)
+                except (ValueError, RuntimeError, ReferenceError):
+                    traceback.print_exc()
             self.report({"ERROR"},f"Cannot read project: {str(exc)[:230]}")
             return {"CANCELLED"}
         if self.layers!="SAVED" and obj.active_material:
@@ -158,7 +181,8 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
                     obj.active_material_index=initial
         if not bpy.app.background:
             if self.open_workspace:
-                workspace.after_import(context,obj)
+                workspace.after_import(context,obj,self.first_layer and self.layers=="SAVED",
+                                       self.target if self.isolate and self.target!="MATCH" else "NONE")
             elif workspace.dedicated(context):
                 workspace.sync(context)
                 workspace.focus(context,True)
@@ -233,6 +257,8 @@ def start_paint(context, mat, mask, item=None, channel="color"):
         targets.connect(context, mat, strict=True)
         if not switching and bpy.ops.object.mode_set(mode="TEXTURE_PAINT") != {"FINISHED"}:
             raise ValueError("Could not enter Texture Paint")
+        if not switching:
+            deck.entered_paint(context)
         area = workspace.viewport(context)
         if area and area.spaces.active.shading.type not in {"MATERIAL", "RENDERED"}:
             area.spaces.active.shading.type = "MATERIAL"
@@ -685,11 +711,23 @@ class SPP_PT_unassigned(bpy.types.Panel):
         layout.label(text="Check the UVs before enabling the copy")
 
 
+class SPP_FH_project(bpy.types.FileHandler):
+    bl_idname="SPP_FH_project"
+    bl_label="Painter Project"
+    bl_import_operator="import_scene.painter_spp"
+    bl_file_extensions=".spp"
+
+    @classmethod
+    def poll_drop(cls, context):
+        return bool(context.area and context.area.type in {"VIEW_3D","IMAGE_EDITOR"} and
+                    SPP_OT_import.poll(context))
+
+
 def menu(self,context):
     self.layout.operator("import_scene.painter_spp",text="Substance Painter Project (.spp)")
 
 
-CLASSES=(gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
@@ -753,7 +791,8 @@ def register():
     for name,prop in PROPS.items():
         setattr(bpy.types.Material,name,prop)
     bpy.types.WindowManager.spp_keys=BoolProperty(name="Painter shortcuts",options={"SKIP_SAVE"},
-        description="Use Painter-style shortcuts in this session’s Painter workspace only. Includes 1–6 tools, C, M, X, F1–F6 and Alt navigation")
+        get=shortcuts.get_keys,set=shortcuts.set_keys,
+        description="Use Painter-style shortcuts in this workspace. Includes 1–6 tools, C, M, X, F1–F6 and Alt navigation")
     bpy.types.WindowManager.spp_asset_type=EnumProperty(items=[
         ("STAMPS","Images","Decals and stencils"), ("SURFACE","Materials","Local material presets"),
         ("TIPS","Tips","Brush shapes")],name="Assets",options={"SKIP_SAVE"})
@@ -775,7 +814,11 @@ def register():
     bpy.types.Scene.spp_clip=PointerProperty(type=stencils.SPP_Clip)
     bpy.types.TOPBAR_MT_file_import.append(menu)
     bpy.app.handlers.save_pre.append(pack_edits)
+    bpy.app.handlers.undo_post.append(targets.restore_session)
+    bpy.app.handlers.redo_post.append(targets.restore_session)
     shortcuts.register()
+    interaction.register()
+    bpy.types.TOPBAR_MT_editor_menus.append(deck.topbar)
     bpy.app.handlers.load_pre.append(stack_tools.clear_clipboard)
     bpy.app.handlers.load_pre.append(workspace.reset)
     bpy.types.UI_MT_button_context_menu.append(stack_tools.button_menu)
@@ -783,6 +826,8 @@ def register():
 
 def unregister():
     workspace.cancel()
+    bpy.types.TOPBAR_MT_editor_menus.remove(deck.topbar)
+    interaction.unregister()
     shortcuts.unregister()
     bpy.app.handlers.load_pre.remove(stack_tools.clear_clipboard)
     bpy.app.handlers.load_pre.remove(workspace.reset)
@@ -792,6 +837,8 @@ def unregister():
     if getattr(bpy.context,"scene",None) and bpy.context.scene.spp_paint.owner:
         end_paint(bpy.context)
     bpy.app.handlers.save_pre.remove(pack_edits)
+    bpy.app.handlers.undo_post.remove(targets.restore_session)
+    bpy.app.handlers.redo_post.remove(targets.restore_session)
     for scene in bpy.data.scenes:
         if not scene.library:
             paint_history.restore_colors(scene)

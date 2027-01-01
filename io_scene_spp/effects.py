@@ -116,9 +116,9 @@ def record_mask(row,stack):
         kind="missing"
         data=None
         if cls in {"DataActionDecal","DataActionPaint","DataActionEraser"}:
-            instruction=replay.recipe({"items":[act]},True)
+            instruction=replay.commands({"items":[act]},True)
             if instruction:
-                commands.extend(json.loads(instruction))
+                commands.extend(instruction)
                 label={"DataActionPaint":"Paint","DataActionEraser":"Eraser","DataActionDecal":"Polygon fill"}[cls]
                 boundaries.append((len(commands),label))
                 if plan and plan[-1][0]=="stroke":

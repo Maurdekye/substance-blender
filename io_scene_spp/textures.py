@@ -67,7 +67,7 @@ def lz4(source, size):
     if not 0 < size <= 512*1024*1024:
         raise ValueError("Unexpected texture size")
     dst = bytearray()
-    i = 0
+    i = written = 0
     limit = len(source)
     while i < limit:
         token = source[i]
@@ -81,10 +81,12 @@ def lz4(source, size):
                 if value < 255:
                     break
         if literals:
-            if i+literals > limit or len(dst)+literals > size:
+            end = i+literals
+            written += literals
+            if end > limit or written > size:
                 raise ValueError("Invalid literal length")
-            dst.extend(source[i:i+literals])
-            i += literals
+            dst += source[i:end]
+            i = end
         if i == limit:
             break
         distance = source[i] | (source[i+1]<<8)
@@ -97,16 +99,19 @@ def lz4(source, size):
                 match += value
                 if value < 255:
                     break
-        at = len(dst)-distance
-        if not distance or at < 0 or len(dst)+match > size:
+        at = written-distance
+        written += match
+        if not distance or at < 0 or written > size:
             raise ValueError("Invalid LZ4 match")
         if match <= distance:
-            dst.extend(dst[at:at+match])
+            dst += dst[at:at+match]
+        elif match <= 4096:
+            dst += (dst[at:] * ((match+distance-1)//distance))[:match]
         else:
             # Repeating pattern for overlapping matches, bounded temporary memory.
             while match:
                 length = min(match, len(dst)-at, 1048576)
-                dst.extend(dst[at:at+length])
+                dst += dst[at:at+length]
                 match -= length
     if len(dst) != size:
         raise ValueError("Incomplete texture")

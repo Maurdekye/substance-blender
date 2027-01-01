@@ -24,7 +24,7 @@ def actions(stack):
             yield item
 
 
-def recipe(stack,mask,boundaries=None):
+def commands(stack,mask,boundaries=None):
     result=[]
     for a in actions(stack):
         start=len(result)
@@ -106,6 +106,11 @@ def recipe(stack,mask,boundaries=None):
                 cmd.append(values)
         if boundaries is not None and len(result)>start:
             boundaries.append(len(result))
+    return result
+
+
+def recipe(stack,mask,boundaries=None):
+    result=commands(stack,mask,boundaries)
     return json.dumps(result,separators=(",",":")) if result else ""
 
 

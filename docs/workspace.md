@@ -1,14 +1,16 @@
 # Painter workspace
 
-Open a trusted project with **File → Import → Substance Painter Project (.spp)**. Leave **Open Painter workspace** enabled. From an existing Blender scene, use **3D Viewport → N → Painter → Open Painter workspace**. The add-on creates a separate workspace with a material preview and a dock on the right. The previous workspace stays available.
+Choose **Painter** in Blender’s top bar or import a trusted project with **File → Import → Substance Painter Project (.spp)**. With **Open Painter workspace** enabled, Blender keeps your previous workspace and creates a separate layout. The top of the right dock has a **Painter** menu, a folder button, a save button and **Export**.
 
 ## First edit
 
-1. Start with **Saved maps** to keep the appearance stored in the project. To edit original layers, choose **Rebuild active set** or **Rebuild this object**. Rebuilding creates an approximate folder for each chosen texture set on the active object. It can change the appearance substantially. Hide the folder to compare it with the saved maps underneath. You can also rebuild later from **Source**.
-2. In **Texture Set List**, choose the material you want to paint. The eye hides its faces in the viewport. **Solo** isolates the active set. **Show all** restores all sets. Visibility uses a viewport-only modifier and leaves the render geometry intact.
-3. Above the layers, choose **Fill layer**. Set a base color and any other channels in **Layer**. To recolor a patch without changing its surface detail, keep just Base Color enabled.
-4. Open the mask menu and choose **Add black mask**. The material disappears until you paint. A white brush reveals it, a black brush hides it. A new white mask starts with black paint instead. Use **Polygon fill** to select a whole region.
-5. Click **Done**, then use the file icon at the top of the dock to **Save as .blend**. Edited images are packed when saving. Keep a separate copy of your source project. The export button writes texture maps.
+1. Start with **Saved maps** for the appearance recorded in the project. **Show only the imported model** isolates new objects in this viewport. **Start painting** adds a transparent paint layer on a usable UV mesh. Leave both on for a quick start.
+2. Click a texture set in the upper right. While painting, switching to another blank, editable set prepares a transparent layer there too. The eye beside a set hides its faces in the viewport. Alt-click the eye to isolate the set. **Show all** restores the sets. These visibility controls leave the render geometry intact.
+3. Click **Materials**, choose **Fill**, then click a sphere. For a simple color, use the paint bucket beside **Layers** instead and set **Base color** below the stack.
+4. Click the mask icon beside **Layers** to add a black mask. The fill disappears. **Reveal** paints it back and **Hide** conceals it. Press **X** to switch. Use the **Stencils** shelf for shapes.
+5. Save as a new `.blend` with the save icon. The add-on packs edited images. The check mark on the canvas leaves Texture Paint. Keep a separate copy of your source project. Use **Export** for texture maps.
+
+**To edit the original stack**, click the **Saved maps** row or **Source**. Choose a resolution and **Rebuild Original Layers**. This creates an approximate editable folder beneath your edits. Hide it to compare with the saved maps. During import, **Rebuild active set** and **Rebuild this object** can do this automatically for one or more texture sets.
 
 For larger projects, try a 512 px rebuild first. The import dialog offers 256, 512 and 1024 px for reconstruction. The map cap is separate. If the combined stack is too large, the importer keeps saved maps and you can rebuild one set at a time. A set marked **No surface area in UVs** needs usable UVs for painting. Verify the active UV map or correct the layout and use **Check UVs** in the file menu.
 
@@ -16,27 +18,34 @@ For larger projects, try a 512 px rebuild first. The import dialog offers 256, 5
 
 | Area | What it changes |
 | --- | --- |
-| Top row | Project menu, 3D, 3D + 2D, 2D, swap views, optional shortcuts and export |
-| Selector beside Layers | Shaded material, one channel, or a mesh map in the viewport |
-| Selector above the stack | Channel to edit, including its thumbnail, blend mode and strength where supported |
-| Tools beneath the stack | Paint, eraser, projection, polygon fill, smudge, clone, blur and bucket fill |
-| Layer | Name, overall opacity, channels, colors, material strokes and image editing |
-| Mask | Paint target, isolation, inversion, region selection, generators, filters and links |
-| Assets | Surface materials, image sources, decals, projection, brush tips and screen stencils |
-| Maps | Canvas size, slot assignments, mesh map loading and baking |
-| Source | Imported rows, approximate reconstruction and unassigned texture sets |
+| Top of the canvas | Brush color, size, flow and spacing when painting. Switch shading, frame the model and choose 3D, Split or 2D. Compact views show fewer settings. |
+| Tool strip on the left | Paint, eraser, projection, polygon fill, smudge, clone, blur, bucket fill, color picker, quick mask and stencil shelf |
+| Above the stack | Add a layer or mask, duplicate, delete or open the layer menu. Choose the editing channel, blend mode and opacity. |
+| Below the stack | Controls follow the current layer or mask. Click **More** for detailed settings. Use the arrows to move a layer. |
+| Bottom of the dock | **Source** for the recorded project, **Maps** for texture sets and baking, **View** for display and shortcuts |
+| Shelf under the canvas | Materials, brushes, stencils and decals. Scroll the wheel over a list or shelf to browse. |
+
+Hover over an icon to see what it does. Drag a value bar to adjust it. Right-click a layer or mask for its menu. Double-click a layer name to rename it. Open **Painter → Classic controls** for the earlier layout with Blender panels.
 
 The 2D view follows the current paint target. It can show a mask, strokes, a single channel image or a saved reference. The 3D view shows the combined material. Pinning the image in Blender stops automatic switching. The file menu offers overlay controls and UV wire opacity. Use **New Painter workspace** if you customized the editors and want the original layout back.
 
 ## Try a material
 
-Open **Assets → Materials** and choose **Fill** to cover the set, **Brush** to paint the material, or **Replace** to keep the selected fill’s mask. Click a preset name below its sphere. Adjust the layer under **Layer**. Experiment with the tile count and angle before painting individual channels. A channel that you bake for painting keeps its own image. Later changes to the pattern affect the other generated channels.
+On the bottom shelf, click **Materials** and choose **Fill** to cover the set, **Brush** to paint the material, or **Replace** to keep the selected fill’s mask. Click the material card. Adjust the layer below the stack or click **More**. Experiment with the tile count and angle before painting individual channels. A channel that you bake for painting keeps its own image. Later changes to the pattern affect the other generated channels.
+
+## Brush, stencil or decal
+
+Choose a thumbnail under **Brushes** for a reusable local brush. Spacing controls how often the shape repeats. Choose a **Stencil** to paint through a shape that stays on the screen as you orbit. Use **N** to suspend the stencil or choose a regular brush to return to freehand paint.
+
+For a separate image layer, choose a **Decal**. Move over the active texture set. Scroll to resize, Shift-scroll to turn or Ctrl-scroll to adjust depth. Click once to place. Right-click or press Esc to cancel. If the GPU preview is unavailable, the outline still shows the projection area. **Reposition as copy** uses the original artwork again, so check the angle and any paint added after placement. Committing the copy hides the old layer.
+
+To use your own artwork, click **Import** on the Stencils or Decals shelf, then choose its card. Supported imported project images appear alongside the built-in artwork.
 
 ## Work with the stack
 
 - Click a layer or mask thumbnail to target it. An editable image enters Texture Paint. A fill with uniform values opens its properties. Changing targets also changes which image receives the brush.
 - **Alt-click a mask** to isolate its coverage. Repeat to return. **Shift-click a mask** to disable it temporarily. **Alt-click an eye** to solo that layer or folder.
-- **Ctrl-click layer thumbnails** to mark siblings. **Shift-click** to include a range. Group or duplicate the marked layers together. New layers go above the selection, or inside a selected open folder. Filter by name to find children in folded folders.
+- **Ctrl-click layer thumbnails** to mark siblings. **Shift-click** to include a range. Group or duplicate the marked layers together. New layers go above the selection, or inside a selected open folder. The Classic layout also offers a name filter.
 - Open the layer or mask menu to copy. **Paste layers** inserts independent copies. **Paste layer content** replaces paint and channel values while keeping the destination mask. **Paste into mask** replaces its base and effects. Check UV alignment when pasting between texture sets.
 - Copies include image pixels and internal mask links. Links to masks outside the copied branch use a snapshot. The add-on keeps its own clipboard, limited to 512 MiB per copy and cleared on file load.
 - Choose **Material strokes** to paint several enabled channels with a shared stroke image. Use the mask thumbnail to further limit those strokes. See [painting a raised seam](avatars.md#paint-a-raised-seam).
@@ -55,7 +64,7 @@ For a movable shape, use a [screen stencil](avatars.md#brush-through-a-movable-s
 
 ## Optional shortcuts
 
-Click the **K icon** at the top of the dock or enable **Painter shortcuts** in the file menu. The toggle is off by default and scoped to this workspace for the session. Move the pointer over the 3D view or 2D canvas first. Actions involving the model need a 3D view. A customized keymap may change which action runs.
+Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled in the dedicated workspace and disabled in Classic. The setting is saved with the workspace. Move the pointer over the 3D view or 2D canvas first. Actions involving the model need a 3D view. A customized keymap may change which action runs.
 
 | Keys or gesture | Action |
 | --- | --- |

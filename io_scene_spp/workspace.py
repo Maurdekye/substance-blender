@@ -1,6 +1,6 @@
 """A dedicated paint workspace. All area changes are confined to the duplicate."""
 import bpy
-from bpy.props import EnumProperty
+from bpy.props import EnumProperty, BoolProperty
 
 from . import graph
 
@@ -55,8 +55,11 @@ def canvas(context):
 def sync(context):
     if not dedicated(context) or not context.screen:
         return
+    from . import deck
     image, editable = canvas(context)
     for area in context.screen.areas:
+        if deck.active(context) and deck.kind(area):
+            area.tag_redraw()
         if area.type != "IMAGE_EDITOR":
             continue
         space = area.spaces.active
@@ -116,17 +119,34 @@ def remember(context):
             uv = space.uv_editor
             data["uv"] = (space.overlay.show_overlays, uv.show_uv, uv.uv_edge_opacity)
         elif area.type == "VIEW_3D":
+            data["local"] = (frozenset(obj.session_uid for obj in context.view_layer.objects
+                                       if obj.local_view_get(space)) if space.local_view else None)
             rv = space.region_3d
             if not rv or rv.view_perspective == "CAMERA":
                 data.pop("view", None)
                 continue
             ob = context.active_object
             data["view"] = (ob.session_uid if ob else None, tuple(rv.view_location),
-                            tuple(rv.view_rotation), rv.view_distance / aspect(area),
+                            tuple(rv.view_rotation), rv.view_distance / reference_distance(context, area),
                             rv.view_perspective, space.lens, space.overlay.show_overlays,
                             space.shading.studio_light, space.shading.studiolight_rotate_z,
                             space.shading.studiolight_intensity)
     return data
+
+
+def restore_isolation(context, area, members):
+    """Blender may discard the original local view when it joins two areas."""
+    space = area.spaces.active
+    if bool(space.local_view) != bool(members):
+        with override(context, area):
+            if bpy.ops.view3d.localview.poll():
+                bpy.ops.view3d.localview(frame_selected=False)
+    if not members or not space.local_view:
+        return
+    for obj in context.view_layer.objects:
+        visible = obj.session_uid in members
+        if obj.local_view_get(space) != visible:
+            obj.local_view_set(space, visible)
 
 
 def restore(context, area, data):
@@ -138,6 +158,8 @@ def restore(context, area, data):
         space.uv_editor.uv_edge_opacity = opacity
         return
     prepare_model(area)
+    if "local" in data:
+        restore_isolation(context, area, data["local"])
     saved = data.get("view")
     ob = context.active_object
     if not saved or saved[0] != (ob.session_uid if ob else None):
@@ -158,12 +180,12 @@ def restore(context, area, data):
     rv.view_perspective = projection
     rv.view_location = location
     rv.view_rotation = rotation
-    rv.view_distance = distance * aspect(area)
+    rv.view_distance = distance * reference_distance(context, area)
     rv.update()
 
 
-def frame_model(context, area):
-    """Frame the object's bounds even when Texture Paint's view-selected uses the last stroke."""
+def framing(context, area):
+    """Object fit in this exact view, including lens and orientation."""
     from mathutils import Vector
     obj = context.active_object
     rv = area.spaces.active.region_3d
@@ -174,7 +196,6 @@ def frame_model(context, area):
     radius = max((p-center).length for p in points)
     if radius < 1e-7:
         return
-    rv.view_location = center
     space = area.spaces.active
     # Blender's camera lens maps the larger window dimension to the film gate.
     region = next((r for r in area.regions if r.type == "WINDOW"), None)
@@ -188,8 +209,23 @@ def frame_model(context, area):
     lens = max(.1, space.lens / 36)
     distance = max(max(abs(p.x) * w, abs(p.y) * h) * lens * 1.18 +
                    (p.z if rv.view_perspective == "PERSP" else 0) for p in margins)
-    rv.view_distance = max(distance, radius * .5, .001)
-    rv.update()
+    return center, max(distance, radius * .5, .001)
+
+
+def reference_distance(context, area):
+    # Preserve how far the artist has zoomed in relative to a fit, even when
+    # a wide garment moves from a landscape viewport to a portrait split.
+    fit = framing(context, area)
+    return fit[1] if fit else aspect(area)
+
+
+def frame_model(context, area):
+    """Fit the mesh even when Blender's View Selected follows the last stroke."""
+    fit = framing(context, area)
+    if fit:
+        rv = area.spaces.active.region_3d
+        rv.view_location, rv.view_distance = fit
+        rv.update()
 
 
 def focus(context, model=False):
@@ -225,7 +261,9 @@ def initialize(context):
     if main.type != "VIEW_3D":
         main.type = "VIEW_3D"
         yield .06
-    width = min(.45, max(.17, 350 * context.preferences.system.ui_scale / max(1, main.width)))
+    from . import deck
+    pixels = 354 if deck.active(context) else 350
+    width = min(.45, max(.17, pixels * context.preferences.system.ui_scale / max(1, main.width)))
     with override(context, main):
         if bpy.ops.screen.area_split(direction="VERTICAL", factor=1 - width) != {"FINISHED"}:
             raise RuntimeError("Could not make room for the layer stack")
@@ -233,6 +271,9 @@ def initialize(context):
     if len(screen.areas) != 2:
         raise RuntimeError("Blender did not create the dock")
     dock = max(screen.areas, key=lambda a: a.x)
+    if deck.active(context):
+        yield from deck.layout(context, dock)
+        return
     dock.type = "PROPERTIES"
     yield .06
     space = dock.spaces.active
@@ -252,11 +293,16 @@ def initialize(context):
 def layout(context, view):
     screen = context.screen
     editors = sorted([a for a in screen.areas if a.type in {"VIEW_3D", "IMAGE_EDITOR"}], key=lambda a: a.x)
-    if (len(editors) not in {1, 2} or len(screen.areas) != len(editors) + 1 or
-            sum(a.type == "PROPERTIES" for a in screen.areas) != 1 or
-            len({a.type for a in editors}) != len(editors) or
-            max(a.x for a in editors) >= next(a.x for a in screen.areas if a.type == "PROPERTIES") or
-            max(a.height for a in screen.areas) - min(a.height for a in screen.areas) > 6):
+    from . import deck
+    basic = len(editors) in {1, 2} and len({a.type for a in editors}) == len(editors)
+    if deck.active(context):
+        valid = basic and deck.standard(screen, editors)
+    else:
+        props = [a for a in screen.areas if a.type == "PROPERTIES"]
+        valid = (basic and len(props) == 1 and len(screen.areas) == len(editors) + 1 and
+                 editors[-1].x < props[0].x and
+                 max(a.height for a in screen.areas) - min(a.height for a in screen.areas) <= 6)
+    if not valid:
         raise RuntimeError("This workspace was customized. Start a new Painter workspace for view shortcuts")
     saved = remember(context)
     if view == "SPLIT" and len(editors) == 1:
@@ -289,13 +335,21 @@ def layout(context, view):
             space.show_region_toolbar = True
         if area.type in {"VIEW_3D", "IMAGE_EDITOR"}:
             restore(context, area, saved)
+            if deck.active(context):
+                deck.hide(area)
     sync(context)
     yield .08
+    if deck.active(context):
+        for area in screen.areas:
+            if area.type in {"VIEW_3D", "IMAGE_EDITOR"}:
+                deck.clean_canvas(context, area)
+        yield .05
     focus(context)
 
 
-def schedule(window, target, view, fresh=False):
+def schedule(window, target, view, fresh=False, paint=False, solo="NONE"):
     """Run layout steps only while this exact workspace and screen are still active."""
+    from . import deck
     identity = window.as_pointer()
     if identity in _pending:
         raise RuntimeError("Finish the current layout change first")
@@ -316,6 +370,7 @@ def schedule(window, target, view, fresh=False):
                 if view == "RETURN":
                     sync(ctx)
                     focus(ctx, True)
+                    deck.opened(ctx,solo,paint)
                     return
                 if "generator" not in state:
                     state["screen"] = win.screen.session_uid
@@ -324,6 +379,7 @@ def schedule(window, target, view, fresh=False):
                     return
                 return next(state["generator"])
             except StopIteration:
+                deck.opened(ctx,solo,paint)
                 if "_spp_layout_error" in win.workspace:
                     del win.workspace["_spp_layout_error"]
             except Exception as exc:
@@ -342,7 +398,7 @@ def schedule(window, target, view, fresh=False):
     bpy.app.timers.register(run, first_interval=.05)
 
 
-def after_import(context, obj):
+def after_import(context, obj, paint=False, solo="NONE"):
     """Wait until Blender has dismissed the file browser before changing layouts."""
     window = context.window
     if not window:
@@ -365,8 +421,10 @@ def after_import(context, obj):
             if dedicated(ctx):
                 sync(ctx)
                 focus(ctx, True)
+                from . import deck
+                deck.opened(ctx,solo,paint)
             elif bpy.ops.spp.workspace.poll():
-                bpy.ops.spp.workspace()
+                bpy.ops.spp.workspace(view="OPEN", paint=paint, solo=solo)
     _pending[identity] = activate
     bpy.app.timers.register(activate, first_interval=.08)
 
@@ -379,6 +437,8 @@ def reset(_=None):
 
 
 def cancel():
+    from . import deck
+    deck.cancel()
     _views.clear()
     for run in tuple(_pending.values()):
         if bpy.app.timers.is_registered(run):
@@ -391,7 +451,11 @@ class SPP_OT_workspace(bpy.types.Operator):
     bl_label = "Painter Workspace"
     bl_description = "Open a dedicated Painter layout. The original workspace stays intact"
     view: EnumProperty(items=[("OPEN", "Open Painter", "Open or switch to the Painter workspace"),
-                              ("NEW", "New Painter workspace", "Create a new layout from a copy"), *VIEWS])
+                              ("NEW", "New Painter workspace", "Create a new layout from a copy"),
+                              ("CLASSIC", "Classic controls", "Use a separate workspace with native panels"),
+                              *VIEWS], options={"SKIP_SAVE"})
+    paint: BoolProperty(options={"HIDDEN", "SKIP_SAVE"})
+    solo: EnumProperty(items=[(k,k,"") for k in ("NONE","NEW","PARTS")],options={"HIDDEN","SKIP_SAVE"})
 
     @classmethod
     def poll(cls, context):
@@ -403,11 +467,14 @@ class SPP_OT_workspace(bpy.types.Operator):
         try:
             if win.as_pointer() in _pending:
                 raise ValueError("Finish the current layout change first")
-            if self.view in {"OPEN", "NEW"}:
-                known = next((w for w in bpy.data.workspaces if w.get(MARK) and not w.library), None)
-                if self.view == "OPEN" and known:
+            if self.view in {"OPEN", "NEW", "CLASSIC"}:
+                from . import deck
+                modern = self.view != "CLASSIC"
+                known = next((w for w in bpy.data.workspaces if w.get(MARK) and not w.library
+                              and bool(w.get(deck.MARK)) == modern), None)
+                if self.view != "NEW" and known:
                     win.workspace = known
-                    schedule(win, known, "RETURN")
+                    schedule(win, known, "RETURN", paint=self.paint, solo=self.solo)
                     return {"FINISHED"}
                 old = {w.session_uid for w in bpy.data.workspaces}
                 screens = {s.session_uid for s in bpy.data.screens}
@@ -416,9 +483,11 @@ class SPP_OT_workspace(bpy.types.Operator):
                 new = [w for w in bpy.data.workspaces if w.session_uid not in old]
                 if len(new) != 1 or any(s.session_uid in screens for s in new[0].screens):
                     raise ValueError("Blender did not give the copy an independent screen")
-                new[0].name = "Painter"
+                new[0].name = "Painter" if modern else "Painter Classic"
                 new[0][MARK] = True
-                schedule(win, new[0], self.view, True)
+                new[0][deck.MARK] = modern
+                new[0]["_spp_keys"] = modern
+                schedule(win, new[0], self.view, True, paint=self.paint, solo=self.solo)
             else:
                 if not dedicated(context):
                     raise ValueError("Open the Painter workspace first")

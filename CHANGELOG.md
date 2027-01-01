@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.12.0
+
+- Open a dedicated Painter workspace. A model view, layer dock and visual asset shelf share the space. The original workspace remains available. Classic controls are still accessible from the Painter menu.
+- Start a new paint layer on saved maps, or use a UV mesh already in the scene. Switch between 3D and 2D while retaining the model framing and local view. Inspect and rebuild recorded layers from the Saved maps row.
+- Choose from twelve brush tips, twelve stencils, twelve color decals and twelve materials. Place a decal with a live surface preview. Reposition as a copy and retain the old image on a hidden layer.
+- Choose the mask or content thumbnail, scrub opacity and brush settings, and paint with Reveal or Hide. Painter shortcuts are enabled in the new workspace and can be toggled in its menu.
+- Speed up recorded point loading, mask conversion, block decoding and map previews. See the [validation notes](docs/format.md#validation-for-v0120) for the test process and limitations.
+
 ## 0.11.0
 
 - Browse twelve original materials with previews. Fill, paint or replace a material and edit its colors, UV mapping and surface detail.

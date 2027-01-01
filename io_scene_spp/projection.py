@@ -2,7 +2,7 @@
 import math
 import bpy
 import numpy as np
-from bpy.props import EnumProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 from bpy_extras import view3d_utils as views
 from mathutils import Vector
@@ -206,6 +206,10 @@ class SPP_OT_image(bpy.types.Operator,ImportHelper):
             if not min(image.size) or max(image.size)>8192:
                 raise ValueError("Choose a readable image, maximum size 8192 px")
             image.pack()
+            image["_spp_user_stamp"]=True
+            if image.size[0]*image.size[1]<=2048**2:
+                from . import thumbs
+                thumbs.record(image,rgba(image))
             mat.spp_stamp=image
             return {"FINISHED"}
         except Exception as exc:
@@ -223,68 +227,152 @@ class SPP_OT_project(bpy.types.Operator):
     mode: EnumProperty(items=[("DECAL","Decal",""),("LUMA","Brightness stencil",""),
                               ("ALPHA","Alpha stencil","")])
 
+    edit: BoolProperty(name="Reposition as a copy",options={"SKIP_SAVE"})
+
     @classmethod
     def poll(cls,context):
         o=context.active_object
-        return bool(o and o.type=="MESH" and o.active_material and o.active_material.spp_stamp
+        return bool(o and o.type=="MESH" and o.active_material and o.active_material.spp_ready
                     and context.mode in {"OBJECT","PAINT_TEXTURE"} and viewport(context) is not None)
 
     def invoke(self,context,event):
-        if context.mode=="PAINT_TEXTURE":
-            from .ui import end_paint
-            end_paint(context)
+        from . import stamp_preview, targets
         self.area=viewport(context)
         self.region=next(r for r in self.area.regions if r.type=='WINDOW')
         self.view=self.area.spaces.active.region_3d
         self.obj=context.active_object
         self.mat=self.obj.active_material
-        self.factor=1.0
+        layer=graph.selected(self.mat)
+        self.image=layer.stamp if self.edit and layer else self.mat.spp_stamp
+        if not self.image or not min(self.image.size):
+            self.report({"WARNING"},"Select a decal image")
+            return {"CANCELLED"}
+        self.slot=self.obj.active_material_index
+        self.index=self.mat.spp_index
+        self.resume=targets.session(context,self.mat) and context.mode=="PAINT_TEXTURE"
+        self.target=self.mat.spp_target
+        self.preview_mask=self.mat.spp_preview
+        self.faces=self.mat.spp_project_faces
+        self.gain=1.
         self.angle=self.mat.spp_angle
+        self.width=self.mat.spp_width
+        self.depth=self.mat.spp_depth
+        if self.edit:
+            if not layer or not layer.stamp or layer.source not in {"DECAL","LUMA","ALPHA"}:
+                self.report({"WARNING"},"Select a placed decal or projected stencil")
+                return {"CANCELLED"}
+            self.mode=layer.source
+            self.faces=layer.project_faces
+            self.gain=layer.project_gain
+            self.angle=0.
+            axes=np.asarray(layer.placement[3:]).reshape(3,3)
+            extent=np.ptp(np.asarray(self.obj.bound_box),axis=0).max()
+            if extent>1e-9 and np.linalg.norm(axes[0])>1e-9 and np.linalg.norm(axes[2])>1e-9:
+                self.width=1./(extent*np.linalg.norm(axes[0]))
+                self.depth=np.linalg.norm(axes[0])/np.linalg.norm(axes[2])
+        if context.mode=="PAINT_TEXTURE":
+            from .ui import end_paint
+            end_paint(context)
+        self.mat.spp_preview=False
+        self.factor=1.
         self.outline=[]
+        self.frame=None
+        self.preview=stamp_preview.Preview()
+        self.feedback="Move onto "+self.mat.spp_set
         self.handler=bpy.types.SpaceView3D.draw_handler_add(self.draw_outline,(), "WINDOW","POST_PIXEL")
+        self.overlay=bpy.types.SpaceView3D.draw_handler_add(self.draw_model,(), "WINDOW","POST_VIEW")
         context.window.cursor_modal_set("CROSSHAIR")
         self.area.header_text_set("Click to project on "+self.mat.spp_set+
-                                    "   •   Wheel size   •   Shift + wheel rotate   •   Esc cancel")
+                                  "   •   Wheel size   •   Shift + wheel rotate   •   Esc cancel")
+        self.area.tag_redraw()
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
+    def draw_model(self):
+        if bpy.context.area==self.area and self.frame is not None:
+            self.preview.draw(bpy.context,self.obj,self.image,self.frame,self.mode,self.faces,self.gain)
+
     def draw_outline(self):
-        if bpy.context.area!=self.area or not self.outline:
+        if bpy.context.area!=self.area:
             return
         import gpu
         from gpu_extras.batch import batch_for_shader
-        shader=gpu.shader.from_builtin("UNIFORM_COLOR")
-        batch=batch_for_shader(shader,'LINE_STRIP',{"pos":self.outline})
-        shader.bind()
-        shader.uniform_float("color",(1,.65,.12,1))
-        batch.draw(shader)
+        from . import drawkit,deck
+        if self.outline:
+            shader=gpu.shader.from_builtin("UNIFORM_COLOR")
+            batch=batch_for_shader(shader,'LINE_STRIP',{"pos":self.outline})
+            old=gpu.state.blend_get()
+            try:
+                gpu.state.blend_set("ALPHA")
+                shader.bind()
+                shader.uniform_float("color",(.54,.97,.83,.78))
+                batch.draw(shader)
+            finally:
+                gpu.state.blend_set(old)
+        ctx=bpy.context
+        if deck.active(ctx):
+            r=ctx.region
+            s=ctx.preferences.system.ui_scale
+            page=drawkit.Page(r.width,r.height,s)
+            w=min(575,page.w-26)
+            x=(page.w-w)/2
+            y=page.h-51
+            page.rect(x,y,w,35,drawkit.FIELD,8)
+            text=self.feedback+"    •    Wheel size    •    Shift wheel turn    •    Esc cancel"
+            page.text(page.w/2,y+17,text,drawkit.INK,13,w-22,"CENTER")
+            page.paint(drawkit.Cache(),r.as_pointer())
+
+    def finish(self,context,restore=False):
+        for key in ("handler","overlay"):
+            value=getattr(self,key,None)
+            if value is not None:
+                bpy.types.SpaceView3D.draw_handler_remove(value,"WINDOW")
+                setattr(self,key,None)
+        self.preview=None
+        context.window.cursor_modal_restore()
+        try:
+            self.area.header_text_set(None)
+            self.area.tag_redraw()
+            if restore and self.obj==context.active_object and self.mat==self.obj.active_material:
+                self.mat.spp_preview=self.preview_mask
+                if self.resume and self.index<len(self.mat.spp_layers):
+                    from . import targets
+                    targets.select(context,self.mat,self.index,self.target,True)
+            from . import workspace
+            workspace.sync(context)
+        except (ValueError,RuntimeError,ReferenceError):
+            pass
 
     def cancel(self,context):
-        if self.handler is not None:
-            bpy.types.SpaceView3D.draw_handler_remove(self.handler,"WINDOW")
-            self.handler=None
-        context.window.cursor_modal_restore()
-        self.area.header_text_set(None)
-        self.area.tag_redraw()
+        self.finish(context,True)
 
     def modal(self,context,event):
-        if event.type in {"RIGHTMOUSE","ESC"}:
+        if event.type in {"RIGHTMOUSE","ESC","WINDOW_DEACTIVATE"}:
             self.cancel(context)
             return {"CANCELLED"}
         if event.type not in {"MOUSEMOVE","LEFTMOUSE","WHEELUPMOUSE","WHEELDOWNMOUSE"}:
             return {"RUNNING_MODAL"}
         try:
+            if (context.active_object!=self.obj or self.obj.active_material_index!=self.slot or
+                    self.obj.active_material!=self.mat or self.mat.spp_index!=self.index):
+                raise ValueError("The current texture set changed")
             if event.type.startswith("WHEEL"):
                 direction=1 if event.type=="WHEELUPMOUSE" else -1
                 if event.shift:
                     self.angle+=math.radians(5)*direction
+                elif event.ctrl:
+                    self.depth=min(4.,max(.001,self.depth*1.12**direction))
                 else:
                     self.factor=min(20,max(.02,self.factor*1.12**direction))
             click=event.type=="LEFTMOUSE" and event.value=="PRESS"
             mouse=(event.mouse_x-self.region.x,event.mouse_y-self.region.y)
             self.outline=[]
+            self.frame=None
+            self.feedback="Move onto "+self.mat.spp_set
             self.area.tag_redraw()
-            if not (0<=mouse[0]<self.region.width and 0<=mouse[1]<self.region.height):
+            from . import interaction
+            if (not (0<=mouse[0]<self.region.width and 0<=mouse[1]<self.region.height) or
+                    interaction.blocked(context,self.region,*mouse)):
                 return {"RUNNING_MODAL"}
             start=views.region_2d_to_origin_3d(self.region,self.view,mouse)
             ray=views.region_2d_to_vector_3d(self.region,self.view,mouse)
@@ -292,15 +380,17 @@ class SPP_OT_project(bpy.types.Operator):
             matrix=evaluated.matrix_world
             inv=matrix.inverted()
             hit,pos,n,face=evaluated.ray_cast(inv@start,inv.to_3x3()@ray)
-            if not hit or face<0 or evaluated.data.polygons[face].material_index!=self.obj.active_material_index:
+            if not hit or face<0 or evaluated.data.polygons[face].material_index!=self.slot:
                 if click:
                     self.report({"WARNING"},"Click a face of "+self.mat.spp_set)
                 return {"RUNNING_MODAL"}
             up=inv.to_3x3()@(self.view.view_rotation@Vector((0,1,0)))
             bounds=np.asarray(evaluated.bound_box)
-            span=np.ptp(bounds,axis=0).max()*self.mat.spp_width*self.factor
-            w,h=self.mat.spp_stamp.size
-            frame=frame_at(pos,n,up,span,span*h/w,span*self.mat.spp_depth,self.angle)
+            span=np.ptp(bounds,axis=0).max()*self.width*self.factor
+            w,h=self.image.size
+            frame=frame_at(pos,n,up,span,span*h/w,span*self.depth,self.angle)
+            self.frame=frame
+            self.feedback=("Click to move" if self.edit else "Click to place")+f"    {round(math.degrees(self.angle))}°"
             _,axes=frame
             dx,dy=[Vector(axis)/(2*float(axis@axis)) for axis in axes[:2]]
             for a,b in [(-1,-1),(1,-1),(1,1),(-1,1),(-1,-1)]:
@@ -309,10 +399,15 @@ class SPP_OT_project(bpy.types.Operator):
                     self.outline.append(tuple(v))
             if not click:
                 return {"RUNNING_MODAL"}
-            place(self.obj,evaluated.data,frame,self.mode)
+            if self.edit:
+                from . import projectors
+                projectors.reposition(self.mat,self.slot,self.index,evaluated.data,frame)
+            else:
+                place(self.obj,evaluated.data,frame,self.mode)
             self.area.spaces.active.shading.type="MATERIAL"
-            self.cancel(context)
-            self.report({"INFO"},"Decal placed" if self.mode=="DECAL" else "Stencil mask ready. Click Paint to brush through it.")
+            self.finish(context)
+            self.report({"INFO"},"Placed as a copy" if self.edit else "Decal placed" if self.mode=="DECAL"
+                        else "Stencil mask ready. Click Paint to brush through it.")
             return {"FINISHED"}
         except Exception as exc:
             self.cancel(context)

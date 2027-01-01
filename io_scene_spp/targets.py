@@ -225,6 +225,29 @@ def finish(scene):
     data.quick = False
 
 
+@bpy.app.handlers.persistent
+def restore_session(*_):
+    """After a mode-changing undo Blender can restore the brush without a canvas."""
+    from . import deck, gestures
+    context = bpy.context
+    gestures.clear()
+    scene = getattr(context,"scene",None)
+    state = getattr(scene,"spp_paint",None)
+    if not state or not state.owner or not state.material or not session(context,state.material):
+        if scene and deck.active(context):
+            workspace.sync(context)
+        return
+    mat = state.material
+    if context.mode == "PAINT_TEXTURE" and mat.spp_ready:
+        image = mat.spp_quick_mask if state.quick else current(mat)[0]
+        paint = context.tool_settings.image_paint
+        if image and (paint.canvas != image or paint.mode != "IMAGE"):
+            paint.mode = "IMAGE"
+            paint.canvas = image
+            deck.entered_paint(context)
+    workspace.sync(context)
+
+
 class SPP_OT_target(bpy.types.Operator):
     bl_idname = "spp.target"
     bl_label = "Select Layer or Mask"

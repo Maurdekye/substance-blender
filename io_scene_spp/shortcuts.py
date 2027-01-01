@@ -31,6 +31,23 @@ _STENCIL = {"MOVE_STENCIL": "TRANSLATION", "SIZE_STENCIL": "SCALE", "ROTATE_STEN
 _keymaps = []
 
 
+def get_keys(manager):
+    """Store the preference on this workspace so the saved layout travels with a blend."""
+    from . import deck
+    ws = getattr(bpy.context,"workspace",None)
+    if ws and ws.get(workspace.MARK):
+        return bool(ws.get("_spp_keys",ws.get(deck.MARK,False)))
+    return bool(manager.get("_spp_keys",False))
+
+
+def set_keys(manager,enabled):
+    ws = getattr(bpy.context,"workspace",None)
+    if ws and ws.get(workspace.MARK) and not ws.library:
+        ws["_spp_keys"] = enabled
+    else:
+        manager["_spp_keys"] = enabled
+
+
 def enabled(context):
     return bool(getattr(context.window_manager, "spp_keys", False) and workspace.dedicated(context)
                 and context.mode in {"OBJECT", "PAINT_TEXTURE"} and context.area and context.region
@@ -56,7 +73,7 @@ def dispatch(context, action, event):
     elif not tools.material(context):
         return {"PASS_THROUGH"}
     elif action in {"QUICK", "CLEAR_QUICK", "INVERT_QUICK"}:
-        bpy.ops.spp.quick_mask(action={"QUICK": "EDIT", "CLEAR_QUICK": "CLEAR", "INVERT_QUICK": "INVERT"}[action])
+        bpy.ops.spp.quick_mask("EXEC_DEFAULT",True,action={"QUICK": "EDIT", "CLEAR_QUICK": "CLEAR", "INVERT_QUICK": "INVERT"}[action])
     elif action in {"SIZE", "FLOW", "POINT", "LINE", "SNAP", "SAMPLE"}:
         if context.mode != "PAINT_TEXTURE" or not context.tool_settings.image_paint.canvas:
             return {"PASS_THROUGH"}
@@ -101,6 +118,10 @@ class SPP_OT_shortcut(bpy.types.Operator):
 
     def invoke(self, context, event):
         try:
+            if event.type in {"LEFTMOUSE","MIDDLEMOUSE","RIGHTMOUSE"}:
+                from .interaction import over
+                if over(context,event):
+                    return {"PASS_THROUGH"}
             return dispatch(context, self.action, event)
         except (ValueError, RuntimeError) as exc:
             self.report({"WARNING"}, str(exc)[:150])
@@ -150,7 +171,8 @@ class SPP_OT_layer_key(bpy.types.Operator):
     def poll(cls, context):
         return bool(getattr(context.window_manager, "spp_keys", False) and workspace.dedicated(context)
                     and context.mode in {"OBJECT", "PAINT_TEXTURE"} and context.area
-                    and context.area.type == "PROPERTIES" and context.space_data.context == "SCENE"
+                    and ((context.area.type == "PROPERTIES" and context.space_data.context == "SCENE")
+                         or (context.area.type == "NODE_EDITOR" and context.space_data.tree_type == "SPP_PainterDock"))
                     and context.region and context.region.type == "WINDOW" and tools.material(context))
 
     def invoke(self, context, event):
@@ -158,18 +180,19 @@ class SPP_OT_layer_key(bpy.types.Operator):
         action = self.action
         if mat.spp_target in {"MASK", "EFFECT"} and action in {"COPY_CONTENT", "PASTE_CONTENT"}:
             action = action.replace("CONTENT", "MASK")
-        return bpy.ops.spp.stack("INVOKE_DEFAULT", action=action)
+        return bpy.ops.spp.stack("INVOKE_DEFAULT", True, action=action)
 
 
 def register():
     cfg = bpy.context.window_manager.keyconfigs.addon
     if not cfg or _keymaps:
         return
-    km = cfg.keymaps.new(name="Property Editor", space_type="PROPERTIES", region_type="WINDOW")
-    for key, action, mod in STACK_KEYS:
-        item = km.keymap_items.new("spp.layer_key", key, "PRESS", ctrl="CTRL" in mod, shift="SHIFT" in mod, head=True)
-        item.properties.action = action
-        _keymaps.append((km, item))
+    for name, space in (("Property Editor", "PROPERTIES"), ("Node Editor", "NODE_EDITOR")):
+        km = cfg.keymaps.new(name=name, space_type=space, region_type="WINDOW")
+        for key, action, mod in STACK_KEYS:
+            item = km.keymap_items.new("spp.layer_key", key, "PRESS", ctrl="CTRL" in mod, shift="SHIFT" in mod, head=True)
+            item.properties.action = action
+            _keymaps.append((km, item))
     for name, space in (("3D View", "VIEW_3D"), ("Image", "IMAGE_EDITOR"),
                         ("Image Paint", "EMPTY"), ("Object Mode", "EMPTY"), ("Window", "EMPTY")):
         km = cfg.keymaps.new(name=name, space_type=space, region_type="WINDOW")

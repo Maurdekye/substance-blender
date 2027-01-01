@@ -146,6 +146,10 @@ def choose(context, obj, i):
         visibility(obj, hidden - {i})
     if mat and mat.spp_ready and painting and targets.current(mat)[0]:
         targets.select(context, mat, mat.spp_index, mat.spp_target, True)
+    elif painting and mat and mat.spp_ready and not mat.spp_layers:
+        from . import deck
+        if deck.active(context):
+            deck.start(context, undo=False)
     workspace.sync(context)
 
 
