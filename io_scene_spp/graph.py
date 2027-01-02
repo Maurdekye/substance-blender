@@ -192,6 +192,8 @@ class SPP_Layer(bpy.types.PropertyGroup):
     depth: IntProperty(min=0)
     note: StringProperty()
     reference: PointerProperty(type=bpy.types.Image,update=rebuild)
+    follow_edits: BoolProperty(name="Follow edits", default=False, update=rebuild,
+        description="Fade the saved correction on changed pixels. Keep it on untouched areas")
     retain_detail: BoolProperty(name="Saved detail", default=True, update=refresh,
         description="Toggle all frozen corrections. Turn off to see the raw reconstruction")
     stamp: PointerProperty(type=bpy.types.Image)

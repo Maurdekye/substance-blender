@@ -15,9 +15,19 @@ You can also click an eye to change visibility or click a name to select the lay
 
 **Match** starts on when the project includes saved channel images. It takes a snapshot of the reconstructed folder and adds the difference between that snapshot and the saved result to the live preview. The first view stays close to the original while your edits change the reconstructed layers underneath.
 
-The correction is frozen. Hiding a procedural layer or making a large change can leave a faint trace. Toggle **Match** on the reconstructed folder to see the uncorrected version. Hide the whole folder to compare against the original saved images. You can also switch off **Match** before the first click for a quicker reconstruction. A project without saved maps has no correction. If the reference images alone would exceed 512 MiB, the stack opens without the automatic correction. Select the reconstructed folder to match just the current channel, or undo and open at a smaller working size.
+Hide the whole folder to compare against the original saved images. You can switch off **Match** before the first click for a quicker reconstruction. A project without saved maps has no correction. If the reference images alone would exceed 512 MiB, the stack opens without the automatic correction. Select the reconstructed folder to match just the current channel, or undo and open at a smaller working size.
 
 With **Editable layers**, the automatic match belongs to the preview. The exporter preserves the original sources and writes supported changes into their layers. Changing the correction itself, including a custom strength, can require **Combined appearance**. That option bakes the visible result and keeps the original layers underneath. Unsupported effects, shared UV tiles, brushes and procedural materials can still differ from Painter. Check the export dialog for limitations of the current selection.
+
+## Follow edits
+
+When you open a source layer with **Match** enabled, the new folder shows **Auto**. Paint an edge into a mask. The unchanged area keeps the saved detail. Where the edit clearly reveals another layer, the correction fades so that the old surface is less likely to show through. A soft transition protects subtle edits. Blender makes that choice separately for each pixel and channel.
+
+- **Click Auto** to see the raw reconstruction. Click again to bring the detail back.
+- **Shift-click Auto** to switch to a fixed **Match** that keeps applying the same difference everywhere. Shift-click **Match** on the rebuilt folder to return to **Auto**.
+- In the layer properties, toggle **Follow edits** or reduce an individual channel under **Saved detail**. Older scenes and manually matched folders start with fixed corrections.
+
+An effect the add-on could not reconstruct can leave a trace if hiding it makes little or no change to the raw pixels. Turn saved detail off for that channel if this happens. Check procedural surfaces, fine edges and areas where reprojected UVs overlap.
 
 ## Open faster
 

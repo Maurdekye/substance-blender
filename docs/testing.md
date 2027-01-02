@@ -86,6 +86,7 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/gesture_test.py
 .\test.ps1 -Script tests/tool_test.py
 .\test.ps1 -Script tests/detail_test.py
+.\test.ps1 -Script tests/adaptive_test.py
 .\test.ps1 -Script tests/ink_test.py
 .\test.ps1 -Script tests/modes_test.py
 .\test.ps1 -Script tests/lighting_test.py
@@ -300,7 +301,7 @@ The graphical test `tests/material_picker_gui.py` uses `--material_picker-test` 
 Run `tests/mirror_test.py` in a factory-startup background process. It compares the alpha of a 3D paint stroke with the same stroke reflected along X, Y and both axes, then checks the original one-sided result again. The button state alone cannot establish that painting was mirrored. The isolated graphical test `tests/mirror_gui.py` uses `--mirror-test` and simulated pointer events.
 
 
-Run `tests/quick_match_gui.py` with `--quick_match-test` for fast mode, repeated snapshots, CPU fallback and undo. For a timing and difference report on your own projects, use `tests/quick_compare_gui.py` with `--quick_compare-test samples` in a clean, isolated session. Allow time for every project. It discards the test scene between projects and closes Blender on completion. It reports mean and peak errors before correction on occupied UVs. The timing excludes packing the baseline images.
+Run `tests/adaptive_gui.py` with `--adaptive-test` for a half-erased mask, 2D pixel checks and undo. Run `tests/quick_match_gui.py` with `--quick_match-test` for fast mode, repeated snapshots, CPU fallback and undo. For a timing and difference report on your own projects, use `tests/quick_compare_gui.py` with `--quick_compare-test samples` in a clean, isolated session. Allow time for every project. It discards the test scene between projects and closes Blender on completion. It reports mean and peak errors before correction on occupied UVs. The timing excludes packing the baseline images.
 
 `tests/source_open_gui.py` with `--source_open-test` checks the original layer list, disclosure arrows, mask selection, undo and the saved correction toggle. The [source tests](original-layers.md#verification) also cover a saved .blend and exported .spp copies.
 

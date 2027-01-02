@@ -305,6 +305,7 @@ def build_rows(self,context,rows,spare="",batch=False,*,match=None):
         root.folder=True
         root.source="OTHER" if spare else "REBUILD"
         root.visible=not spare
+        root.follow_edits=bool(match and not spare)
         root["resolution"]=size
         shader_backdrop=bool(not spare and mat.get("spp_shader_defaults"))
         if shader_backdrop:

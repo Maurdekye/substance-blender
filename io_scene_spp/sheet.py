@@ -191,7 +191,8 @@ class Stack:
                     strength = getattr(layer,detail.strength(key))
                     if ref and strength:
                         upper = Pass("CORRECT",(upper,base,ref),amount=strength,
-                                     params=((float(key not in {"height","glow"}),0.,0.,0.),))
+                                     params=((float(key not in {"height","glow"}),
+                                              float(layer.follow_edits),detail.FADE_START,detail.FADE_END),))
             elif not getattr(layer,"use_"+key):
                 continue
             else:

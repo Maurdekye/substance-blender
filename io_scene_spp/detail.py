@@ -1,13 +1,19 @@
 """Optional per-channel residuals for an editable rebuild.
 
 Each unlit comparison samples the initial reconstructed folder in linear
-space. Later edits remain live. The frozen difference may keep details of
-a hidden or changed layer, so every correction can be reduced or removed.
+space. Follow Edits fades this difference on changed pixels. Unchanged
+pixels keep the saved appearance, including unsupported details.
 """
 import bpy
 from bpy.props import EnumProperty
 
 from . import graph
+
+
+# Keep a small dead zone for the initial bake and interpolation at edges.
+# The same thresholds drive the 3D material and 2D compositor.
+FADE_START = .025
+FADE_END = .25
 
 
 def baseline(key):
@@ -71,6 +77,20 @@ def socket(tree, layer, p, key, flag, row, raw, x, add, link):
     result.use_clamp = key not in {"height", "glow"}
     link(raw, result.inputs[1])
     link(delta.outputs[0], result.inputs[2])
+    if layer.follow_edits:
+        distance = add("VectorMath", p+"edit distance"+tag, x-120, y-140)
+        distance.operation = "DISTANCE"
+        link(raw,distance.inputs[0])
+        link(old.outputs["Color"],distance.inputs[1])
+        fade = add("MapRange",p+"edit fade"+tag,x+90,y-160)
+        fade.interpolation_type = "SMOOTHSTEP"
+        link(distance.outputs["Value"],fade.inputs[0])
+        for i,value in enumerate((FADE_START,FADE_END,1.,0.),1):
+            fade.inputs[i].default_value = value
+        weight = add("Math",p+"edit weight"+tag,x+300,y-150)
+        weight.operation = "MULTIPLY"
+        link(fade.outputs[0],weight.inputs[0])
+        link(weight.outputs[0],result.inputs[0])
     return result.outputs[0]
 
 
@@ -78,7 +98,9 @@ def set_correction(nodes, layer, p, key):
     tag = "" if key == "color" else " " + key
     correction = nodes.get(p + "correction" + tag)
     if correction:
-        correction.inputs[0].default_value = getattr(layer, strength(key)) if layer.retain_detail else 0
+        weight = nodes.get(p+"edit weight"+tag)
+        socket = weight.inputs[1] if weight else correction.inputs[0]
+        socket.default_value = getattr(layer, strength(key)) if layer.retain_detail else 0
 
 
 def assign(mat, layer, images):
@@ -217,6 +239,7 @@ def draw(layout, mat, layer):
         row.prop(layer, "retain_detail", text="Saved detail", toggle=True)
         row.operator("spp.match_channels", text="", icon="X").action = "REMOVE"
         if layer.retain_detail:
+            layout.prop(layer,"follow_edits")
             for key, label, ready in items:
                 if ready:
                     layout.prop(layer, strength(key), text=label, slider=True)

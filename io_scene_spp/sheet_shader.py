@@ -225,7 +225,9 @@ void main() {
     } else if (kind==K_TILE) {
         result = tiledValue();
     } else if (kind==K_CORRECT) {
-        result = lo.rgb+amount*(hi.rgb-texture(layerMask,coord(4)).rgb);
+        vec3 reference = texture(layerMask,coord(4)).rgb;
+        if (p0.y>0.5) amount *= 1.0-smoothstep(p0.z,p0.w,distance(lo.rgb,reference));
+        result = lo.rgb+amount*(hi.rgb-reference);
         if (p0.x>0.5) result = clamp(result,0.0,1.0);
     } else if (kind==K_INVERT) {
         result = 1.0-lo.rgb;

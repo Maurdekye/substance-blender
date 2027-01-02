@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.44.0
+
+- With **Match** on, opening an original layer or mask now uses [Auto](docs/original-layers.md#follow-edits). Saved details fade where an edit changes a channel. Unchanged pixels keep their original appearance.
+- Click **Auto** to compare with the raw reconstruction. Shift-click to switch to a fixed match. Older .blend files keep their prior behavior.
+- Check all eight channels, changes to a mask, partial edits, signed height, the 2D canvas, undo and reopening the .blend. Automatic detail stays in the preview when saving editable source layers.
+
 ## 0.43.0
 
 - Draw a recorded polygon fill in batches across a selection. Reuse coverage when multiple layers paint the same UV islands, mesh parts or faces.

@@ -133,7 +133,7 @@ def command(context,args,event):
         deck.refresh(context)
         return
     if action=="DETAIL":
-        return bpy.ops.spp.saved_detail("EXEC_DEFAULT",True,index=index)
+        return bpy.ops.spp.saved_detail("EXEC_DEFAULT",True,index=index,follow=event.shift)
     if action=="MATCH":
         if event.shift:
             state["source_fast"] = not (state.get("source_match",True) and state.get("source_fast",False))
@@ -159,14 +159,16 @@ def detail_button(p,mat,layer,index,right,mid):
     if not any(ready for _,_,ready in detail.candidates(mat,layer)):
         return right
     p.button((right-63,mid-12,63,24),("ORIGINAL","DETAIL",index),
-             "Toggle the saved difference. Turn off if a hidden layer leaves detail behind.",
-             "check" if layer.retain_detail else "layers","Match",active=layer.retain_detail,bg=FIELD,size=12)
+             "Toggle saved detail. Shift-click to switch between following edits and a fixed match.",
+             "check" if layer.retain_detail else "layers",
+             "Auto" if layer.follow_edits else "Match",active=layer.retain_detail,bg=FIELD,size=12)
     return right-70
 
 
 class SPP_OT_saved_detail(bpy.types.Operator):
     bl_idname = "spp.saved_detail"
     bl_label = "Toggle Saved Detail"
+    follow: BoolProperty(default=False,options={"SKIP_SAVE"})
     bl_options = {"UNDO","INTERNAL"}
     index: IntProperty(default=-1,options={"SKIP_SAVE"})
 
@@ -177,7 +179,11 @@ class SPP_OT_saved_detail(bpy.types.Operator):
         layer = mat.spp_layers[self.index]
         if not any(ready for _,_,ready in detail.candidates(mat,layer)):
             return {"CANCELLED"}
-        layer.retain_detail = not layer.retain_detail
+        if self.follow:
+            layer.follow_edits = not layer.follow_edits
+            layer.retain_detail = True
+        else:
+            layer.retain_detail = not layer.retain_detail
         deck.refresh(ctx)
         return {"FINISHED"}
 
