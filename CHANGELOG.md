@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.43.0
+
+- Draw a recorded polygon fill in batches across a selection. Reuse coverage when multiple layers paint the same UV islands, mesh parts or faces.
+- The test compares 852,082 pixel indices against the individual triangle calculation. It includes degenerate triangles, UVs outside the tile, thin edges, overlaps and different resolutions.
+
 ## 0.42.0
 
 - Open layers with long brush strokes faster. The portable version reuses pixel coordinates, maps camera hits in batches and skips projection for plain UV strokes. It keeps pressure changes, spacing, symmetry and gaps in stroke order.

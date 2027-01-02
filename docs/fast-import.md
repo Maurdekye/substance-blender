@@ -27,11 +27,20 @@ These are totals for all 17 projects per run, with other tests running. Elapsed 
 
 Both builds reuse brush coordinates and calculate camera hits in batches. Plain UV strokes can go straight onto the image. Position, spacing, pressure and direction are interpolated in the same order. Strokes break when the recorded point misses the model or jumps across UV islands.
 
+For a recorded polygon fill, all triangles selected by one action have the same color. The [UV sampler](../io_scene_spp/fill_raster.py) handles them together in bounded batches and remembers the pixels of small selections. Later actions still draw over earlier ones in the original order. This applies in both packages.
+
 The Windows ZIP also includes an [ordered brush sampler](../native/spp_strokes.c). It accepts up to 256 dabs at a time and writes directly into the temporary Blender-side float array. It handles round, cone, square, rectangular and bitmap tips. The add-on releases the DLL when the replay finishes. An unrecognized procedural tip can still fall back to a round dab. The active Blender brush and the live viewport are independent of this operation.
 
 The [test](../tests/fast_strokes_test.py) checks pressure, breaks, a mirrored camera path and a brush path longer than one projection batch. The Windows check compares 19,945 dabs in 42 synthetic strokes. The optional project test compares every raw replay before the saved-detail correction. Equal results here mean both add-on builds recover the same pixels. They do not establish visual parity with Painter.
 
-At 512 px in two matched runs over 17 projects, the Windows and portable paths returned identical pixel arrays throughout 45 texture sets. That covered 158 calls, 133 nonempty arrays and 139,460,608 floating-point components. The portable path took 35.9–36.3 seconds of main-thread CPU time for replay alone. The Windows helper took 27.8–28.1 seconds. This excludes loading, rebuilding shader nodes, baking and packing.
+At 512 px across 17 projects, we compared raw replay to 0.41 before applying any saved correction. Each run covered 45 texture sets, 158 calls, 133 nonempty buffers and 139,460,608 floating-point components. Both new paths matched the original arrays exactly.
+
+| Blender | 0.41 | Portable | Windows x64 |
+| --- | ---: | ---: | ---: |
+| 5.1.2 | 52.0 s | 25.8 s | 17.6 s |
+| 5.3.1 | 50.3 s | 25.2 s | 17.0 s |
+
+These are main-thread CPU times for stroke and fill replay alone, excluding loading, rebuilding shader nodes, baking and packing. Use the check below to measure the current builds on your own files.
 
 ## Build and check
 
@@ -39,8 +48,8 @@ Use a Visual Studio x64 Native Tools prompt with the C compiler available. The s
 
 ```powershell
 python -B package.py
-python -B native/package_windows.py dist/substance-blender-0.42.0.zip
-python -B native/package_windows.py --verify dist/substance-blender-0.42.0.zip
+python -B native/package_windows.py dist/substance-blender-0.43.0.zip
+python -B native/package_windows.py --verify dist/substance-blender-0.43.0.zip
 ```
 
 The Windows archive must contain every portable member, one digest in the Python loader and one extra DLL. Compilers and linker versions may produce different binaries. The portable build has no compiler dependency.
@@ -48,7 +57,7 @@ The Windows archive must contain every portable member, one digest in the Python
 To compare both import paths on your own files, put copies under the untracked `samples` folder. Run the following with a ZIP you built yourself. The test unpacks the Windows build in a temporary folder, loads the add-on, exercises overlapping and incomplete compressed blocks, simulates a digest mismatch, then alternates import order for successive projects. It checks mesh counts, compares all loaded image buffers, opens every source stack and compares the raw paint and mask arrays. Include only the ZIP argument for the decoder and brush checks without project files.
 
 ```powershell
-.\test.ps1 -Script tests/windows_build_test.py -Inputs dist/substance-blender-0.42.0.zip,samples
+.\test.ps1 -Script tests/windows_build_test.py -Inputs dist/substance-blender-0.43.0.zip,samples
 ```
 
 The project tests also compare independent HDF5 reads of exported copies and image data on reimport. These checks run inside Blender and Python. [A separate comparison](project-copy.md) is required to establish the outcome in Painter.

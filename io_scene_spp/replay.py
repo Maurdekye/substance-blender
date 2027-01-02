@@ -10,7 +10,8 @@ import numpy as np
 from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 
-from .projection import geometry, fragments
+from .projection import geometry
+from . import fill_raster
 from . import graph, tips, selection, inks, topology
 
 
@@ -148,18 +149,6 @@ class Target:
         self.basis=np.stack((v-u,w-u),axis=2)@basis
         e,f=v-u,w-u
         self.scale=2*np.sqrt(abs(e[:,0]*f[:,1]-e[:,1]*f[:,0])/np.sqrt(denom))
-
-    def raster(self,face,size):
-        key=(face,size)
-        if key in self.raster_cache:
-            yield self.raster_cache[key]
-            return
-        for y,x,_ in fragments(self.uv[face],size):
-            # A small triangle fits into one strip. Larger ones stream by row.
-            if len(x)<=128 and self.raster_budget>len(x) and np.ptp(self.uv[face,:,1])*size<62:
-                self.raster_cache[key]=(y,x)
-                self.raster_budget-=len(x)
-            yield y,x
 
     def bvh(self,screen):
         if screen not in self.bvhs:
@@ -411,33 +400,31 @@ def _replay(target,commands,size,initial,under,inputs,stroke_only,data,raster):
                      cast(points,matrix,symmetric))
             if symmetric and matrix is None:
                 samples=target.mirror_uv(samples,symmetric)
-            for idx,pt,scale,_ in samples:
-                if pt is None and kind<0:
+            if kind>=0:
+                # Every face in one action gets the same color, including UV
+                # overlaps. Keep separate actions in their recorded order.
+                for idx,_,_,_ in samples:
+                    if idx is not None and idx not in filled:
+                        filled.update(target.connected(idx,kind))
+                hits+=fill_raster.fill(target,out,filled,color)
+                continue
+            for _,pt,scale,_ in samples:
+                if pt is None:
                     last=None
                     continue
-                if kind>=0:
-                    if idx is None or idx in filled:
-                        continue
-                    faces=target.connected(idx,kind)
-                    filled.update(faces)
-                    for face in faces:
-                        for y,x in target.raster(face,size):
-                            out[y,x]=color
-                            hits+=len(y)
-                else:
-                    radius=max(.7/size,scale*width*.5)
-                    if last is not None and opacity>=.999 and np.max(np.abs(pt-last))<radius*.15:
-                        continue
-                    steps=1
-                    if last is not None:
-                        distance=np.linalg.norm(pt-last)
-                        if distance<6*radius:
-                            steps=1+int(distance/radius*2)
-                    for t in range(steps):
-                        center=pt if not t else pt+(last-pt)*t/steps
-                        draw_round(out,center,radius,color,opacity)
-                    last=pt
-                    hits+=1
+                radius=max(.7/size,scale*width*.5)
+                if last is not None and opacity>=.999 and np.max(np.abs(pt-last))<radius*.15:
+                    continue
+                steps=1
+                if last is not None:
+                    distance=np.linalg.norm(pt-last)
+                    if distance<6*radius:
+                        steps=1+int(distance/radius*2)
+                for t in range(steps):
+                    center=pt if not t else pt+(last-pt)*t/steps
+                    draw_round(out,center,radius,color,opacity)
+                last=pt
+                hits+=1
     if not hits or (not stroke_only and under is None and not np.any(out!=bg)):
         return None
     if stroke_only or ((styled or data) and not mask):

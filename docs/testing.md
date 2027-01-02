@@ -8,6 +8,7 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/source_open_import_test.py -Inputs samples
 .\test.ps1 -Script tests/fast_cache_test.py
 .\test.ps1 -Script tests/fast_strokes_test.py
+.\test.ps1 -Script tests/fill_raster_test.py
 .\test.ps1 -Script tests/cache_view_test.py
 .\test.ps1 -Script tests/cache_view_import_test.py -Inputs samples
 .\test.ps1 -Script tests/symmetry_test.py
