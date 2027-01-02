@@ -104,7 +104,7 @@ def assign(mat, layer, images):
         raise
 
 
-def capture(context, mat, keys):
+def capture(context, mat, keys, *, fast=False):
     from .exporter import baker
     layer = graph.selected(mat)
     available = {k for k, _, ready in candidates(mat, layer) if not ready}
@@ -118,7 +118,12 @@ def capture(context, mat, keys):
         raise ValueError("Use the current channel option, or rebuild with a lower resolution")
     images = {}
     try:
-        with baker(context, mat, size) as read:
+        if fast:
+            from . import quick_match
+            batch = quick_match.reader(mat,size)
+        else:
+            batch = baker(context,mat,size)
+        with batch as read:
             for key in keys:
                 pixels = read(key, folder=mat.spp_index)
                 pixels[:, :, 3] = 1
@@ -130,6 +135,24 @@ def capture(context, mat, keys):
             if not image.users:
                 bpy.data.images.remove(image)
         raise
+
+
+def initial(context,mat,mode):
+    """Set up one matched graph before the first update of the new stack."""
+    layer = graph.selected(mat)
+    keys = [k for k,_,ready in candidates(mat,layer) if not ready]
+    if not keys:
+        return None
+    fast = mode=="FAST" and not bpy.app.background and context.window is not None
+    if fast:
+        try:
+            capture(context,mat,keys,fast=True)
+        except (ImportError,AttributeError,RuntimeError,ValueError,MemoryError,TypeError,OverflowError):
+            fast = False
+    if not fast:
+        capture(context,mat,keys)
+    remember_preview(layer)
+    return "FAST" if fast else "CPU"
 
 
 class SPP_OT_match_channels(bpy.types.Operator):

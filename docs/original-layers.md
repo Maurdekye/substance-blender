@@ -19,6 +19,14 @@ The correction is frozen. Hiding a procedural layer or making a large change can
 
 With **Editable layers**, the automatic match belongs to the preview. The exporter preserves the original sources and writes supported changes into their layers. Changing the correction itself, including a custom strength, can require **Combined appearance**. That option bakes the visible result and keeps the original layers underneath. Unsupported effects, shared UV tiles, brushes and procedural materials can still differ from Painter. Check the export dialog for limitations of the current selection.
 
+## Open faster
+
+**Shift-click Match** before choosing an original layer to switch the button to **Fast**. Shift-click it again for precise matching. A regular click turns matching off or restores the standard setting. The choice applies to the next unopened set in the workspace. A folder that already has a baseline keeps it.
+
+Fast uses the 2D canvas renderer to calculate the initial reference on your GPU. Subtle details can differ from the CPU result, especially near high-contrast edges and on tiled materials. Use standard **Match** when comparing pixels or preparing final textures. If the graphics context cannot support the requested snapshot, Blender falls back to the standard CPU path. The default remains precise. Both paths leave the editable layers in Blender and save the frozen reference in the .blend.
+
+In a private Blender window on Windows, 122 reference maps across 17 projects were measured at 256 px. The snapshot phase alone took 1.01 s on the GPU against 10.61 s on the CPU in Blender 5.3.1, and 0.97 s against 9.59 s in Blender 5.1.2. Those are totals for this test set on a busy machine. They exclude decoding, replaying strokes, storing reference images and updating materials. The largest mean absolute difference on occupied UVs was 0.00139. The largest individual difference was 0.02063, measured in the unlit channel before correction.
+
 ## Verification
 
 The [sample test](../tests/source_open_import_test.py) opens an original layer or mask in each stack. It compares the starting result against the saved channels over occupied UVs, checks a byte-identical untouched export and edits one original layer’s visibility in each project. It checks all layer IDs, nesting and visibility in the resulting project. The [self-contained test](../tests/source_open_test.py) saves a .blend, reopens it, edits the original mask, exports another .spp and reimports the pixels.

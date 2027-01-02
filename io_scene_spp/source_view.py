@@ -51,10 +51,12 @@ def header(p,mat,state,y,step):
     right -= bw+4
     if any(graph.get_image(mat,flag) for _,_,flag,*_ in graph.CHANNEL_INFO):
         on = state.get("source_match",True)
-        title = "Match saved channels on first edit. The correction can retain hidden detail."
+        fast = on and state.get("source_fast",False)
+        title = ("Use the saved difference. Shift-click for "+
+                 ("precise CPU matching." if fast else "faster GPU matching. Small details may differ."))
         bw = 60 if w>290 else 26
         p.button((right-bw,mid-12,bw,24),("ORIGINAL","MATCH",-1),title,
-                 "check" if on else "layers","Match" if bw>30 else "",
+                 "check" if on else "layers",("Fast" if fast else "Match") if bw>30 else "",
                  active=on,bg=FIELD,size=12)
         right -= bw+6
     p.text(left,mid,"Original  ·  "+str(count),INK,13,right-left)
@@ -133,11 +135,17 @@ def command(context,args,event):
     if action=="DETAIL":
         return bpy.ops.spp.saved_detail("EXEC_DEFAULT",True,index=index)
     if action=="MATCH":
-        state["source_match"] = not state.get("source_match",True)
+        if event.shift:
+            state["source_fast"] = not (state.get("source_match",True) and state.get("source_fast",False))
+            state["source_match"] = True
+        else:
+            state["source_match"] = not state.get("source_match",True)
+            state["source_fast"] = False
         deck.refresh(context)
         return
     return bpy.ops.spp.open_original("EXEC_DEFAULT",True,index=index,part=action,
-        match=state.get("source_match",True),preview=event.alt,toggle=event.shift and not event.alt)
+        match=state.get("source_match",True),fast=state.get("source_fast",False),
+        preview=event.alt,toggle=event.shift and not event.alt)
 
 
 def working_size(requested,count):
@@ -183,6 +191,7 @@ class SPP_OT_open_original(bpy.types.Operator):
     index: IntProperty(default=-1,options={"SKIP_SAVE"})
     part: EnumProperty(items=[(v,v.title(),"") for v in ("CONTENT","MASK","EYE")],options={"SKIP_SAVE"})
     match: BoolProperty(default=True,options={"SKIP_SAVE"})
+    fast: BoolProperty(options={"SKIP_SAVE"})
     preview: BoolProperty(options={"SKIP_SAVE"})
     toggle: BoolProperty(options={"SKIP_SAVE"})
 
@@ -212,21 +221,14 @@ class SPP_OT_open_original(bpy.types.Operator):
         try:
             mat.spp_rebuild_size = str(size)
             try:
-                status = rebuild.build_rows(self,ctx,rows)
+                match = ("FAST" if self.fast else "CPU") if self.match else None
+                status = rebuild.build_rows(self,ctx,rows,match=match)
             finally:
                 mat.spp_rebuild_size = preferred
             if status!={"FINISHED"}:
                 return status
             if str(size)!=preferred:
                 self.report({"INFO"},f"Opened {count} layers at {size} px to limit memory use")
-            if self.match:
-                keys = [k for k,_,ready in detail.candidates(mat,mat.spp_layers[before]) if not ready]
-                if keys:
-                    try:
-                        detail.capture(ctx,mat,keys)
-                        detail.remember_preview(mat.spp_layers[before])
-                    except (ValueError,RuntimeError,MemoryError) as exc:
-                        self.report({"WARNING"},"Opened without saved correction. "+str(exc)[:120])
             state = interaction.state(ctx) if win else {}
             index = before+1+self.index
             for i,row in enumerate(rows):

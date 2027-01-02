@@ -107,6 +107,9 @@ class Probe(sheet_render.Canvas):
             data = np.asarray(self.row.read()).ravel(order="K").reshape(len(KEYS),4)
             return {k:normalize(k,v[:3]) for k,v in zip(fields,data)}
         finally:
+            # The probe may be discarded before Blender's next redraw.
+            if hasattr(gpu.shader,"unbind"):
+                gpu.shader.unbind()
             gpu.state.depth_mask_set(old[2])
             gpu.state.depth_test_set(old[1])
             gpu.state.blend_set(old[0])

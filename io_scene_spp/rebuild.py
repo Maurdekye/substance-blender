@@ -278,7 +278,7 @@ class SPP_OT_unassigned(bpy.types.Operator):
         return build_rows(self,context,item.spp_source,item.name)
 
 
-def build_rows(self,context,rows,spare="",batch=False):
+def build_rows(self,context,rows,spare="",batch=False,*,match=None):
     obj=context.active_object
     mat=obj.active_material
     size=int(mat.spp_rebuild_size)
@@ -339,7 +339,19 @@ def build_rows(self,context,rows,spare="",batch=False):
         mat.spp_target="CONTENT"
         mat.spp_preview=False
         mat.spp_ready=True
-        graph.build(mat)
+        matched = None
+        if match and not spare:
+            from . import detail
+            try:
+                matched = detail.initial(context,mat,match)
+                if matched=="CPU" and match=="FAST":
+                    self.report({"INFO"},"Used CPU matching for this texture set")
+            except (RuntimeError,ValueError,MemoryError) as exc:
+                self.report({"WARNING"},"Opened without saved correction. "+str(exc)[:120])
+        # Matching builds the graph when it assigns the reference images.
+        # No need to create and immediately discard a second uncorrected graph.
+        if not matched:
+            graph.build(mat)
         if not batch:
             from . import workspace
             workspace.sync(context)

@@ -3,6 +3,7 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. See [Windows x64 builds](fast-import.md) to compile the optional library and time both import paths. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/native_batch_test.py
 .\test.ps1 -Script tests/source_open_test.py
 .\test.ps1 -Script tests/source_open_import_test.py -Inputs samples
 .\test.ps1 -Script tests/fast_cache_test.py
@@ -165,7 +166,7 @@ The [synthetic test](../tests/output_test.py) decodes the generated PNGs indepen
 
 ## Project round trips
 
-Use local, trusted copies in a project folder. The command below tests every distinct file in the folder. It compares SHA-256 values to detect duplicates. An error stops the run. Use a new directory for each retained set of cases. Allow room for two permanent copies of each project plus temporary working files.
+Use local, trusted copies in a project folder. The command below tests every distinct file in the folder. It compares SHA-256 values to detect duplicates. Case generation stops on an error. The comparison step records failures and continues to the next case. Use a new directory for each retained set of cases. Allow room for two permanent copies of each project plus temporary working files.
 
 ```powershell
 .\test.ps1 -Script tests/project_copy_test.py -Inputs 'samples','--cases=work/cases'
@@ -205,6 +206,28 @@ After both runs, close the disposable project and run the following command with
 ```
 
 This compares layer order, labels, visibility, masks, embedded images and 256 px Base Color. The pixel check allows one 8-bit level per component. It reports the mean, 95th percentile and maximum absolute difference before asserting. The encoded file bytes may differ because Painter can change internal IDs, metadata and storage layout. This reference procedure has not yet been run in Painter.
+
+### Compare every generated case in Painter
+
+Use a trusted installation with the Python layer stack API in a dedicated, empty Painter session. Let the test finish before interacting with that session. It makes two working copies and two saved projects per case, in addition to the files already created in Blender. Check free disk space first. Each case requires fresh **painter** and **reopened** subdirectories. Keep the projects and reports private.
+
+In the Painter Python console, point the script at the parent folder of the generated cases.
+
+```python
+import runpy
+reference = runpy.run_path(r"<absolute path to tests/painter_reference.py>")
+status = reference["run_batch"](r"<absolute path to work/cases>")
+```
+
+The runner checks every case and its input hashes before opening the first one. It applies the fixed edit to a copy of the source and renders it. It then opens a copy of Blender’s export and renders it without adding a second layer. For each pass it uses the [Painter project API](https://experienceleague.adobe.com/en/docs/substance-3d-dev/painter-python/api/substancepainter-package/project) to save a new result. It will only close the expected test output when the path matches, the file is present, the export exists and the project reports no unsaved edits. A change of active project or a failed native step stops the batch. Inspect the current project before closing anything manually.
+
+Wait for **All reference projects saved** and check `status["finished"]`. Then run the following in the repository.
+
+```powershell
+.\test.ps1 -Script tests/compare_projects.py -Inputs 'work/cases','--report=work/native-results.json'
+```
+
+The comparison visits every case, records a pass or error with available pixel statistics and returns failure if any case failed. Choose a fresh report name. With `--local-only` the report marks `native` false and omits all Painter results. The simulated callback test in [native_batch_test.py](../tests/native_batch_test.py) covers the queue, unsaved work, changed inputs, collisions and unexpected project switches. It does not run Painter. The native workflow still needs verification.
 
 ## Smart mask libraries and edits
 
@@ -274,6 +297,8 @@ The graphical test `tests/material_picker_gui.py` uses `--material_picker-test` 
 
 Run `tests/mirror_test.py` in a factory-startup background process. It compares the alpha of a 3D paint stroke with the same stroke reflected along X, Y and both axes, then checks the original one-sided result again. The button state alone cannot establish that painting was mirrored. The isolated graphical test `tests/mirror_gui.py` uses `--mirror-test` and simulated pointer events.
 
+
+Run `tests/quick_match_gui.py` with `--quick_match-test` for fast mode, repeated snapshots, CPU fallback and undo. For a timing and difference report on your own projects, use `tests/quick_compare_gui.py` with `--quick_compare-test samples` in a clean, isolated session. Allow time for every project. It discards the test scene between projects and closes Blender on completion. It reports mean and peak errors before correction on occupied UVs. The timing excludes packing the baseline images.
 
 `tests/source_open_gui.py` with `--source_open-test` checks the original layer list, disclosure arrows, mask selection, undo and the saved correction toggle. The [source tests](original-layers.md#verification) also cover a saved .blend and exported .spp copies.
 

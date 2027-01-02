@@ -139,7 +139,11 @@ class Stack:
         self.masks[index] = value
         return value
 
-    def build(self,key):
+    def build(self,key,*,folder=None):
+        """Return the visible channel, or a folder input before its mask and opacity."""
+        if folder is not None and (not 0<=folder<len(self.layers)
+                                   or not self.layers[folder].folder or key not in CHANNELS):
+            raise ValueError("Choose a folder and material channel")
         mat = self.mat
         layer = graph.selected(mat)
         if key == "MASK" and layer and layer.mask:
@@ -165,12 +169,14 @@ class Stack:
                 starts.setdefault(folders.end(self.layers,i)-1,[]).append(i)
         below = {}
         for i in reversed(range(len(self.layers))):
-            for folder in starts.get(i,()):
-                below[folder] = field
-                if self.layers[folder].source == "REBUILD":
-                    field = color(graph.backdrop(self.layers[folder],key,default))
+            for start in starts.get(i,()):
+                below[start] = field
+                if self.layers[start].source == "REBUILD":
+                    field = color(graph.backdrop(self.layers[start],key,default))
             layer = self.layers[i]
             prior = below[i] if layer.folder else field
+            if i==folder:
+                return adjust(layer,field) if key=="color" else field
             amount = layer.opacity*getattr(layer,"opacity_"+key)
             if not amount or self.hidden==(i,-1) or not stack_tools.is_visible(layer,i,self.solo):
                 field = prior

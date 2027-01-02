@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.41.0
+
+- Avoid building a second temporary set of nodes when opening original layers with saved detail. **Shift-click Match** to opt into a [faster GPU snapshot](docs/original-layers.md#open-faster). Standard matching still uses Cycles.
+- Release the active shader after taking a snapshot or picking a material. Check repeated snapshots, an unavailable GPU, undo and mask targeting in a Blender window.
+- [Compare all project copies](docs/testing.md#compare-every-generated-case-in-painter) in a dedicated Painter session with the optional reference script. The Blender comparison reports each case separately and can write JSON with full floating-point differences and changed 8-bit components. The Painter script has been exercised with simulated events only.
+
 ## 0.40.0
 
 - [Click straight into an original layer or mask](docs/original-layers.md). Browse source folders before rebuilding. The first click opens the selected texture set and targets the correct canvas or properties.
