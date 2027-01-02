@@ -219,7 +219,7 @@ class Builder:
 def save_copy(source,output,write,verify):
     """Publish a verified new file in the chosen directory without replacing anything."""
     output = Path(output)
-    if output.suffix.lower()!=".spp" or Path(source).resolve()==output.resolve():
+    if output.suffix.lower()!=".spp" or (source is not None and Path(source).resolve()==output.resolve()):
         raise ValueError("Choose a new .spp file")
     if output.exists():
         raise FileExistsError("Choose a new name. Existing projects are never overwritten")

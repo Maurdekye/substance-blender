@@ -116,10 +116,13 @@ class ProjectCopy:
             raise ValueError("The source document checksum does not match")
         self.reader = EditableDocument(data)
         self.doc = self.reader.read()
+        self.prepare()
+
+    def prepare(self):
         self.layers = Layers(self.reader,self.doc)
-        self.assets = Assets(archive,self.tree,self.layers.version)
+        self.assets = Assets(self.archive,self.tree,self.layers.version)
         self.indexed = self.reader.indexed_channels()
-        self.views = Previews(archive,self.tree,self.indexed)
+        self.views = Previews(self.archive,self.tree,self.indexed)
         self.sets = {m["sceneMaterialUID"]:m for m in self.doc["materials"]}
         self.normals = self.doc["normalMapSyscoord"]
 
@@ -154,7 +157,8 @@ class ProjectCopy:
         self.assets.finish()
         self.views.finish()
         doc = self.reader.write(self.doc)
-        changed = (doc!=self.reader.data or self.assets.urls or self.views.entries is not None)
+        changed = (isinstance(self.tree["paint"]["document.bin"],New) or
+                   doc!=self.reader.data or self.assets.urls or self.views.entries is not None)
         if changed:
             if len(doc)>128*1024*1024:
                 raise ValueError("New Painter document is too large")
@@ -195,6 +199,12 @@ class ProjectCopy:
             if raw!=doc:
                 raise ValueError("Exported layer data mismatch")
             Document(raw).parse()
+            scene = self.tree["paint"].get("scene.assbin")
+            if isinstance(scene,New):
+                from .project import load
+                project = load(result)
+                if {m.uid for m in project.materials}!=self.sets.keys():
+                    raise ValueError("Model and texture set IDs differ after writing")
 
         save_copy(source,path,write,verify)
         return bool(changed)

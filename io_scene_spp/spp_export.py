@@ -150,7 +150,9 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
 
 def menu(self,context):
     self.layout.operator_context = "INVOKE_DEFAULT"
-    self.layout.operator("export_scene.painter_spp",text="Substance Painter Project (.spp)")
+    if available(active(context)):
+        self.layout.operator("export_scene.painter_spp",text="Substance Painter Project Copy (.spp)")
+    self.layout.operator("export_scene.painter_model",text="Substance Painter from Model (.spp)")
 
 
 class SPP_MT_export(bpy.types.Menu):
@@ -160,7 +162,9 @@ class SPP_MT_export(bpy.types.Menu):
     def draw(self,context):
         layout = self.layout
         layout.operator_context = "INVOKE_DEFAULT"
-        layout.operator("export_scene.painter_spp",text="Painter project (.spp)",icon="DUPLICATE")
+        if available(active(context)):
+            layout.operator("export_scene.painter_spp",text="Painter project (.spp)",icon="DUPLICATE")
+        layout.operator("export_scene.painter_model",text="New project from model (.spp)",icon="MESH_DATA")
         layout.operator("wm.save_as_mainfile",text="Blender scene (.blend)",icon="FILE_TICK")
         layout.separator()
         layout.operator("spp.tool",text="Texture maps",icon="EXPORT").action = "EXPORT"

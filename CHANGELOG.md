@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.29.0
+
+- [Create an experimental .spp](docs/new-project.md) from selected Blender meshes. A local .spt template is optional. Export the current pose, viewport modifiers, UV maps, colors, normals, material slots and layer stacks.
+- Use **Ctrl-click Save** on a new material or choose **New project from model**. The original project copy command remains available on imported materials.
+- Choose independent layers, one combined fill or a model with plain base colors. Direct Principled image connections and separate scalar channels can become a base layer.
+- Verify the new model’s material links before writing the final filename. Keep the editable .blend. Native Painter application testing is still pending.
+
 ## 0.28.0
 
 - Add [smart materials](docs/smart-materials.md) as editable folders. Apply an entire material to a texture set or paint it through a new black mask. Drag it onto a layer to insert the folder above that layer.

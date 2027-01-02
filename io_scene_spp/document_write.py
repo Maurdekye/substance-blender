@@ -27,16 +27,16 @@ class EditableDocument(Document):
         if self.types.setdefault(name,description)!=description:
             raise ValueError("Ambiguous document schema for "+name)
 
-    def read(self):
-        doc = self.parse()
+    def read(self,expected="DataDocument"):
+        doc = self.parse(expected)
         for name,fields in self.schemas:
             self.declare(name,fields)
-        if self.write(doc)!=self.data:
+        if self.write(doc,expected)!=self.data:
             raise ValueError("Document cannot be serialized losslessly")
         return doc
 
-    def write(self,doc):
-        return Writer(self).build(doc)
+    def write(self,doc,expected="DataDocument"):
+        return Writer(self).build(doc,expected)
 
 
 class Writer:
@@ -47,8 +47,8 @@ class Writer:
         self.seen = {}
         self.remaining = 2_000_000
 
-    def build(self,doc):
-        if doc.get("_class")!="DataDocument":
+    def build(self,doc,expected="DataDocument"):
+        if doc.get("_class")!=expected:
             raise ValueError("Expected a Painter document")
         self.value(18,doc,0)
         if self.version:

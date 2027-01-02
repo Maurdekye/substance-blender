@@ -469,9 +469,12 @@ def command(context, action, event, hit):
         bpy.ops.spp.workspace(view=args[0])
     elif cmd == "SAVE":
         if event.ctrl:
-            if not bpy.ops.export_scene.painter_spp.poll():
-                raise ValueError("Import an .spp first to save a new project copy")
-            bpy.ops.export_scene.painter_spp("INVOKE_DEFAULT",True)
+            if bpy.ops.export_scene.painter_spp.poll():
+                bpy.ops.export_scene.painter_spp("INVOKE_DEFAULT",True)
+            elif bpy.ops.export_scene.painter_model.poll():
+                bpy.ops.export_scene.painter_model("INVOKE_DEFAULT",True)
+            else:
+                raise ValueError("Select a UV mesh to create a Painter project")
         else:
             bpy.ops.wm.save_as_mainfile("INVOKE_DEFAULT")
     elif cmd == "SETS":

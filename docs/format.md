@@ -38,7 +38,7 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.28.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.29.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
@@ -383,3 +383,13 @@ For approximate triplanar mapping, explicit generator switches and selected proj
 The [reader](../io_scene_spp/mat_recipe.py) expects a complete `DataLayersPreset` with a `DataLayerGroup` root. It walks each substack in reverse storage order and interprets the supported per-channel flags. The local asset retains a validated numerical recipe and display labels. It does not retain the input path or an executable graph. Depth, size, layer count, generated fields and mask step count are bounded. A recipe is validated again before use after reopening a .blend.
 
 On the 121 local test presets, Blender created 684 rows including folders and 342 masks on a test mesh. All 121 shelf previews were distinct, and 315 masks were nonuniform on this particular mesh. The others include inputs that depend on geometry or are missing. These are coverage checks. The procedural textures, color handling, per-channel blending and projections are approximations. Some filters such as spatial sharpening are omitted along with unsupported auxiliary channels and resource references. See [smart materials](smart-materials.md) for editing and export limits.
+
+## Authoring a project from a Blender mesh
+
+[Model capture](../io_scene_spp/mesh_capture.py) evaluates a temporary mesh for every selected object. Corner attributes determine where vertices must split. The active UV map goes first. Positions rotate from Blender Z up to Y up and normals use the inverse transpose. Mirrored objects reverse winding. Blender supplies tangent frames for triangles and quads. N-gons use the UV gradient on their loop triangles.
+
+[Scene serialization](../io_scene_spp/scene_write.py) writes a 512-byte Assimp-derived header, length-prefixed nodes, mesh records, material properties and empty trailing tables. The child references point to static surfaces. A center and half of the longest extent normalize the model. Root metadata and the scene’s Qt value table store the original bounds. This interpretation follows the sampled projects. Material IDs are deterministic local identifiers. Their generation in Painter is unknown.
+
+[Document creation](../io_scene_spp/project_create.py) builds a revision 91 class table and a metallic/roughness default stack, or reads a local single-stack .spt. The latter option retains template editor settings and resources. The writer checks both document and default material byte round trips before using the supplied fields. Each texture set gets new object IDs and a separate copy of the material settings. No external shader or environment is bundled with the built-in setup.
+
+The layer and cache paths are shared with source-preserving copies. The model ID check runs on the temporary output before it is published. The tests independently inspect the container via h5py. These checks cannot establish that Painter accepts or renders the output. In particular the binary header, shader defaults and cache regeneration are inferences.

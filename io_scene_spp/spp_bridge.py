@@ -241,14 +241,14 @@ def replace_image(record,copy,flag,key,pixels):
 
 class Stack:
     """Build one texture set. Nothing is assigned to its document until it succeeds."""
-    def __init__(self,copy,mat,render,bake_edits):
+    def __init__(self,copy,mat,render,bake_edits,uid=None):
         self.render = render
         self.bake_edits = bake_edits
         self.original_inputs = []
         self.copy = copy
         self.factory = copy.layers
         self.mat = mat
-        self.uid = int(mat.spp_uid)
+        self.uid = int(mat.spp_uid) if uid is None else uid
         self.original = copy.stack(self.uid)["stack"]["items"]
         self.rows = {str(r["uid"]):r for _,r in project.walk(self.original)}
         self.outputs = {}
@@ -454,7 +454,11 @@ class Stack:
         if layer.geometry_rule:
             if self.other_tiles:
                 raise CombinedRequired("A new mesh selection would also affect other UV tiles")
-            if not geometry_masks.matches_source(layer):
+            if hasattr(self.copy,"mesh_names"):
+                _,items = geometry_masks.parse(layer.geometry_rule)
+                if not set(items).issubset(self.copy.mesh_names[self.uid]):
+                    raise CombinedRequired("Selected meshes changed on "+layer.name)
+            elif not geometry_masks.matches_source(layer):
                 raise CombinedRequired("Choose mesh names from the original project for "+layer.name)
             geometry_masks.write(self.factory,output,layer)
         if self.other_tiles:
@@ -518,8 +522,8 @@ class Stack:
         return result
 
 
-def export_set(context,copy,mat,combined,size,bake_edits=False):
-    uid = int(mat.spp_uid)
+def export_set(context,copy,mat,combined,size,bake_edits=False,*,uid=None):
+    uid = int(mat.spp_uid) if uid is None else uid
     stack = copy.stack(uid)["stack"]
     original = stack["items"]
     size = int(mat.spp_size) if size=="AUTO" else int(size)
@@ -546,9 +550,10 @@ def translate_set(copy,mat,combined,uid,stack,original,render,bake_edits):
         sources = []
         added,modified = 1,0
     else:
-        converter = Stack(copy,mat,render,bake_edits)
+        converter = Stack(copy,mat,render,bake_edits,uid)
         result = converter.translate()
         flags = converter.dirty
+        flags.update(getattr(copy,"base_flags",{}).get(uid,()))
         added,modified = converter.added,converter.modified
     if flags:
         copy.add_channels(uid,flags)

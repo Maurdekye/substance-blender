@@ -16,7 +16,7 @@ For larger projects, try a 512 px rebuild first. The import dialog offers 256, 5
 
 ## Save or export
 
-Click **Save** for the working scene and its packed paint images in a `.blend`. On an imported project, **Ctrl-click Save** to save a new `.spp` copy. Review the summary in the file browser. Press **Esc** to return to the same canvas. **Export** or **Ctrl Shift E** opens [texture export](output-templates.md). Preview filenames, choose an output template and check for missing inputs. You can do this without leaving Texture Paint. Click the arrow beside **Export** to choose **Painter project (.spp)**, **Blender scene (.blend)** or **Texture maps**. For project copies, see [Save a new Painter project](project-copy.md). The experimental writer requires the original imported file. Painter application compatibility remains unverified.
+Click **Save** for the working scene and its packed paint images in a `.blend`. **Ctrl-click Save** for a new .spp. On an imported material this saves a [project copy](project-copy.md). On a new stack this [captures your Blender model](new-project.md). Review the summary in the file browser. Press **Esc** to return to the same canvas. **Export** or **Ctrl Shift E** opens [texture export](output-templates.md). Preview filenames, choose an output template and check for missing inputs. You can do this without leaving Texture Paint. For changed geometry choose **Export ▾ → New project from model (.spp)**. This starts a fresh document. The project copy option keeps the original model and requires the original file. Painter application compatibility remains unverified.
 
 ## Find the right control
 

@@ -173,6 +173,10 @@ The mask starts with its recorded initial value after unpacking. Use the eye con
 
 The importer doesn’t execute compiled Substance graphs. Smart materials, multi-tile masks, projection warping, brush-tip shapes, pressure, anchors, lighting effects and Painter’s channel blend rules can differ or be omitted. Large stacks, multi-tile projects and other file variants may fail or be incomplete. The original rig, animation and shape keys are absent from a new mesh.
 
+## Start a new .spp
+
+Choose **Export ▾ → New project from model (.spp)** or **Ctrl-click Save** on a fresh Painter material. Pick **Editable layers** for individual fills and masks or **Combined appearance** to bake a rebuilt project on the current geometry. This experimental option captures a static snapshot. See [Create a project](new-project.md) for supported inputs and template settings.
+
 ## Save a project copy
 
 For supported imported projects **Ctrl-click Save** or choose **Export ▾ → Painter project (.spp)**. Start with **Editable layers**. **Bake edited layers** can capture an advanced blend or replace selected unsupported source edits with fills. **Combined appearance** captures the visible material as one fill. Keep the original project and the editable Blender scene. Read [Save a new Painter project](project-copy.md) before sharing a result. Live verification in Painter is pending.

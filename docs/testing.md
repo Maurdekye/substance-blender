@@ -208,3 +208,13 @@ Run `tests/mat_layers_test.py` with optional folders of local .spsm files. It ch
 Run `tests/mat_layers_import_test.py` with folders of .spp copies. Each distinct project receives a five-row synthetic material on every texture set. The test changes the color, per-channel opacity, generated mask opacity and painted pixels. It writes a new .spp, reads the serialized folder structure, reimports the result and checks names, depth, color, opacity and two masks per set. It also verifies the original files by digest.
 
 Use `tests/mat_layers_gui.py` with `--mat_layers-test` in the same disposable graphical setup as the other simulated window tests. It covers click, cancellation, undo and redo, moving to another texture set, painting a folder through a black mask and dropping on UVs. `tests/preview_gui.py` compares the two new four-color prints against Cycles after dye edits.
+
+## New projects from a model
+
+Run `tests/fresh_test.py` in a clean background Blender session. Optional arguments are folders of local .spt templates. A synthetic template is always checked. To keep the results, pass `--cases=work/new-model` after Blender’s argument separator and choose a new private directory. Use `python tests/verify_new.py work/new-model` with a separate local h5py installation to check every container, dataset checksum, texture set, bitmap URL and cache link. Only run that audit on your own test outputs.
+
+The synthetic model uses a mirrored, rotated mesh, a second mesh with subdivision, multiple slots, two UV sets, a color attribute, image and alpha links, and a layered material. Other checks cover an n-gon, rejected UVs and links, non-overwrite behavior, comparing combined and layered caches, reimport, byte-identical second save and a subsequent name edit.
+
+Run `tests/fresh_import_test.py` on folders of private .spp copies. For every distinct file it imports the model, adds a fixed masked fill to each used set, writes a new project independent of the source, checks normalized positions and corner UVs, reopens, changes the name and opacity, exports again and verifies those changes. It checks that each original digest stays the same.
+
+Use `tests/fresh_gui.py` with `--fresh-test` in the isolated window setup described in [Format notes](format.md). The test opens the chooser from Export and Ctrl-click Save, checks the non-overwriting suggestion and returns to the active brush after cancellation. These checks establish local interoperability. Opening the new projects in native Painter still needs a separate test.

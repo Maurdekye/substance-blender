@@ -136,7 +136,7 @@ class Document:
             raise ValueError("Ambiguous channel numbering")
         return tags=={9}
 
-    def parse(self):
+    def parse(self,expected="DataDocument"):
         if self.number() != 0x1b7c2fdd:
             raise ValueError("Unknown document signature")
         self.version = self.number()
@@ -160,6 +160,6 @@ class Document:
         doc = self.value(18, 0)
         if sentinel and len(self.schemas)!=_U32.unpack_from(self.data,16)[0]:
             raise ValueError("Class count mismatch for revision 81")
-        if not doc or doc["_class"] != "DataDocument" or self.pos != len(self.data):
+        if not doc or doc["_class"] != expected or self.pos != len(self.data):
             raise ValueError("Incomplete Painter document")
         return doc

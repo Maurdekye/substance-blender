@@ -1,7 +1,7 @@
 import traceback
 import bpy
 
-from . import color_links, mat_ui, unified, geometry_ui, spp_export, output_ui, preset_import, letters, path_layers, path_tool, particle_tool, particle_ui
+from . import color_links, mat_ui, unified, geometry_ui, spp_export, spp_fresh, output_ui, preset_import, letters, path_layers, path_tool, particle_tool, particle_ui
 from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProperty, FloatVectorProperty,
                        IntProperty, PointerProperty, StringProperty)
 from bpy_extras.io_utils import ImportHelper
@@ -604,6 +604,8 @@ class SPP_PT_layers(bpy.types.Panel):
         layout.operator("spp.output",icon="EXPORT")
         if spp_export.available(m):
             layout.operator("export_scene.painter_spp",text="Save a copy as .spp",icon="DUPLICATE")
+        else:
+            layout.operator("export_scene.painter_model",text="New project from model (.spp)",icon="MESH_DATA")
 
 
 class SPP_PT_stamps(bpy.types.Panel):
@@ -756,7 +758,7 @@ CLASSES=(color_links.SPP_OT_color_link,*geometry_ui.CLASSES,*output_ui.CLASSES,p
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,
-         channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,spp_export.SPP_OT_save_project,spp_export.SPP_MT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
+         channels.SPP_OT_channel,channels.SPP_OT_setup,exporter.SPP_OT_export,spp_export.SPP_OT_save_project,spp_fresh.SPP_OT_new_project,spp_export.SPP_MT_export,mask_tools.SPP_OT_mask_make,mask_tools.SPP_OT_mask_edit,mask_tools.SPP_UL_masks,
          mesh_maps.SPP_MeshMap,mesh_maps.SPP_UL_mesh_maps,mesh_maps.SPP_OT_bake,mesh_maps.SPP_OT_mesh_load,
          mesh_maps.SPP_OT_mesh_use,SPP_PT_layers,surface.SPP_OT_finish,surface.SPP_PT_materials,brush_assets.SPP_PT_tips,mesh_maps.SPP_PT_mesh_maps,mask_tools.SPP_PT_masks,SPP_PT_stamps,SPP_PT_reference,SPP_PT_unassigned,*studio.CLASSES,
          tools.SPP_OT_tool,tools.SPP_OT_brush_popup,shortcuts.SPP_OT_shortcut,shortcuts.SPP_OT_layer_key,shortcuts.SPP_OT_rotate_light)

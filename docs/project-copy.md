@@ -2,11 +2,13 @@
 
 **Experimental. Keep your original and an editable .blend.** The add-on can save a new `.spp` from an imported project. The output has been reopened in the add-on and checked with an independent HDF5 reader. Opening, editing and rendering those copies in the Painter application still need verification.
 
+For a plain Blender mesh or changed geometry, see [Create a project from a model](new-project.md). That command creates a fresh document.
+
 ## Make a copy
 
 1. Import a trusted `.spp` with version 0.20 or later. Choose a texture set, add a paint layer and paint a mark. To recover existing source layers, choose **Rebuild Original Layers**.
 2. Save your Blender scene. The save icon packs edited images into a `.blend`. This is your working copy.
-3. **Ctrl-click Save** in the Painter workspace. You can also click the arrow next to **Export**, then **Painter project (.spp)**. The same command is under **File → Export → Substance Painter Project (.spp)**. It works in Object mode and Texture Paint.
+3. **Ctrl-click Save** in the Painter workspace. You can also click the arrow next to **Export**, then **Painter project (.spp)**. The same command is under **File → Export → Substance Painter Project Copy (.spp)**. It works in Object mode and Texture Paint.
 4. Review the summary beside the file list and choose what to keep using the table below. The summary flags common cases. Full checks run on export. The suggested filename is new. If an output file already exists, choose a different name.
 5. Save the copy. Import it into a fresh Blender scene and check the saved maps. Rebuild its layers to inspect masks and fills. For delivery to another artist, also check it in the intended version of Painter first.
 
@@ -37,7 +39,7 @@ The **Bake size** controls saved previews, generated layer inputs and the combin
 
 ## Troubleshooting
 
-**The command is dimmed.** Select the imported mesh and its material. A scene made before 0.20 lacks the required source identity. Keep your scene and reimport a fresh copy to start a new project round trip. A material created entirely in Blender can be saved as a scene or as texture maps.
+**The project copy command is missing.** Select the imported mesh and its material. A scene made before 0.20 lacks the required source identity. Keep your scene and reimport a fresh copy to start a new project round trip. For a material made in Blender choose **New project from model**.
 
 **A surface changes when I rebuild it.** First compare the saved maps before rebuilding. Original procedural effects can be missing from the editable reconstruction. Select the rebuilt folder and choose **Match saved channels** before editing it. This uses a fixed difference to restore detail. Lower or remove the correction if details persist when you hide a layer. Save as a `.blend` or use **Combined appearance** to include the correction in an exported project.
 

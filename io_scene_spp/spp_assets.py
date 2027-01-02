@@ -22,9 +22,11 @@ def properties(entries):
     for key,kind,value in entries:
         result.extend(string(key))
         result.extend(pack(">IB",kind,0))
-        if kind in (2,3):
+        if kind==1:
+            result.extend(pack(">?",value))
+        elif kind in (2,3):
             result.extend(pack(">I",value))
-        elif kind in (4,5):
+        elif kind in (4,5,35):
             result.extend(pack(">Q",value))
         elif kind==10:
             result.extend(string(value))
@@ -32,10 +34,14 @@ def properties(entries):
             result.extend(pack(">I",len(value)))
             for s in value:
                 result.extend(string(s))
-        elif kind==12:
+        elif kind in (12,17):
             result.extend(sized(value))
+        elif kind==38:
+            result.extend(pack(">d",value))
+        elif kind==83:
+            result.extend(pack(">ddd",*value))
         else:
-            raise ValueError("Unexpected bitmap metadata type")
+            raise ValueError("Unexpected resource metadata type")
     return result
 
 
@@ -239,5 +245,8 @@ class Assets:
     def finish(self):
         if self.urls:
             source = self.tree.get("resources.toc")
-            data = self.archive.dataset(source.addr,32*1024*1024) if source else bytes(4)
+            if isinstance(source,New):
+                data = source.data
+            else:
+                data = self.archive.dataset(source.addr,32*1024*1024) if source else bytes(4)
             self.tree["resources.toc"] = New(add_image_urls(data,list(self.urls.values())))
