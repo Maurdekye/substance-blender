@@ -1,0 +1,26 @@
+# Edit an original layer
+
+Open a Painter project and look below the live layers in **Layers**. **Original** lists what the project contains, including collapsed folders. You can expand folders and compare names, colors, paint and mask icons before choosing a layer. Each texture set opens separately.
+
+## Try a mask edit
+
+1. Pick the texture set. Click a folder arrow in **Original** to find a masked layer. You can keep painting above the saved result without opening anything.
+2. Click the small mask thumbnail next to the layer. On the first click, the add-on rebuilds that texture set and selects the mask. This can take time on a large stack. Subsequent clicks use the editable layers already in memory.
+3. Paint in white to reveal, black to hide or gray for partial coverage. **Alt-click** a mask to inspect it. **Shift-click** the mask to toggle it. Click the layer thumbnail to return to its content.
+4. Save your editable **.blend**. To make a new **.spp**, keep the source file available and choose **Editable layers** in the project export dialog. Keep the original and use a new filename.
+
+You can also click an eye to change visibility or click a name to select the layer. A paintable thumbnail selects its canvas. Fill layers expose their material properties. Select the original folder’s resolution control before the first edit to choose a different working size. Large stacks may open at a smaller size to limit memory use. The reconstruction limit is 500 rows per stack.
+
+## What Match does
+
+**Match** starts on when the project includes saved channel images. It takes a snapshot of the reconstructed folder and adds the difference between that snapshot and the saved result to the live preview. The first view stays close to the original while your edits change the reconstructed layers underneath.
+
+The correction is frozen. Hiding a procedural layer or making a large change can leave a faint trace. Toggle **Match** on the reconstructed folder to see the uncorrected version. Hide the whole folder to compare against the original saved images. You can also switch off **Match** before the first click for a quicker reconstruction. A project without saved maps has no correction. If the reference images alone would exceed 512 MiB, the stack opens without the automatic correction. Select the reconstructed folder to match just the current channel, or undo and open at a smaller working size.
+
+With **Editable layers**, the automatic match belongs to the preview. The exporter preserves the original sources and writes supported changes into their layers. Changing the correction itself, including a custom strength, can require **Combined appearance**. That option bakes the visible result and keeps the original layers underneath. Unsupported effects, shared UV tiles, brushes and procedural materials can still differ from Painter. Check the export dialog for limitations of the current selection.
+
+## Verification
+
+The [sample test](../tests/source_open_import_test.py) opens an original layer or mask in each stack. It compares the starting result against the saved channels over occupied UVs, checks a byte-identical untouched export and edits one original layer’s visibility in each project. It checks all layer IDs, nesting and visibility in the resulting project. The [self-contained test](../tests/source_open_test.py) saves a .blend, reopens it, edits the original mask, exports another .spp and reimports the pixels.
+
+These checks run in Blender. They cannot establish how Painter will recalculate the result. See [project copy and reference tests](project-copy.md).

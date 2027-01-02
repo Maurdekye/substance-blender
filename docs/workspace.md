@@ -10,7 +10,7 @@ Choose **Painter** in Blender’s top bar or import a trusted project with **Fil
 4. Click the mask icon beside **Layers** to add a black mask. The fill disappears. **Reveal** paints it back and **Hide** conceals it. Press **X** to switch. Use the **Stencils** shelf for shapes.
 5. Save as a new `.blend` with the save icon. The add-on packs edited images. The check mark on the canvas leaves Texture Paint. Keep a separate copy of your source project. Use **Export** for texture maps.
 
-**To edit the original stack**, click the **Saved maps** row or **Source**. Choose a resolution and **Rebuild Original Layers**. This creates an approximate editable folder beneath your edits. Hide it to compare with the saved maps. During import, **Rebuild active set** and **Rebuild this object** can do this automatically for one or more texture sets.
+**To edit an original layer**, [expand **Original**](original-layers.md) and click the layer, mask or eye. **Match** starts on when saved images are present. The first selection rebuilds that set. You can also click **Saved maps** or **Source**, choose a resolution and select **Rebuild Original Layers**. This creates an approximate editable folder beneath your edits. Hide it to compare with the saved maps. During import, **Rebuild active set** and **Rebuild this object** can do this automatically for one or more texture sets.
 
 For larger projects, try a 512 px rebuild first. The import dialog offers 256, 512 and 1024 px for reconstruction. The map cap is separate. If the combined stack is too large, the importer keeps saved maps and you can rebuild one set at a time. A set marked **Fix UVs** needs usable UVs for painting. See [Prepare missing UVs](#prepare-missing-uvs).
 
@@ -234,7 +234,7 @@ With the pointer over the dock, **Alt+↑ / ↓** moves a selected effect, **Ctr
 
 A channel brush edits values. The mask icon beside a non-color channel creates separate coverage for that channel. Its strokes button edits where those values apply. Clicking the thumbnail of a channel with a uniform value and separate coverage targets its strokes directly. The layer’s own mask still limits the result.
 
-Select a folder to adjust its hue or add a light to the Base Color output. Select the root of a rebuilt stack for **Match saved channels**. Capture the difference before making edits. Reduce **Saved detail** on any channel where outlines of old markings survive your changes.
+Select a folder to adjust its hue or add a light to the Base Color output. After a manual rebuild, select the root of the rebuilt stack and use **Match saved channels** to capture the difference before editing. Reduce **Saved detail** on any channel where outlines of old markings survive your changes.
 
 ## Protect an area temporarily
 

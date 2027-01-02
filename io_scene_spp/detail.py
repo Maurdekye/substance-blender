@@ -19,6 +19,31 @@ def strength(key):
     return "match" if key == "color" else "match_" + key
 
 
+def remember_preview(layer):
+    """Only the untouched automatic display correction belongs to the preview."""
+    from .spp_bridge import image_id
+    layer["spp_preview_matches"] = {
+        k:image_id(ref) for k,*_ in graph.CHANNEL_INFO if (ref:=getattr(layer,baseline(k)))}
+
+
+def preview_mode(layer,verify=False):
+    if not layer.retain_detail:
+        return None
+    refs = {k:ref for k,*_ in graph.CHANNEL_INFO if (ref:=getattr(layer,baseline(k)))}
+    if not refs:
+        return None
+    expected = layer.get("spp_preview_matches")
+    if not hasattr(expected,"keys") or set(expected.keys())!=set(refs):
+        return "CUSTOM"
+    if any(getattr(layer,strength(k))!=1 or ref.is_dirty for k,ref in refs.items()):
+        return "CUSTOM"
+    if verify:
+        from .spp_bridge import image_id
+        if any(image_id(image)!=expected[k] for k,image in refs.items()):
+            return "CUSTOM"
+    return "AUTO"
+
+
 def candidates(mat, layer):
     if layer and layer.folder and layer.source == "REBUILD":
         for key, label, flag, *_ in graph.CHANNEL_INFO:
@@ -67,6 +92,8 @@ def assign(mat, layer, images):
         layer.retain_detail = True
         mat.spp_ready = True
         graph.build(mat)
+        if "spp_preview_matches" in layer:
+            del layer["spp_preview_matches"]
     except Exception:
         mat.spp_ready = False
         for key, image in previous.items():

@@ -1,7 +1,7 @@
 """Responsive controls for the dedicated Painter canvas, layer stack and shelf."""
 import bpy
 
-from . import geometry_ui, unified, uv_tiles, symmetry
+from . import geometry_ui, unified, uv_tiles, symmetry, source_view
 import numpy as np
 
 from . import particle_tool, particle_ui
@@ -570,19 +570,13 @@ def layers(p,ctx,state,mat,top,limit):
     h = limit-top
     p.rect(0,top,w,h,BG)
     visible = effect_ui.rows(mat)
-    count = len(visible)
+    original = source_view.entries(state,mat)
+    count = len(visible)+len(original)
     if count == 0:
         p.text(w/2,top+29,"Ready to paint",INK,15,w-40,"CENTER")
         if h>75:
             p.text(w/2,top+52,"Add a layer or choose a material below.",MUTED,12,w-30,"CENTER")
-        if h>115 and mat.spp_source:
-            p.button((19,top+76,w-38,30),("POP","SOURCE"),"Reconstruct original editable layers",
-                     "layers","Rebuild original layers",bg=RAISED)
         return
-    source = (mat.spp_source and h >= 121 and w >= 246
-              and not any(layer.source == "REBUILD" for layer in mat.spp_layers))
-    if source:
-        h -= 44
     idx = mat.spp_index
     step = 40 if h>172 else 34
     rows = max(1,int((h-8)/step))
@@ -591,7 +585,7 @@ def layers(p,ctx,state,mat,top,limit):
         start = visible.index(idx)
         if selected-start<rows and start<state.get("layers",0):
             state["layers"] = start
-    first, entries = window(state,"layers",visible,rows,selected,change)
+    first, entries = window(state,"layers",visible+original,rows,selected,change)
     p.scroll((0,top,w,h),"layers",first,count,rows)
     key = mat.spp_layer_channel
     solo = stack_tools.solo_bounds(mat)
@@ -605,6 +599,9 @@ def layers(p,ctx,state,mat,top,limit):
         y = top+4+j*step
         if isinstance(i,tuple):
             effect_ui.row(p,mat,state,*i,y,step,live)
+            continue
+        if i<0:
+            source_view.draw(p,mat,state,i,y,step)
             continue
         layer = mat.spp_layers[i]
         mid = y+(step-2)/2
@@ -624,7 +621,7 @@ def layers(p,ctx,state,mat,top,limit):
             else:
                 stop = folders.end(mat.spp_layers,i)-1 if zone=="AFTER" else i
                 # A drop after an expanded group moves past its entire branch.
-                stop_row = max(k for k,row in enumerate(entries) if effect_ui.owner(row)<=stop)
+                stop_row = max(k for k,row in enumerate(entries) if 0<=effect_ui.owner(row)<=stop)
                 line = top+3+step*(stop_row+(zone=="AFTER"))
                 start = 15+min(6,layer.depth)*10
                 p.dot(start,line,3.5,ACCENT)
@@ -655,6 +652,8 @@ def layers(p,ctx,state,mat,top,limit):
             x += side+5
         x += 4
         right = w-20
+        if layer.source=="REBUILD" and right-x>135:
+            right = source_view.detail_button(p,mat,layer,i,right,mid)
         if layer.source!="REBUILD" and (layer.geometry_rule or hover or selected) and right-x>51:
             right = geometry_ui.row_icon(p,ctx,layer,i,right,mid)
         if layer.color_link and right-x>84:
@@ -679,21 +678,6 @@ def layers(p,ctx,state,mat,top,limit):
             right -= 78
         p.text(x,mid,layer.name,INK if selected or on else SUBTLE,13,right-x)
     scrollbar(p,w-6,top+6,h-12,count,first,rows,"layers")
-    if source:
-        y = top+6+len(entries)*step
-        n = len(mat.spp_source)
-        box = (9,y,w-20,38)
-        hover = p.hit(box,("POP","SOURCE"),"Inspect or rebuild the original stack as editable layers")
-        p.rect(*box,HOVER if hover else PANEL,5)
-        p.icon("layers",26,y+19,MUTED,16)
-        img = raw_chip(graph.get_image(mat,1))
-        if img:
-            p.image(img,44,y+7,24,24)
-        left = 77 if img else 43
-        p.text(left,y+19,"Saved maps" if img else "Project source",MUTED,13,w-left-111)
-        p.text(w-38,y+19,f"{n} layer" if n==1 else f"{n} layers",ACCENT,12,70,"RIGHT")
-        p.icon("right",w-25,y+19,ACCENT,14)
-
 
 def ink(p,context,y,painting,left=15,width=None):
     pad,col = left,((width if width is not None else p.w-30)-8)/2

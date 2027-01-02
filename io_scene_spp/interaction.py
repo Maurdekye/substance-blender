@@ -311,6 +311,8 @@ def command(context, action, event, hit):
     data = state(context)
     wm = context.window_manager
     mat = studio.material(context)
+    if cmd=="ORIGINAL":
+        return source_view.command(context,args,event)
     if cmd=="MIRROR_CFG":
         return mirror_guide.command(context,args[0])
     if (action in {("TOOL","MIRROR"),("PHYSICS","MIRROR")} and
@@ -808,4 +810,6 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (*mirror_guide.CLASSES,stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,material_picker.SPP_OT_sample,SPP_OT_pointer)
+from . import source_view
+
+CLASSES = (source_view.SPP_OT_open_original,source_view.SPP_OT_saved_detail,*mirror_guide.CLASSES,stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,material_picker.SPP_OT_sample,SPP_OT_pointer)

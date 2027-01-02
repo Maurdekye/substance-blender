@@ -6,7 +6,7 @@ To include [model edits](model-edits.md) with the same topology, choose a **Mode
 
 ## Make a copy
 
-1. Import a trusted `.spp` with version 0.20 or later. Choose a texture set, add a paint layer and paint a mark. To recover existing source layers, choose **Rebuild Original Layers**.
+1. Import a trusted `.spp` with version 0.20 or later. Choose a texture set, add a paint layer and paint a mark. To work on an existing layer, [click it under **Original**](original-layers.md).
 2. Save your Blender scene. The save icon packs edited images into a `.blend`. This is your working copy.
 3. **Ctrl-click Save** in the Painter workspace. You can also click the arrow next to **Export**, then **Painter project (.spp)**. The same command is under **File → Export → Substance Painter Project Copy (.spp)**. It works in Object mode and Texture Paint.
 4. Review the summary beside the file list and choose what to keep using the table below. The summary flags common cases. Full checks run on export. The suggested filename is new. If an output file already exists, choose a different name.
@@ -43,7 +43,7 @@ The **Bake size** controls saved previews, generated layer inputs and the combin
 
 **The project copy command is missing.** Select the imported mesh and its material. A scene made before 0.20 lacks the required source identity. Keep your scene and reimport a fresh copy to start a new project round trip. For a material made in Blender choose **New project from model**.
 
-**A surface changes when I rebuild it.** First compare the saved maps before rebuilding. Original procedural effects can be missing from the editable reconstruction. Select the rebuilt folder and choose **Match saved channels** before editing it. This uses a fixed difference to restore detail. Lower or remove the correction if details persist when you hide a layer. Save as a `.blend` or use **Combined appearance** to include the correction in an exported project.
+**A surface changes when I rebuild it.** Procedural effects can differ. The [original layer list](original-layers.md) starts with **Match** enabled when saved images are available. Toggle it on the rebuilt folder to check what the correction contributes. At its original strength the automatic correction belongs to the preview. **Editable layers** can preserve the source effects while saving supported edits. If you adjust the correction or capture it manually with **Match saved channels**, use **Combined appearance** to include it in a project copy.
 
 **The file moved.** Use **Original project** in the file selector to point to an unchanged copy. The document must match the one used at import. Keep it until you have finished saving new project copies.
 

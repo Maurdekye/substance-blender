@@ -73,6 +73,8 @@ def source_rows(mat, data, bitmaps, directx=False, tile=uv_tiles.ORIGIN):
             bitmaps.collect(row,source)
             row.depth = depth
             row.folder = "subStack" in source
+            if row.folder and source.get("GUIcollapsedState"):
+                row["collapsed"] = True
             row.enabled = source.get("enabled",True)
             geometry_masks.record(row,source)
             color_links.capture(row,source)

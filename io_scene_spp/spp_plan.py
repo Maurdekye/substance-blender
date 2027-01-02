@@ -4,7 +4,7 @@ import json
 
 import bpy
 
-from . import color_write, folders, geometry_masks, graph, modes, uv_tiles
+from . import color_write, detail, folders, geometry_masks, graph, modes, uv_tiles
 
 
 def materials(mat,all_sets):
@@ -53,6 +53,7 @@ class Plan:
     edited: str = ""
     blends: int = 0
     combined: str = ""
+    preview: bool = False
 
 
 def check(selected):
@@ -77,9 +78,10 @@ def check(selected):
                 if not layer.visible:
                     skip = folders.end(layers,i)
                 elif (layer.mask or layer.geometry or layer.opacity!=1. or layer.adjust or
-                      layer.retain_detail and (layer.reference or any(getattr(layer,"reference_"+k,None)
-                                                for k,*_ in graph.CHANNEL_INFO))):
+                      detail.preview_mode(layer)=="CUSTOM"):
                     plan.combined = plan.combined or label
+                elif detail.preview_mode(layer)=="AUTO":
+                    plan.preview = True
                 continue
             if layer.source=="OTHER":
                 plan.combined = plan.combined or label
@@ -146,6 +148,9 @@ def draw(layout,plan,mode):
         box.label(text="One fill per set")
         box.label(text="Originals kept underneath")
         return
+    if plan.preview:
+        box.label(text="Match stays in the preview",icon="INFO")
+        box.label(text="Original effects stay in the layers")
     if plan.layers:
         box.label(text="1 new layer" if plan.layers==1 else f"{plan.layers} new layers",icon="RENDERLAYERS")
     if plan.materials:

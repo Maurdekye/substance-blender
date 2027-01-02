@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 
-from . import color_links, color_write, folders, geometry_masks, graph, mask_tools, modes, project, projection, spp_bake, uv_tiles
+from . import color_links, color_write, detail, folders, geometry_masks, graph, mask_tools, modes, project, projection, spp_bake, uv_tiles
 
 
 class CombinedRequired(ValueError):
@@ -495,8 +495,7 @@ class Stack:
                 self.rebuilt = True
                 if layer.visible:
                     if (layer.mask or layer.geometry or layer.opacity!=1. or layer.adjust or
-                            (layer.retain_detail and (layer.reference or any(
-                                getattr(layer,"reference_"+k,None) for k,*_ in graph.CHANNEL_INFO)))):
+                            detail.preview_mode(layer,verify=True)=="CUSTOM"):
                         raise CombinedRequired("Adjusted reconstruction or saved detail matching")
                     items.extend(reversed(self.branch(i+1,end,depth+1)))
                 else:

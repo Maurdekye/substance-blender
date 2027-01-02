@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.40.0
+
+- [Click straight into an original layer or mask](docs/original-layers.md). Browse source folders before rebuilding. The first click opens the selected texture set and targets the correct canvas or properties.
+- Keep the saved appearance as a starting point with **Match**. Toggle the correction directly on the folder. Untouched automatic corrections preserve editable project export.
+- Check opening, saving, changing layer visibility and reloading a painted mask from a .blend and .spp.
+
 ## 0.39.0
 
 - [Import large saved textures faster on Windows x64](docs/fast-import.md). Choose the optional package with a small native decoder or keep the portable Python reader. Both use the same file format and workspace.
