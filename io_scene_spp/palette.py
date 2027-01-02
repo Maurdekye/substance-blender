@@ -20,10 +20,12 @@ def entries(context, state, tab):
         query = wm.spp_finish_search.strip().casefold()
         category = wm.spp_finish_category
         verb = {"FILL":"Add","PAINT":"Paint","REPLACE":"Replace with"}[wm.spp_finish_mode]
-        from . import material_preset
-        return material_preset.entries(query,category,verb)+[(v.label,("material",k),("FINISH",k),bool(layer and layer.finish == k),verb+" "+v.label)
+        from . import material_preset, mat_ui
+        smart = mat_ui.entries(query,category,wm.spp_finish_mode,mat_ui.current(mat))
+        single = material_preset.entries(query,category,verb)+[(v.label,("material",k),("FINISH",k),bool(layer and layer.finish == k),verb+" "+v.label)
                 for k,v in finishes.FINISHES.items()
                 if (query in (k+" "+v.category+" "+v.label).casefold() if query else category in {"ALL",v.category})]
+        return single+smart if category=="ALL" and not query else smart+single
     brush = tip_stack.painter(context.tool_settings.image_paint.brush)
     selected = brush.get("_spp_asset","") if brush and context.mode=="PAINT_TEXTURE" else ""
     current = mat.spp_stamp if mat else None
@@ -122,6 +124,9 @@ def sources(mat):
 
 
 def preview(tag,data):
+    if tag=="layers":
+        from . import mat_ui
+        return mat_ui.preview(data)
     if tag=="fill":
         from . import material_preset
         return material_preset.preview(data)

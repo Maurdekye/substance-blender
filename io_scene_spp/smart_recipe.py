@@ -289,7 +289,7 @@ def tone(action):
     return result
 
 
-def translate(stack,title):
+def translate(stack,title,extract=components,*,solid=False):
     rows = []
     skipped = set()
     actions = stack.get("items",())
@@ -329,7 +329,7 @@ def translate(stack,title):
         if kind!="DataActionFill":
             skipped.add("action")
             continue
-        sub = components(act)
+        sub = extract(act)
         if not sub:
             skipped.add("fill")
             continue
@@ -343,7 +343,7 @@ def translate(stack,title):
         if act.get("projection",0) not in {0,6}:
             skipped.add("triplanar placement" if act.get("projection")==2 else "projection")
         rows.extend(sub)
-    if not any(step["type"]=="pattern" for step in rows):
+    if not any(step["type"] in ({"solid","pattern"} if solid else {"pattern"}) for step in rows):
         raise ValueError("No supported mask generators in this preset")
     data = steps.preset(title,*rows)
     mask_file.validate(data)

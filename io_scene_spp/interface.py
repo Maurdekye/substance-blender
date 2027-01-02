@@ -367,6 +367,9 @@ def chip(p, layer, key, x, y, size, on, mask=False, live=None):
     if live and live.has_data and live.source in {"GENERATED","FILE"}:
         p.canvas(live,"mask" if mask or live!=img else key,x+3,y+3,size-6)
     image = raw_chip(img)
+    if mask and not on and (layer.masks or layer.invert):
+        from . import thumbs
+        image = thumbs.mask_summary(layer) or image
     if not mask and key=="color" and layer.stamp and layer.source in {"DECAL","UV_DECAL"}:
         from . import thumbs
         image = thumbs.asset_key(layer.stamp) or image
@@ -548,7 +551,8 @@ def layers(p,ctx,state,mat,top,limit):
         selected = i == idx
         on = stack_tools.is_visible(layer,i,solo)
         mask = selected and mat.spp_target in {"MASK","EFFECT"}
-        hover = p.hit((8,y,w-17,step-2),("ROW",i),layer.name+"   •   Drag to move or double-click to rename")
+        note = layer.note if layer.note else "Drag to move or double-click to rename"
+        hover = p.hit((8,y,w-17,step-2),("ROW",i),layer.name+"   •   "+note)
         if selected or hover or layer.marked or i==drag_from:
             p.rect(8,y,w-18,step-2,ACTIVE if selected or i==drag_from else HOVER if hover else RAISED,5)
         if i==drag_to:
@@ -927,16 +931,24 @@ def shelf(p, context, state):
         x += tw
     mode = wm.spp_finish_mode
     if tab == "SURFACE":
+        grouped = wm.spp_finish_category=="SMART" and not wm.spp_finish_search
         if w-x > 208:
-            segments(p,w-205,6,191,MODES,mode,"MODE",29)
+            segments(p,w-205,6,191,MODES[:2] if grouped else MODES,mode,"MODE",29)
         if w-x > 382:
             select(p,w-367,7,151,("POP","FILTER"),wm.spp_finish_search or
-                   {"ALL":"All materials","FABRIC":"Fabric","SKIN":"Leather","TECH":"Hard","LOCAL":"Imported"}[wm.spp_finish_category],
+                   {"ALL":"All materials","FABRIC":"Fabric","SKIN":"Leather","TECH":"Hard","LOCAL":"Imported","SMART":"Smart materials"}[wm.spp_finish_category],
                    "Filter materials","search",height=27)
         space = w-x-(375 if w-x>382 else 212 if w-x>208 else 12)
         if space>36:
-            p.button((x+6,6,92 if space>104 else 30,29),("PRESET_IMPORT",),
-                     "Import Painter tool presets (.sppr)","open","Import" if space>104 else "",bg=RAISED)
+            smart = space>74
+            wide = space>196
+            if smart:
+                p.button((x+6,6,94 if wide else 30,29),("SMART_SHELF",),
+                         "All materials" if grouped else "Show smart materials","layers",
+                         "Smart" if wide else "",active=grouped,bg=RAISED)
+                x += 100 if wide else 36
+            p.button((x+6,6,84 if wide else 30,29),("PRESET_IMPORT",),
+                     "Import smart materials (.spsm) and tools (.sppr)","open","Import" if wide else "",bg=RAISED)
     elif tab=="MASK":
         from . import smart_ui
         smart_ui.header(p,context,x)
@@ -994,7 +1006,8 @@ def shelf(p, context, state):
         box = (x+3,y,spacing-6,card)
         instruction = "Drag onto model or UVs" if tab=="IMAGE" else "Drag onto model, set or layer"
         if tab=="SURFACE":
-            instruction = "Drag to apply   •   Ctrl for a masked fill"
+            instruction = ("Drag to add a folder   •   Ctrl to paint its mask" if preview and preview[0]=="layers"
+                           else "Drag to apply   •   Ctrl for a masked fill")
         elif tab=="MASK":
             instruction = "Drag to merge   •   Ctrl to replace   •   Right-click for options"
         hover = p.hit(box,action,tip+"    •    "+instruction)
@@ -1007,6 +1020,9 @@ def shelf(p, context, state):
                 p.image(preview,center-size*.5,bottom,size,size)
             else:
                 p.icon("image",center,bottom+size*.5,MUTED,25)
+        if preview and preview[0]=="layers" and size>35:
+            p.rect(x+7,y+5,20,18,PANEL,5)
+            p.icon("layers",x+17,y+14,ACCENT if active else INK,14)
         if show_name:
             p.text(center,y+card-13,name,INK if hover else ACCENT if active else MUTED,12,spacing-11,"CENTER")
 

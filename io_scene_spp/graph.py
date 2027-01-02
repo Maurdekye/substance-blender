@@ -149,6 +149,8 @@ class SPP_Layer(bpy.types.PropertyGroup):
         description="Enable generated detail on channels without a painted image")
     finish_tint: FloatVectorProperty(name="Accent",size=3,subtype="COLOR",min=0,max=1,
                                      default=(.5,.5,.5),update=refresh)
+    print_a: FloatVectorProperty(name="Second dye",size=3,subtype="COLOR",min=0,max=1,update=refresh)
+    print_b: FloatVectorProperty(name="Third dye",size=3,subtype="COLOR",min=0,max=1,update=refresh)
     finish_scale: FloatVectorProperty(name="Tiles",size=2,min=.001,max=8192,soft_max=32,
                                       default=(1.,1.),update=refresh)
     finish_offset: FloatVectorProperty(name="Offset",size=2,default=(0.,0.),update=refresh)

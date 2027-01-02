@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.28.0
+
+- Add [smart materials](docs/smart-materials.md) as editable folders. Apply an entire material to a texture set or paint it through a new black mask. Drag it onto a layer to insert the folder above that layer.
+- Use 18 original layered presets immediately or import local .spsm files. Search by material or child layer. Generated effects are approximations and some filters and channels are skipped.
+- Add five original surface patterns, including two prints with four editable dyes. The 2D preview follows dye changes.
+- Bring the selected material's layers into view and show the combined pattern on inactive mask thumbnails. Hover over a layer name for translation notes.
+
 ## 0.27.0
 
 - [Import smart masks](docs/smart-masks.md) from local .spmsk files. Search by name or effect, drag onto a layer, then adjust the translated steps or paint over them. Batch import keeps the first copy of a repeated preset.

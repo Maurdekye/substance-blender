@@ -37,7 +37,16 @@ FINISHES = {
     "GRIP": Finish("Grip", "TECH", "c28830", "eebb62", .5, .12, .27, .28),
     "FLECK": Finish("Composite", "TECH", "373a3f", "c4a27e", .22, .018, .09, .17),
     "METAL": Finish("Brushed metal", "TECH", "c4c8cc", "d6c7a3", .28, .013, .09, .24, 1.),
-    "POLISH": Finish("Polished metal", "TECH", "ddb76b", "fff3c9", .154, .008, .067, .19, 1.)
+    "POLISH": Finish("Polished metal", "TECH", "ddb76b", "fff3c9", .154, .008, .067, .19, 1.),
+    "OXIDE": Finish("Iron oxide", "TECH", "653222", "df8638", .72, .12, .42, .28, .04, 2.),
+    "TIMBER": Finish("Walnut", "TECH", "784022", "cf925e", .49, .034, .25, .16, scale=1.),
+    "MARBLE": Finish("Marble", "TECH", "e7e4de", "363440", .25, .012, .09, .07, scale=1.),
+    "DIGITAL": Finish("Pixel camo", "FABRIC", "424945", "c8bc9e", .69, .15, .2, .19, scale=1.),
+    "WOODLAND": Finish("Woodland", "FABRIC", "262322", "918464", .71, .16, .2, .22, scale=1.),
+}
+PRINTS = {
+    "DIGITAL": ("686d58","8d907b"),
+    "WOODLAND": ("5e4634","4d603b"),
 }
 SOURCE = {
     "fabric_cotton_jersey": "JERSEY", "fabric_wool_herringbone": "WOOL",
@@ -192,6 +201,47 @@ def fields(kind, u, v):
         bump = .5 + .085 * lint + .16 * fine + .04 * wash
         rough = .48 + .29 * lint + .27 * fine
         accent = smooth((fine - .59) * 4) * .14
+    elif kind in PRINTS:
+        bump, rough, _ = weave("CANVAS",u,v,fine,lint)
+        if kind=="DIGITAL":
+            a,b = np.floor(u*84)/84,np.floor(v*84)/84
+            large = noise(rng,a,b,15,12)
+            medium = noise(rng,a,b,36,29)
+            dither = noise(rng,a,b,84)
+            value = large+.61*medium+.51*dither
+            accent = np.clip(np.floor(2+value*2.35),0,3)/3.
+        else:
+            a,b = u+.03*wash+.011*lint,v+.052*wash+.009*lint
+            large = noise(rng,a,b,5,8)
+            islands = noise(rng,a-.03*large,b+.08*large,12,16)
+            streaks = noise(rng,a,b,9,25)
+            value = large+.4*islands+.23*streaks
+            accent = np.clip(np.floor(2.2+value*2.3),0,3)/3.
+    elif kind == "TIMBER":
+        # Bent bands with periodic anisotropic grain and fine dark pores.
+        flow = noise(rng, u, v, 3, 11)
+        axis = v + .031 * wash + .019 * flow
+        fibers = noise(rng, u, axis, 13, 231)
+        heart = smooth(.5+.5*np.cos((axis*13+.14*lint+.12*fibers)*math.tau))
+        pores = smooth((.46 - fibers)*2.8)
+        bump = .53 + .21 * fibers - .09 * heart + .07 * fine - .18 * pores
+        rough = .41 + .12 * flow + .17 * fibers + .13 * pores
+        accent = smooth(.28+.29*heart+.19*fibers+.19*flow+.1*wash)
+    elif kind == "MARBLE":
+        cloud = noise(rng, u, v, 4)
+        rift = noise(rng, u+.065*cloud, v+.094*wash, 5, 2)
+        filament = np.abs(rift + .26*wash+.086*lint+.013*fine)
+        vein = smooth(1.-filament*21.) + .26*smooth(1.-filament*4.)
+        bump = .5+.04*lint+.04*cloud-.12*vein+.02*fine
+        rough = .43+.18*wash+.21*vein+.11*fine
+        accent = smooth(.075+.85*vein+.12*cloud+.11*lint)
+    elif kind == "OXIDE":
+        rust = noise(rng, u+.032*wash, v+.043*wash, 21)
+        crust = smooth(.55 + rust*.75 + .34*wash+.26*lint+.27*fine)
+        pits = smooth(.55-.57*fine-.41*lint)
+        bump = .28+.56*crust+.25*fine-.26*pits
+        rough = .51+.23*lint+.23*pits+.24*fine
+        accent = smooth(.25+.35*crust+.23*lint+.15*wash+.33*fine)
     elif kind == "POLISH":
         # A fine polished surface with sparse directional scuffs. Choosing
         # integer bases keeps the scratches seamless in both dimensions.
@@ -225,7 +275,16 @@ def normals(tile):
     return n
 
 
-def preview(kind, side=96, values=None):
+def printed(band,inks):
+    """Four editable dyes with linear interpolation at texture sample boundaries."""
+    scale = saturate(band)*3
+    k = np.minimum(scale.astype(np.int32),2)
+    t = (scale-k).astype(np.float32)[:,:,None]
+    colors = np.array(inks,np.float32)
+    return colors[k]*(1-t)+colors[k+1]*t
+
+
+def preview(kind, side=96, values=None, *, tile=None):
     """Analytic lit swatch for the material shelf. Memory independent of canvas size."""
     spec = FINISHES[kind]
     values = values or {}
@@ -235,11 +294,15 @@ def preview(kind, side=96, values=None):
     z = np.sqrt(saturate(1. - r ** 2))
     shrink = 1 - z * .22
     u, v = x * shrink * .096 + .5, y * shrink * .096 + .5
-    tile = fields(kind, u, v)
+    if tile is None:
+        tile = fields(kind, u, v)
     h, rough, accent = (tile[:, :, i] for i in range(3))
     tint, thread = np.asarray(values.get("color",linear(spec.color)), np.float32), np.asarray(values.get("accent",linear(spec.accent)), np.float32)
     accent *= spec.accent_mix
-    albedo = tint * (1 - accent[:, :, None]) + thread * accent[:, :, None]
+    if kind in PRINTS:
+        albedo = printed(accent,(tint,*map(linear,PRINTS[kind]),thread))
+    else:
+        albedo = tint * (1 - accent[:, :, None]) + thread * accent[:, :, None]
     albedo *= (1 + 2 * spec.variation * (h - .5))[:, :, None]
     roughness = saturate(values.get("rough",spec.rough) + spec.spread * (rough - .5))
     dy, dx = np.gradient(h)

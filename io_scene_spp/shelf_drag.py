@@ -54,7 +54,8 @@ class Carry:
         if hit.action[0]=="ASSET":
             self.tab,self.key = hit.action[1:]
         else:
-            self.tab,self.key = "SURFACE",hit.action[1]
+            self.key = hit.action[1]
+            self.tab = "SMART_SURFACE" if self.key.startswith("smart:") else "SURFACE"
         mat = studio.material(ctx)
         self.width,self.depth,self.angle = mat.spp_width,mat.spp_depth,mat.spp_angle
 
@@ -136,7 +137,7 @@ class Carry:
                 self.state["carry"] = self
                 ctx.window.cursor_modal_set("CROSSHAIR" if self.tab.startswith("IMAGE") else "HAND")
         wheel = event.type in {"WHEELUPMOUSE","WHEELDOWNMOUSE"}
-        modifier = self.tab in {"SURFACE","MASK"} and event.type in {"LEFT_CTRL","RIGHT_CTRL"}
+        modifier = self.tab in {"SURFACE","SMART_SURFACE","MASK"} and event.type in {"LEFT_CTRL","RIGHT_CTRL"}
         if self.active and (event.type=="MOUSEMOVE" or wheel or release or modifier):
             if wheel and self.tab.startswith("IMAGE"):
                 self.factor,self.depth,self.angle = projection.wheel(event,self.factor,self.depth,self.angle)

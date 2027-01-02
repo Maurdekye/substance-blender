@@ -41,6 +41,13 @@ def focus(mat,entries,capacity):
     layer = graph.selected(mat)
     title = entries.index(idx) if idx in entries else 0
     key = (mat.session_uid,idx,len(entries),mat.spp_target,capacity)
+    if (layer and layer.folder and not layer.folded and layer.get("spp_material_token") and
+            mat.spp_target=="CONTENT" and idx in entries):
+        # Frame the selected folder with its contents, even near the bottom
+        # of a long stack. Manual scrolling continues until selection changes.
+        stop = folders.end(mat.spp_layers,idx)
+        last = next((j for j in range(title+1,len(entries)) if owner(entries[j])>=stop),len(entries))-1
+        return min(last,title+max(0,capacity-1)),key
     if (idx,-1) in entries and len(layer.masks)+2<=capacity:
         # Keep the whole short chain on screen as new steps are added at the top.
         return title+1+len(layer.masks),key

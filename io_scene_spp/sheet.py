@@ -11,8 +11,8 @@ from . import anchors, detail, folders, graph, modes, stack_tools, surface, patt
 
 WHITE = (1.,1.,1.,1.)
 BLENDS = tuple(k for k,*_ in graph.MODES + modes.EXTRA) + ("WHITEOUT","RNM","INVERSE")
-KINDS = ("LAYER","MASK","ADJUST","LIGHT","TILE","CORRECT","INVERT","ALPHA")
-TILES = ("color","rough","height","normal","ao")
+KINDS = ("LAYER","MASK","ADJUST","LIGHT","TILE","CORRECT","INVERT","ALPHA","PRINT")
+TILES = ("color","rough","height","normal","ao","ink")
 CHANNELS = {k:(flag,default) for k,_,flag,default,*_ in graph.CHANNEL_INFO}
 MAX_PASSES = 640
 
@@ -70,6 +70,12 @@ def tile(layer, key):
         base = (layer.rough, layer.finish_spread, 0.)
     elif key == "ao":
         base = (layer.ao, layer.finish_ao, 0.)
+    from . import finishes
+    if key=="color" and layer.finish in finishes.PRINTS:
+        tile = Pass("TILE",(image,),params=((a*density,b*density,u+.5,v+.5),
+            (cos(angle),sin(angle),TILES.index("ink"),0.)))
+        return Pass("PRINT",(tile,),params=((*base,layer.finish_mix),(*layer.print_a,0.),
+                                            (*layer.print_b,0.),extra))
     return Pass("TILE",(image,),params=(
         (a*density,b*density,u+.5,v+.5),
         (cos(angle),sin(angle),TILES.index(key),layer.finish_normal_mix),

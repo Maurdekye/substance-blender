@@ -3,6 +3,7 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/mat_layers_test.py
 .\test.ps1 -Script tests/smart_recipe_test.py
 .\test.ps1 -Script tests/color_link_test.py
 .\test.ps1 -Script tests/reconstruction_test.py
@@ -199,3 +200,11 @@ This compares layer order, labels, visibility, masks, embedded images and 256 px
 `tests/smart_recipe_import_test.py` takes project folders as arguments. It deduplicates by file content, applies the same generated mask on every assigned set, edits Levels and paints a stripe over a generated input. It writes a temporary project, reloads every edited set and compares mask pixels. The test also unpacks supported original procedural masks and checks the backup. Original files are hashed before and after.
 
 For the disposable window test use `tests/smart_recipe_gui.py` with `--smart_recipe-test` and the same isolated launch procedure as the other event tests. It exercises shelf filtering, a live pattern control, replacement, undo and UV application.
+
+## Layered materials
+
+Run `tests/mat_layers_test.py` with optional folders of local .spsm files. It checks original synthetic groups in both record encodings, the starter shelf, duplicate detection, failed insertion, independent masks, editable colors and reopening the .blend after removing the fixtures. The optional library check applies each local preset, measures nonuniform masks and counts different shelf previews.
+
+Run `tests/mat_layers_import_test.py` with folders of .spp copies. Each distinct project receives a five-row synthetic material on every texture set. The test changes the color, per-channel opacity, generated mask opacity and painted pixels. It writes a new .spp, reads the serialized folder structure, reimports the result and checks names, depth, color, opacity and two masks per set. It also verifies the original files by digest.
+
+Use `tests/mat_layers_gui.py` with `--mat_layers-test` in the same disposable graphical setup as the other simulated window tests. It covers click, cancellation, undo and redo, moving to another texture set, painting a folder through a black mask and dropping on UVs. `tests/preview_gui.py` compares the two new four-color prints against Cycles after dye edits.

@@ -53,6 +53,9 @@ def section(layout, ctx, name):
     elif name == "FILTER":
         layout.prop(wm, "spp_finish_search", text="", icon="VIEWZOOM")
         list_property(layout,wm,"spp_finish_category")
+        layout.separator()
+        layout.prop(wm,"spp_material_full")
+        layout.operator("import_scene.painter_brushes",text="Import .spsm or .sppr",icon="FILE_FOLDER")
     elif name == "MAPS":
         if mat:
             layout.prop(mat,"spp_size")

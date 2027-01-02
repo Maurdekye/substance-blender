@@ -54,7 +54,7 @@ def resolve(ctx, tab, *, xy=None, slot=-1, row=-1, part="CONTENT", masked=False,
     if row >= 0 and not 0 <= row < len(mat.spp_layers):
         raise ValueError("That layer is no longer available")
     if effect>=0:
-        if tab=="SURFACE":
+        if tab in {"SURFACE","SMART_SURFACE"}:
             raise ValueError("Drop materials on the parent layer")
         row = mat.spp_index if row<0 else row
         part = "EFFECT"
@@ -62,7 +62,12 @@ def resolve(ctx, tab, *, xy=None, slot=-1, row=-1, part="CONTENT", masked=False,
     if part=="EFFECT" and not (layer and layer.mask and 0<=effect<len(layer.masks)):
         raise ValueError("Choose a visible mask effect")
     label = mat.spp_set or mat.name
-    if tab == "SURFACE":
+    if tab=="SMART_SURFACE":
+        mode = "MASKED" if masked else "PAINT" if ctx.window_manager.spp_finish_mode=="PAINT" else "FILL"
+        part = "CONTENT"
+        label = ("Paint folder" if mode!="FILL" else "Add folder")+(
+            " above "+layer.name if row>=0 else " • "+label)
+    elif tab == "SURFACE":
         mode = "REPLACE" if row >= 0 else ctx.window_manager.spp_finish_mode
         if masked:
             mode = "MASKED"
@@ -198,6 +203,11 @@ def apply_mask(ctx,dest,key):
 
 
 def apply(ctx, dest, tab, key, width=.15, depth=.4, angle=0.):
+    if tab=="SMART_SURFACE":
+        from . import mat_apply
+        mat_apply.apply(ctx,key,dest.mode,dest=dest)
+        finish(ctx)
+        return
     if tab=="MASK":
         return apply_mask(ctx,dest,key)
     source = studio.material(ctx)

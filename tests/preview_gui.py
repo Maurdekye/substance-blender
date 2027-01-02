@@ -130,7 +130,18 @@ def exercise():
     layer.finish_scale = (1.5,.83)
     layer.finish_density = 2.2
     check(view,mat,keys,"rotated tile",.006)
-    print("PASS GUI combined preview against Cycles, masks, blends, tiling and normals",flush=True)
+    for name in ("DIGITAL","WOODLAND"):
+        with workspace.override(ctx,area):
+            assert bpy.ops.spp.finish(kind=name)=={"FINISHED"}
+        layer = graph.selected(mat)
+        check(view,mat,["color"],name,.005)
+        before = compose(view,mat,"color")
+        layer.print_a = (.02,.74,.94)
+        layer.print_b = (.38,.06,.09)
+        layer.finish_mix = .83
+        check(view,mat,["color"],name+" editable dyes",.005)
+        assert np.abs(compose(view,mat,"color")-before).mean()>.02
+    print("PASS GUI combined preview against Cycles, masks, blends, tiling, normals and print colors",flush=True)
 
 
 def run():

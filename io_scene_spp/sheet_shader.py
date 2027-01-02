@@ -177,6 +177,7 @@ vec3 tiledValue() {
     vec3 tile = level.x == level.y ? textureLod(lowerMap,fract(point),level.x).rgb :
                                     textureGrad(lowerMap,fract(point),dx,dy).rgb;
     int band = int(p1.z);
+    if (band==T_INK) return tile;
     if (band==T_COLOR) return mix(p2.rgb,p3.rgb,clamp(tile.b*p2.a,0.0,1.0))*(1.0+p3.w*(2.0*tile.r-1.0));
     if (band==T_HEIGHT) return vec3(p2.x+p2.y*(2.0*tile.r-1.0));
     if (band==T_ROUGH) return vec3(clamp(p2.x+p2.y*(tile.g-0.5),0.0,1.0));
@@ -216,6 +217,11 @@ void main() {
         vec3 value = lo.rgb*(0.74+0.31*dot(n,p0.xyz))+p0.w;
         value *= mix(vec3(1.0),texture(layerMask,coord(4)).rgb,p1.y);
         result = mix(lo.rgb,value*p1.x,amount);
+    } else if (kind==K_PRINT) {
+        float t = clamp(3.0*lo.b,0.0,3.0);
+        vec3 dye = t<1.0 ? mix(p0.rgb,p1.rgb,t) : (t<2.0 ? mix(p1.rgb,p2.rgb,t-1.0) :
+                                                        mix(p2.rgb,p3.rgb,t-2.0));
+        result = mix(p0.rgb,dye,p0.a)*(1.0+p3.w*(2.0*lo.r-1.0));
     } else if (kind==K_TILE) {
         result = tiledValue();
     } else if (kind==K_CORRECT) {

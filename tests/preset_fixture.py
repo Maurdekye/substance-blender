@@ -95,3 +95,55 @@ def mask_preset(path,kind="mg_mask_editor",values=None,version=1):
     with path.open("xb") as f:
         Builder(f,None).write_tree({"preset_3.bin" if version else "preset.bin":New(w.output)})
     return path
+
+
+def smart_material(path,name="Copper jacket",version=1,group_mask=False,accent=(.87,.27,.04),
+                   finish=False,pattern=False,kind="ratio_clouds_1"):
+    """A nested group, three fills and editable masks. Entirely synthetic."""
+    reader = EditableDocument(pack("<III",0x1b7c2fdd,version,0)+(bytes(8) if version else bytes([18])))
+    reader.version = version
+
+    def obj(name,**data):
+        reader.declare(name,[(key,k) for key,(k,_) in data.items()])
+        return dict(_class=name,**{key:v for key,(_,v) in data.items()})
+
+    def uniform(flag,value):
+        rgb = value if isinstance(value,tuple) else (value,)*3
+        return obj("DataSourceUniform",channelTypes=(12,flag),color=(3,rgb))
+
+    def proc(name,flag,**settings):
+        tweaks = [obj("DataTweak",identifier=(16,k),value=(1,v)) for k,v in settings.items()]
+        graph = obj("DataProcedural",urlToSbsRes=(16,"resource://local/"+name),tweaks=(19,tweaks))
+        return obj("DataSourceProcedural",channelTypes=(12,flag),procedural=(18,graph))
+
+    def fill(*sources):
+        action = obj("DataActionFill",projection=(9,0),channelTypes=(12,8388607),sources=(19,sources))
+        return obj("DataStackActions",items=(19,[action]))
+
+    def layer(label,stack,mask=None,modes=None):
+        return obj("DataLayerColor",label=(16,label),enabled=(10,True),maskEnabled=(10,True),
+                   actions=(18,stack),maskActions=(18,mask),perChannelBlending=(19,modes or []))
+
+    def folder(label,*children,mask=None):
+        sub = obj("DataStackLayers",items=(19,children))
+        return obj("DataLayerGroup",label=(16,label),subStack=(18,sub),maskActions=(18,mask))
+
+    flags = 1+128+8192+2
+    base = fill(proc("fabric_generator",flags,roughness=.68)) if finish else fill(
+        uniform(1,(.05,.11,.16)),uniform(128,.63),uniform(8192,.12))
+    mix = obj("DataBlending",channelTypes=(12,1),blendingMode=(9,25),opacity=(1,.74))
+    detail = layer("Raised band",fill(uniform(1,accent),uniform(2,.07),uniform(128,.38)),
+                   fill(proc(kind,0,balance=.56,contrast=.31)),[mix])
+    trim = layer("Edge",fill(proc("grunge_scratches",2)) if pattern else fill(uniform(8192,.88)),
+                 fill(proc("ratio_bnw_spots_1",0,balance=.58)))
+    patch = folder("Trim",detail,trim)
+    group = folder(name,layer("Fabric",base),patch,
+                    mask=fill(proc("ratio_perlin_noise",0,balance=.6)) if group_mask else None)
+    doc = obj("DataLayersPreset",layerGroup=(18,group))
+    w = Writer(reader)
+    w.value(18,doc,0)
+    if version:
+        pack_into("<I",w.output,16,len(w.seen))
+    with path.open("xb") as f:
+        Builder(f,None).write_tree({"preset_1.bin" if version else "preset.bin":New(w.output)})
+    return path

@@ -195,9 +195,9 @@ def image_row(step,ink,src,side,mesh,name):
     return dict(image=image,use_alpha=step["alpha"])
 
 
-def prepare(obj,slot,mat,layer,data,planes,replace,created):
+def prepare(obj,slot,mat,layer,data,planes,replace,created,*,mesh=None,side=None):
     """Prepare all images before editing the target material or changing selection."""
-    side = size_for(layer,mat)
+    side = size_for(layer,mat) if side is None else side
     if not 1<=side<=mask_file.MAX_SIDE:
         raise ValueError("Choose a mask up to 4096 px")
     rows = data["rows"]
@@ -205,8 +205,7 @@ def prepare(obj,slot,mat,layer,data,planes,replace,created):
     n = sum(step["type"] in {"paint","pattern"} for step in rows)
     if (n+int(fresh and rows[0]["type"]=="solid"))*side*side>mask_file.MAX_RAW:
         raise ValueError("This mask would create over 128 million pixels. Try a lower resolution")
-    mesh = None
-    if any(s["type"]=="pattern" and mask_tools.needs_mesh(s["recipe"]) for s in rows):
+    if mesh is None and any(s["type"]=="pattern" and mask_tools.needs_mesh(s["recipe"]) for s in rows):
         mesh = target(obj,slot)
     prefix = (layer.name if layer else data["name"])+" • "
     steps = []

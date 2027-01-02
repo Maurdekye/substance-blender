@@ -1,4 +1,4 @@
-"""Local .sppr brush assets. No preset, library link or executable is bundled."""
+"""Local .sppr and .spsm assets. No preset, library link or executable is bundled."""
 import base64
 from collections import Counter
 import json
@@ -146,9 +146,9 @@ def create(spec,side,key):
 
 
 def load(paths,side,materials=None):
-    from . import material_preset
+    from . import material_preset, mat_recipe, mat_ui
     if not paths or len(paths)>MAX_FILES:
-        raise ValueError(f"Choose 1–{MAX_FILES} brush files")
+        raise ValueError(f"Choose 1–{MAX_FILES} preset files")
     if side not in (128,256,512,1024):
         raise ValueError("Unknown brush resolution")
     known = {b["spp_preset_id"]:b for b in bpy.data.brushes
@@ -158,9 +158,19 @@ def load(paths,side,materials=None):
              and b.mask_texture.image}
     found,issues = [],Counter()
     stored = {m["spp_fill_id"]:m for m in material_preset.assets()}
-    added = 0
+    folders = {m["spp_material_id"]:m for m in mat_ui.assets()}
+    added = tips = 0
     for path in paths:
         try:
+            if Path(path).suffix.lower()==".spsm":
+                if materials is None:
+                    raise ValueError("Smart material")
+                rows,raw,token = mat_recipe.read(path)
+                if token not in folders:
+                    folders[token] = mat_ui.create(rows,raw,token)
+                    added += 1
+                materials.append(folders[token])
+                continue
             spec = preset_read.read(path,side)
             if isinstance(spec,material_preset.Fill):
                 if materials is None:
@@ -172,9 +182,10 @@ def load(paths,side,materials=None):
                 continue
             key = f"{spec.token}-{side}"
             if key not in known:
-                if (added+1)*side*side>PIXEL_BUDGET:
+                if (tips+1)*side*side>PIXEL_BUDGET:
                     raise ValueError("Import remaining files in another batch or choose smaller tips")
                 known[key] = create(spec,side,key)
+                tips += 1
                 added += 1
             found.append(known[key])
         except PROBLEMS as exc:
@@ -209,11 +220,11 @@ def show(context,first):
 
 class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
     bl_idname = "import_scene.painter_brushes"
-    bl_label = "Import Painter Tool Presets"
-    bl_description = "Add local .sppr files to Brushes or Materials. Generated effects are approximations"
+    bl_label = "Import Brushes and Smart Materials"
+    bl_description = "Add local .sppr and .spsm files to Brushes or Materials. Generated effects are approximations"
     bl_options = {"UNDO"}
     filename_ext = ".sppr"
-    filter_glob: StringProperty(default="*.sppr",options={"HIDDEN"})
+    filter_glob: StringProperty(default="*.sppr;*.spsm",options={"HIDDEN"})
     files: CollectionProperty(type=bpy.types.OperatorFileListElement,options={"HIDDEN","SKIP_SAVE"})
     directory: StringProperty(subtype="DIR_PATH",options={"HIDDEN","SKIP_SAVE"})
     side: EnumProperty(name="Maximum tip size",default="256",
@@ -226,7 +237,7 @@ class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
         layout.prop(self,"side")
         layout.prop(self,"activate")
         layout.label(text="Saved inside this .blend",icon="PACKAGE")
-        layout.label(text="Fill presets appear under Materials",icon="MATERIAL")
+        layout.label(text="Smart materials add editable folders",icon="MATERIAL")
         layout.label(text="Procedural effects are approximate",icon="INFO")
 
     def invoke(self,context,event):
@@ -253,6 +264,9 @@ class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
             parts.append(f"{count-added} already on shelf")
         if materials:
             parts.append(f"{len(materials)} on Materials")
+        n = sum("spp_material_recipe" in m for m in materials)
+        if n:
+            parts.append(f"{n} smart • approximate")
         if issues:
             parts.append(f"{sum(issues.values())} skipped")
             parts.extend(f"{k} ({n})" for k,n in issues.most_common(3))
@@ -264,7 +278,9 @@ class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
         else:
             from . import deck, interaction
             context.window_manager.spp_finish_search = ""
-            context.window_manager.spp_finish_category = "LOCAL"
+            context.window_manager.spp_finish_category = "SMART" if n==len(materials) else "LOCAL"
+            if n and context.window_manager.spp_finish_mode=="REPLACE":
+                context.window_manager.spp_finish_mode = "FILL"
             if context.screen and context.window:
                 state = interaction.state(context)
                 state["tab"] = "SURFACE"
@@ -286,9 +302,9 @@ class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
 
 class SPP_FH_preset(bpy.types.FileHandler):
     bl_idname = "SPP_FH_preset"
-    bl_label = "Painter Brushes"
+    bl_label = "Painter Brushes and Materials"
     bl_import_operator = "import_scene.painter_brushes"
-    bl_file_extensions = ".sppr"
+    bl_file_extensions = ".sppr;.spsm"
 
     @classmethod
     def poll_drop(cls,context):

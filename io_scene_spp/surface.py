@@ -95,6 +95,8 @@ def set_finish(layer, kind, info=None, tiles=None):
     layer.finish_detail = True
     layer.finish_tile, layer.finish_normal = tiles or (image(kind), image(kind, True))
     layer.finish_tint = params.get("accent", finishes.linear(spec.accent))
+    if kind in finishes.PRINTS:
+        layer.print_a,layer.print_b = params.get("dyes") or list(map(finishes.linear,finishes.PRINTS[kind]))
     layer.finish_scale = params.get("scale", (1., 1.))
     layer.finish_density = spec.scale
     layer.finish_offset = params.get("offset", (0., 0.))
@@ -186,7 +188,15 @@ def shader(layer, p, x, add, link):
     if "color" in keys:
         threads = transform("accent", 2, 670, True)
         base = node("MixRGB", "colors", -90, 655)
-        link(threads.outputs[0], base.inputs[0])
+        if layer.finish in finishes.PRINTS:
+            ramp = node("ValToRGB","dyes",-340,910)
+            ramp.color_ramp.interpolation = "LINEAR"
+            for idx in (1,2):
+                ramp.color_ramp.elements.new(idx/3.)
+            link(rgb.outputs[2],ramp.inputs[0])
+            link(ramp.outputs[0],base.inputs[2])
+        else:
+            link(threads.outputs[0], base.inputs[0])
         contrast = transform("variation", 0, 420, False)
         tint = node("MixRGB", "color", 145, 620)
         tint.blend_type = "MULTIPLY"
@@ -237,7 +247,13 @@ def update(nodes, p, layer):
     if p+"colors" in nodes:
         colors = nodes[p+"colors"]
         colors.inputs[1].default_value = graph.as_rgba(layer.color)
-        colors.inputs[2].default_value = graph.as_rgba(layer.finish_tint)
+        if p+"dyes" in nodes:
+            ink = (layer.color,layer.print_a,layer.print_b,layer.finish_tint)
+            for stop,value in zip(nodes[p+"dyes"].color_ramp.elements,ink):
+                stop.color = graph.as_rgba(value)
+            colors.inputs[0].default_value = layer.finish_mix
+        else:
+            colors.inputs[2].default_value = graph.as_rgba(layer.finish_tint)
         adjust("accent", layer.finish_mix, 0.)
         adjust("variation", 2 * layer.finish_variation, 1 - layer.finish_variation)
     if p+"normal" in nodes:
@@ -303,6 +319,8 @@ def freeze(context, mat, key):
 
 
 def apply_finish(key,mode):
+    if key.startswith("smart:"):
+        return bpy.ops.spp.smart_material("EXEC_DEFAULT",True,asset=key,mode=mode)
     if key.startswith("fill:"):
         return bpy.ops.spp.finish("EXEC_DEFAULT",True,asset=key,mode=mode)
     return bpy.ops.spp.finish("EXEC_DEFAULT",True,kind=key,mode=mode)
@@ -395,9 +413,13 @@ def shelf(layout, context):
     matches = [(k, v) for k, v in finishes.FINISHES.items()
                if (search in (k + " " + v.category + " " + v.label).lower() if search else
                    wm.spp_finish_category in {"ALL", v.category})]
-    from . import material_preset
-    local = material_preset.entries(search,wm.spp_finish_category,"Apply")
-    box.operator("import_scene.painter_brushes",text="Import tool presets (.sppr)",icon="FILE_FOLDER")
+    from . import material_preset, mat_ui
+    smart = mat_ui.entries(search,wm.spp_finish_category,wm.spp_finish_mode,None)
+    local = smart+material_preset.entries(search,wm.spp_finish_category,"Apply")
+    box.operator("import_scene.painter_brushes",text="Import .spsm or .sppr",icon="FILE_FOLDER")
+    if smart:
+        box.prop(wm,"spp_material_full")
+        box.label(text="Ctrl to paint a folder mask",icon="FILE_FOLDER")
     if not matches and not local:
         box.label(text="No matching materials", icon="INFO")
         return
@@ -410,6 +432,10 @@ def shelf(layout, context):
             swatch = cell.row()
             swatch.alignment = "CENTER"
             swatch.template_icon(icon_value=icon, scale=3.25)
+        if kind.startswith("smart:"):
+            op = cell.operator("spp.smart_material",text=label,icon="FILE_FOLDER")
+            op.asset,op.mode = kind,wm.spp_finish_mode
+            continue
         op = cell.operator("spp.finish",text=label)
         op.mode = wm.spp_finish_mode
         if kind.startswith("fill:"):
@@ -436,6 +462,9 @@ def controls(layout, layer):
         row.prop(layer, "finish_offset", index=i, text="Offset " + axis)
     if generated(layer, "color"):
         row = col.row(align=True)
+        if layer.finish in finishes.PRINTS:
+            for key in ("color","print_a","print_b"):
+                row.prop(layer,key,text="")
         row.prop(layer, "finish_tint", text="")
         row.prop(layer, "finish_mix", slider=True)
         col.prop(layer, "finish_variation", slider=True)

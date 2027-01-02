@@ -1,5 +1,6 @@
 """Small preview chips for the layer stack. Never fetch a huge image during draw."""
 import base64
+from functools import lru_cache
 import numpy as np
 import bpy
 from bpy.utils import previews
@@ -19,12 +20,13 @@ def register():
 
 def unregister():
     global _icons
+    _combined.cache_clear()
     if _icons is not None:
         previews.remove(_icons)
         _icons = None
 
 
-def sample(rgba, height=False):
+def sample(rgba, height=False, mask=None):
     """Box-sample a bounded grid, including alpha on a checkerboard."""
     h, w = rgba.shape[:2]
     n = SIDE * 4
@@ -34,6 +36,11 @@ def sample(rgba, height=False):
     if height:
         grid[:, :, :3] = .5 * grid[:, :, :3] + .5
     np.clip(grid, 0, 1, out=grid)
+    if mask is not None and grid[:,:,3].min()<1.:
+        # Preserve the contribution of a transparent brush dab separately.
+        alpha = grid[:,:,3]
+        values = np.stack((grid[:,:,:3]@np.array([.2126,.7152,.0722],np.float32)*alpha,alpha),axis=2)
+        mask.append(np.rint(values.reshape(SIDE,4,SIDE,4,2).mean(axis=(1,3))*255).astype("u1").tobytes())
     grid[:, :, :3] *= grid[:, :, 3:4]
     out = grid.reshape(SIDE, 4, SIDE, 4, 4).mean(axis=(1, 3))
     out[:, :, :3] += (1 - out[:, :, 3:4]) * _checker[:, :, None]
@@ -48,7 +55,12 @@ def record(image, pixels):
                 del image[key]
         height = (image.is_float and image.colorspace_settings.name == "Non-Color" and
                   np.min(pixels[::64, ::64, 0]) < 0)
-        image[_store] = base64.b64encode(sample(pixels, height)).decode("ascii")
+        mask = [] if not height and image.colorspace_settings.name=="Non-Color" else None
+        image[_store] = base64.b64encode(sample(pixels, height, mask)).decode("ascii")
+        if mask:
+            image["_spp_chip_alpha"] = base64.b64encode(mask[0]).decode("ascii")
+        elif "_spp_chip_alpha" in image:
+            del image["_spp_chip_alpha"]
 
 
 def refresh(image):
@@ -93,7 +105,10 @@ def material_chip(kind):
     from .finishes import preview
     name = "material:" + kind
     if name not in _icons:
-        if kind.startswith("fill:"):
+        if kind.startswith("smart:"):
+            from . import mat_ui
+            a = mat_ui.preview(kind,96)
+        elif kind.startswith("fill:"):
             from .material_preset import preview as local_preview
             a = local_preview(kind,96)
         else:
@@ -184,3 +199,90 @@ def graphic(name,uid):
         except ValueError:
             pass
     return np.zeros((SHELF,SHELF,4),"f")
+
+
+
+def _tile(image,alpha=False):
+    from .drawkit import raw_chip
+    if alpha and image:
+        value = image.get("_spp_chip_alpha")
+        if isinstance(value,str) and len(value)<720:
+            data = base64.b64decode(value,validate=True)
+            if len(data)==SIDE*SIDE*2:
+                return data
+    entry = raw_chip(image)
+    if not entry:
+        raise ValueError("Missing preview")
+    return entry[1]
+
+
+def _read(data):
+    if len(data)==SIDE*SIDE*2:
+        values = np.frombuffer(data,"u1").reshape(SIDE,SIDE,2).astype("f")/255.
+        a = values[:,:,1]
+        return values[:,:,0]/np.maximum(a,1.e-7),a
+    rgb = np.frombuffer(data,"u1").reshape(SIDE,SIDE,4)
+    return rgb[:,:,:3]@np.array([.2126,.7152,.0722],"f")/255.,1.
+
+
+@lru_cache(maxsize=256)
+def _combined(base,steps,invert):
+    """Approximate the composite from tiny snapshots. Never cache a Blender object."""
+    from . import modes
+    a,_ = _read(base)
+    for op,opacity,flip,payload in steps:
+        if isinstance(payload,tuple):
+            black,white,gamma,low,high = payload
+            x = np.clip((a-black)/max(1.e-5,white-black),0.,1.)
+            b = low+(high-low)*x**(1./gamma)
+        elif isinstance(payload,bytes):
+            b,weight = _read(payload)
+            opacity = opacity*weight
+        else:
+            b = np.full_like(a,payload)
+        if flip:
+            b = 1.-b
+        a = np.clip(a+opacity*(modes.values(op,a,b)-a),0.,1.)
+    pixels = np.empty((SIDE,SIDE,4),"u1")
+    pixels[:,:,:3] = np.rint((1-a if invert else a)*255.)[:,:,None]
+    pixels[:,:,3] = 255
+    return pixels.tobytes()
+
+
+def mask_summary(layer,parents=frozenset(),known=None):
+    """A stack can have an all-black base even when its active mask is detailed."""
+    if not layer.mask or layer.as_pointer() in parents or len(parents)>16 or len(layer.masks)>128:
+        return None
+    if known is None:
+        known = {}
+    uid = layer.as_pointer()
+    if uid in known:
+        return known[uid]
+    if len(known)>64:
+        return None
+    try:
+        base = _tile(layer.mask)
+        steps = []
+        for item in layer.masks:
+            if not item.visible or not item.opacity:
+                continue
+            if item.live:
+                payload = (item.black,item.white,item.gamma,item.floor,item.ceiling)
+            elif item.solid:
+                payload = item.value
+            elif item.anchor:
+                from . import anchors
+                src = anchors.resolve(layer.id_data,item.anchor)[1]
+                linked = mask_summary(src,parents|{uid},known)
+                if not linked:
+                    return None
+                payload = linked[1]
+            elif item.image:
+                payload = _tile(item.image,item.use_alpha)
+            else:
+                continue
+            steps.append((item.blend,item.opacity,item.invert,payload))
+        known[uid] = ("thumb",_combined(base,tuple(steps),layer.invert))
+        return known[uid]
+    except (ValueError,KeyError,ReferenceError,TypeError):
+        return None

@@ -92,6 +92,8 @@ The 3D picker uses viewport-visible meshes. Isolating a garment keeps hidden mes
 
 ## Try a material
 
+Choose **Materials → Smart**. Click **Faded indigo** for denim with separate thread, seam wear and dye. Drag it onto a layer to insert the folder above that layer. Hold **Ctrl** to start with a black mask and brush the material onto part of the garment. Click **Smart** again for all materials. The [smart materials guide](smart-materials.md) explains `.spsm` import and limitations.
+
 On the bottom shelf, click **Materials** and choose **Fill** to cover the set, **Brush** to paint the material, or **Replace** to keep the selected fill’s mask. Click the material card. Adjust the layer below the stack or click **More**. Experiment with the tile count and angle before painting individual channels. A channel that you bake for painting keeps its own image. Later changes to the pattern affect the other generated channels.
 
 ## Brush, stencil or decal

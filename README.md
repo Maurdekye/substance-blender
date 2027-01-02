@@ -2,13 +2,13 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.27.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
+**Experimental v0.28.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
 
-**New in 0.27** · [Import smart masks](docs/smart-masks.md) from local `.spmsk` files or use 32 built-in masks. Search for an effect, drag it onto a layer, adjust individual steps and paint corrections directly on the garment. Imported generators are approximations.
+**New in 0.28** · [Smart materials](docs/smart-materials.md) add a whole folder with editable fills and masks in one click. Start with 18 original presets or import local `.spsm` files. Use **Brush** to paint the material onto part of an avatar.
 
 **Project export** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.27.0/substance-blender-0.27.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.28.0/substance-blender-0.28.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 **Upgrading from 0.18 or earlier?** Save any current edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original project into a new scene to pick up the corrected opacity and folder data. Previously saved scenes retain their packed images.
 
@@ -63,6 +63,7 @@ Only a subset of project encodings has been tested. Try a copy of your project f
 
 - [Painter workspace](docs/workspace.md) covers the interface, shelf and shortcuts.
 - [Shared colors](docs/shared-colors.md) covers live swatches, selecting a source and detaching a single fill.
+- [Smart masks](docs/smart-masks.md) covers generator controls, triplanar mapping and local `.spmsk` files.
 - [Geometry masks](docs/geometry-masks.md) covers part selection, paint-through and linked folder restrictions.
 - [Texture export](docs/output-templates.md) covers **Ctrl Shift E**, local templates and custom channel packs.
 - [Particle brushes](docs/particles.md) covers the 19 effects, surface simulation, controls and imported presets.

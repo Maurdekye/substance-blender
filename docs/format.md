@@ -38,7 +38,7 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.27.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.28.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
@@ -377,3 +377,9 @@ Some .spp mask actions use explicit bitmap references for curvature, position, o
 [Adobe’s blend descriptions](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/blending-modes) describe what artists see. The mapping from stored integers is inferred separately. In a comparison of 13 blend operations across six saved maps, treating layer code 10 as Multiply had the lowest combined absolute error. Individual results varied. Existing records keep their original code on an unchanged save. New Multiply edits still use the earlier observed code 4. The add-on no longer assumes that explicit Linear Burn can use code 10 in a layer-preserving project copy.
 
 For approximate triplanar mapping, explicit generator switches and selected projection records choose three samples from an object-space frame. Axis weights come from the absolute normal components. Sharpness raises those weights before normalization. This uses shared mesh positions across UV cuts. It cannot reproduce all Painter projector transforms or independently edited materials.
+
+## Smart material records
+
+The [reader](../io_scene_spp/mat_recipe.py) expects a complete `DataLayersPreset` with a `DataLayerGroup` root. It walks each substack in reverse storage order and interprets the supported per-channel flags. The local asset retains a validated numerical recipe and display labels. It does not retain the input path or an executable graph. Depth, size, layer count, generated fields and mask step count are bounded. A recipe is validated again before use after reopening a .blend.
+
+On the 121 local test presets, Blender created 684 rows including folders and 342 masks on a test mesh. All 121 shelf previews were distinct, and 315 masks were nonuniform on this particular mesh. The others include inputs that depend on geometry or are missing. These are coverage checks. The procedural textures, color handling, per-channel blending and projections are approximations. Some filters such as spatial sharpening are omitted along with unsupported auxiliary channels and resource references. See [smart materials](smart-materials.md) for editing and export limits.

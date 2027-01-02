@@ -432,6 +432,12 @@ def command(context, action, event, hit):
     elif cmd == "PAGE":
         key, step, limit = args
         data[key] = min(limit,max(0,data.get(key,0)+step))
+    elif cmd=="SMART_SHELF":
+        wm.spp_finish_search = ""
+        wm.spp_finish_category = "ALL" if wm.spp_finish_category=="SMART" else "SMART"
+        if wm.spp_finish_mode=="REPLACE":
+            wm.spp_finish_mode = "FILL"
+        data["shelf_SURFACE"] = 0
     elif cmd == "MODE":
         wm.spp_finish_mode = args[0]
     elif cmd == "POP":
