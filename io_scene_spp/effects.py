@@ -161,13 +161,29 @@ def projected_mask(row,act,src):
         return mask_projection.settings(act,"GRADIENT",invert=v.get("invert",0))
 
 
+def mask_actions(stack,group=None,opacity=1.,mode=0):
+    """Retain the blend of each recorded paint group, including its opacity."""
+    for item in (stack or {}).get("items",[]):
+        if not item.get("enabled",True):
+            continue
+        if item["_class"]=="DataActionGroup":
+            rule=next(iter(item.get("perChannelBlending") or []),{})
+            code=rule.get("blendingMode",0)
+            value=float(np.clip(rule.get("opacity",1),0,1))
+            yield from mask_actions(item["subStack"],item,opacity*value,
+                                    mode if code in (0,1,25) else code)
+        else:
+            yield item,group,opacity,mode
+
+
 def record_mask(row,stack):
     # Interleave paint and effects in file order. Keep stroke records once,
     # also usable by the independent Recover marks operator.
     commands=[]
     boundaries=[]
     plan=[]
-    for act in replay.actions(stack):
+    previous=None
+    for act,group,opacity,group_mode in mask_actions(stack):
         cls=act["_class"]
         kind="missing"
         data=None
@@ -176,11 +192,18 @@ def record_mask(row,stack):
             if instruction:
                 commands.extend(instruction)
                 label={"DataActionPaint":"Paint","DataActionEraser":"Eraser","DataActionDecal":"Polygon fill"}[cls]
-                boundaries.append((len(commands),label))
-                if plan and plan[-1][0]=="stroke":
+                # Alpha and blend belong to the completed group. Splitting
+                # overlapping dabs would multiply the opacity a second time.
+                extend=bool(plan and plan[-1][0]=="stroke" and previous is group)
+                if extend and (opacity!=1 or group_mode):
+                    boundaries[-1]=(len(commands),"Paint group")
+                else:
+                    boundaries.append((len(commands),label))
+                if extend:
                     plan[-1][1]=len(commands)
                 else:
-                    plan.append(["stroke",len(commands),1,0])
+                    plan.append(["stroke",len(commands),opacity,group_mode])
+                previous=group
             elif act.get("strokes") or act.get("strokes3D") or act.get("hits"):
                 plan.append(["missing",None,1,0])
             continue
@@ -256,10 +279,10 @@ def render_mask(row,target,size,notes,capture=None,instructions=None):
     if not plan and commands:
         plan=[["stroke",len(commands),1,0]]
     start=0
+    under=None
     applied=False
     for kind,data,opacity,mode in plan:
         original=data.copy() if capture and isinstance(data,dict) else data
-        fragment=None
         if kind=="anchor":
             if (len(target.anchors)+1)*size*size<=32_000_000:
                 target.anchors[data]=base.copy()
@@ -302,16 +325,37 @@ def render_mask(row,target,size,notes,capture=None,instructions=None):
         elif kind=="levels":
             value=remap(base,data)
             notes.append("Levels approximation")
-        elif kind=="stroke":
-            px=replay.replay(target,commands[start:data],size,row.initial,
-                             None if capture else base,row.inputs,stroke_only=bool(capture))
+        elif kind=="under":
+            # Only needed if the artist separates the group's paint actions.
+            under=base.copy()
+            continue
+        elif kind in {"stroke","erase"}:
+            erase=kind=="erase"
+            selected=commands[start:data]
+            if erase:
+                if under is None:
+                    raise ValueError("Missing lower mask for this eraser")
+                selected=[[cmd[0],(1.,1.,1.),*cmd[2:]] for cmd in selected]
+            separate=(erase or bool(capture) or mode not in (0,1,25) or opacity!=1
+                      or any(cmd[1] is None for cmd in selected))
+            px=replay.replay(target,selected,size,row.initial,
+                             None if separate else base,row.inputs,stroke_only=separate)
             start=data
             if px is None:
                 continue
-            value=px[:,:,0].copy()
-            if capture:
-                fragment=px
-                value=base+px[:,:,3]*(value-base)
+            if separate:
+                if erase:
+                    px[:,:,:3]=under[:,:,None]
+                if capture:
+                    capture("stroke",original,px,opacity,mode)
+                if mode not in (0,1,25):
+                    notes.append("Approximate paint group blend")
+                color=modes.values(modes.MASK.get(mode,"MIX"),base,px[:,:,0])
+                base+=np.clip(opacity,0,1)*px[:,:,3]*(color-base)
+                np.clip(base,0,1,out=base)
+                applied=True
+                continue
+            value=px[:,:,0]
         elif kind=="uniform":
             value=data
         elif kind=="image" and data<len(row.inputs) and row.inputs[data].image:
@@ -343,7 +387,7 @@ def render_mask(row,target,size,notes,capture=None,instructions=None):
             notes.append("Mask input omitted")
             continue
         if capture and not (kind=="smart" and separate):
-            capture(kind,original,fragment if fragment is not None else value,opacity,mode)
+            capture(kind,original,value,opacity,mode)
         # Mode numbers are not publicly specified. Use conservative equivalents
         # for common mask combinations and flag them in the layer notes.
         if mode not in (0,1,25):

@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.45.0
+
+- Apply mask paint group opacity once to the complete group. Keep neighboring groups separate. Erasing within a paint effect now reveals the layer below.
+- **Unpack mask** retains group blending. **Separate paint actions** captures the surface revealed by an eraser so it stays visible after separation.
+- Reimport an original .spp to read its recorded paint groups. Numeric blend codes are inferred. See [what was measured](docs/original-layers.md#paint-groups).
+
 ## 0.44.0
 
 - With **Match** on, opening an original layer or mask now uses [Auto](docs/original-layers.md#follow-edits). Saved details fade where an edit changes a channel. Unchanged pixels keep their original appearance.

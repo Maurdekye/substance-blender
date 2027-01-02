@@ -58,7 +58,7 @@ def commands(stack,mask,boundaries=None):
             values={} if mask else inks.fields(a)
             src=next((s for s in a.get("sourceColor",[]) if
                       s["_class"]=="DataSourceUniform" and (s["channelTypes"]==1 or (mask and s["channelTypes"]==0))),None)
-            color=src["color"] if src else None
+            color=src["color"] if src and not erase else None
             if not erase and not src:
                 # Some material brushes expose a constant thread color.
                 for s in a.get("sourceColor",[]):
@@ -379,6 +379,9 @@ def _replay(target,commands,size,initial,under,inputs,stroke_only,data,raster):
         kind,rgb,matrix,mirror,points,width,opacity=command[:7]
         tip=command[7] if len(command)>7 else None
         color=bg.copy()
+        if mask and stroke_only and rgb is None:
+            # Erasing a separate paint effect reveals the preceding mask.
+            color[:]=0
         if rgb is not None:
             linear=np.asarray(rgb) if data else np.clip(np.array(rgb),0,1)
             if not mask and not data:

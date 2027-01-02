@@ -57,11 +57,17 @@ def instructions(row,individual):
         if step[0]!="stroke":
             steps.append(step)
             continue
+        first=i
         while i<len(boundaries) and boundaries[i][0]<=step[1]:
-            end,label=boundaries[i]
-            labels[end]=f"{i+1} • {label}"
-            steps.append(["stroke",end,*step[2:]])
             i+=1
+        # Preserve the background revealed by an eraser. A paint group that
+        # owns one shared blend or opacity already has a single boundary.
+        if any(label=="Eraser" for _,label in boundaries[first:i]):
+            steps.append(["under",None,1,0])
+        for slot in range(first,i):
+            end,label=boundaries[slot]
+            labels[end]=f"{slot+1} • {label}"
+            steps.append(["erase" if label=="Eraser" else "stroke",end,*step[2:]])
         if not i or boundaries[i-1][0]!=step[1]:
             raise ValueError("Invalid paint action boundary")
     return steps,labels
@@ -85,7 +91,7 @@ def unpack(obj,layer,individual=False):
     rows,row=find_source(layer)
     size,height=layer.mask.size
     plan,labels=instructions(row,individual)
-    count=sum(len(data["steps"]) if k=="smart" else 1 for k,data,*_ in plan)
+    count=sum(len(data["steps"]) if k=="smart" else 1 for k,data,*_ in plan if k!="under")
     if count>512 or size!=height or size>4096 or (count+1)*size*size>128_000_000:
         raise ValueError("Too large to unpack. Try a smaller reconstruction size")
     target=replay.Target(obj,recorded=not layer.original_uid)

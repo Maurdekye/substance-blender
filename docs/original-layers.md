@@ -11,6 +11,14 @@ Open a Painter project and look below the live layers in **Layers**. **Original*
 
 You can also click an eye to change visibility or click a name to select the layer. A paintable thumbnail selects its canvas. Fill layers expose their material properties. Select the original folder’s resolution control before the first edit to choose a different working size. Large stacks may open at a smaller size to limit memory use. The reconstruction limit is 500 rows per stack.
 
+## Paint groups
+
+Reimport the .spp to read group settings that older imports skipped. Select a mask and use **Unpack mask** to reveal the paint effects. A group with its own opacity or blend stays together so overlapping strokes only receive that blend once. When you separate ordinary strokes, erasers carry an image of the underlying mask at that point. You can disable each step, or enable **Before unpacking** to restore the previous base.
+
+Adobe [describes how blends combine colors](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/blending-modes). The numeric codes inside .spp files remain inferred. We applied the same Multiply interpretation to saved group code 29 as to projected mask inputs with that code. This kept a white island selection from replacing the thin bands below it.
+
+Across 17 projects and 122 saved channels at 256 px, the mean absolute error before **Match** went from 0.03058 to 0.02898, averaging channels equally over occupied UVs. The largest improvement was one metallic map, from 0.16295 to 0.03565. Three Base Color maps and one height map changed slightly for the worse, by at most 0.0004 on these measurements. The initial matched result stayed within a mean error of 0.000024 per channel. The comparison uses saved maps inside the files. A fresh render inside Painter may differ.
+
 ## What Match does
 
 **Match** starts on when the project includes saved channel images. It takes a snapshot of the reconstructed folder and adds the difference between that snapshot and the saved result to the live preview. The first view stays close to the original while your edits change the reconstructed layers underneath.

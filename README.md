@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` in Blender and paint directly on your avatar. Edit masks, layer materials and place decals in a dedicated workspace. Save your work in a `.blend`. No Painter installation or network connection is required.
 
-[**Portable ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.44.0/substance-blender-0.44.0.zip) · [**Windows x64 ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.44.0/substance-blender-0.44.0-windows-x64.zip) · [Avatar walkthrough](docs/avatars.md) · [Shortcuts](docs/workspace.md)
+[**Portable ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.45.0/substance-blender-0.45.0.zip) · [**Windows x64 ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.45.0/substance-blender-0.45.0-windows-x64.zip) · [Avatar walkthrough](docs/avatars.md) · [Shortcuts](docs/workspace.md)
 
-**Experimental v0.44.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.**
+**Experimental v0.45.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.**
 
 Choose one ZIP. The portable build uses Python. The [faster Windows x64 build](docs/fast-import.md) includes an unsigned library compiled from the C source in this repository.
 
@@ -18,7 +18,7 @@ Choose one ZIP. The portable build uses Python. The [faster Windows x64 build](d
 > [!IMPORTANT]
 > Keep your original project and editable `.blend`. Rebuilt layers can differ from saved maps. **Export ▾ → Painter project (.spp)** creates an [experimental copy](docs/project-copy.md). Local round trips have passed. Opening and rendering the copy in Painter still needs verification.
 
-**New in 0.44** · [Auto](docs/original-layers.md#follow-edits) keeps saved details in untouched areas and fades them where you repaint. Shift-click **Auto** on the rebuilt folder to switch to a fixed match.
+**New in 0.45** · [Original masks](docs/original-layers.md#paint-groups) now respect paint group opacity and common mask blends. Erasing a group can reveal the texture underneath it.
 
 **Upgrading from 0.18 or earlier?** Save your edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original in a new scene to pick up corrected opacity and folder data. Existing scenes retain their packed images.
 
