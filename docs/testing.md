@@ -3,6 +3,8 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/cache_view_test.py
+.\test.ps1 -Script tests/cache_view_import_test.py -Inputs samples
 .\test.ps1 -Script tests/symmetry_test.py
 .\test.ps1 -Script tests/material_sample_test.py
 .\test.ps1 -Script tests/material_ink_test.py
@@ -271,3 +273,6 @@ Run `tests/mirror_test.py` in a factory-startup background process. It compares 
 
 
 `tests/symmetry_test.py` checks plane intersections at edges and vertices, disconnected Polygon Fill groups, rotated and scaled particle strokes, undo-safe identifiers and persistence across a .blend save. Run `tests/symmetry_gui.py` with `--symmetry-test` in the same isolated window setup. It uses real controls, tests four painted quadrants, verifies separate cursor locations and checks the Polygon Fill shortcut context.
+
+
+`tests/cache_view_test.py` compares packed Blender images to an independent calculation for sRGB color, emission and tangent normals. `tests/cache_view_import_test.py` samples the original blocks used by every distinct input, checks the image buffers at the 256-pixel preview cap and checks the original file digests again. These checks exercise the shading calculations documented in [Saved color and normal coverage](format.md#saved-color-and-normal-coverage).

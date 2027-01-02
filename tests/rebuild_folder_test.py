@@ -11,7 +11,7 @@ import io_scene_spp as addon
 from io_scene_spp import graph
 
 addon.register()
-def check_folder():
+for shader in (False,True):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.mesh.primitive_plane_add()
     assert bpy.ops.spp.new_material()=={"FINISHED"}
@@ -20,6 +20,10 @@ def check_folder():
     mat.spp_ready = False
     mat.spp_layers.clear()
     mat.spp_source.clear()
+    if shader:
+        mat["spp_shader_defaults"] = True
+    elif "spp_shader_defaults" in mat:
+        del mat["spp_shader_defaults"]
     for index in range(6):
         overlay = mat.spp_layers.add()
         overlay.name = "Overlay "+str(index)
@@ -45,10 +49,12 @@ def check_folder():
     group = mat.spp_layers[start]
     assert group.folder and group.source=="REBUILD" and group["resolution"]==256
     assert mat.spp_layers[start+50].fill_image==image
-    assert group.get("vector_backdrop")
+    if shader:
+        assert group.get("shader_backdrop") and not group.get("vector_backdrop")
+    else:
+        assert group.get("vector_backdrop")
     for index in range(start):
         assert mat.spp_layers[index]["sentinel"]==index
     assert not any(l.get("vector_backdrop") for l in mat.spp_layers[start+1:])
-check_folder()
 addon.unregister()
 print("PASS safe rebuilt folder and late vector input across 52 new rows")

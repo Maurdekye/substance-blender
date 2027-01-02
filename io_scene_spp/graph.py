@@ -259,7 +259,7 @@ def make_image(name, size, value=None):
     return image
 
 
-def convert(name, flag, data, cap, directx):
+def convert(name, flag, data, cap, directx, *, format_id=None):
     h,w,channels = data.shape
     # lib-sampler.glsl adds the unpainted fraction of the channel's
     # background to premultiplied samples. This is linear, so resolve it
@@ -267,6 +267,17 @@ def convert(name, flag, data, cap, directx):
     background = {8:1.,128:.3,8388608:1.}.get(flag)
     dtype = data.dtype
     step = max(1,(max(w,h)+cap-1)//cap)
+    if format_id is not None and flag in (1,16,4194304):
+        from . import cache_view
+        if w%step or h%step:
+            raise ValueError("Unsupported non-divisible preview dimensions")
+        if flag==4194304:
+            rgba = cache_view.normals(data,step,directx)
+            return packed(name,rgba,floating=dtype!=np.uint8)
+        srgb = format_id==cache_view.SRGB8_ALPHA8
+        rgba = cache_view.color(data,step,srgb=srgb,
+                                background=cache_view.NEUTRAL if flag==1 else 0.)
+        return packed(name,rgba,color=True,floating=not srgb)
     if step>1:
         # Box filtering in bounded row batches to avoid an additional full float copy.
         if h % step or w % step:
@@ -426,6 +437,18 @@ def mode(layer,key):
     return getattr(layer,"blend_"+key)
 
 
+def backdrop(root,key,default):
+    if key=="rough":
+        return .3
+    if key=="color":
+        if root.get("shader_backdrop"):
+            from .cache_view import NEUTRAL
+            return (NEUTRAL,)*3
+        if root.get("vector_backdrop"):
+            return (0.,0.,0.)
+    return default
+
+
 def build(mat):
     """Rebuild the owned mixer only. Source textures and output nodes persist."""
     from . import color_links, detail, lighting, surface
@@ -471,9 +494,8 @@ def build(mat):
                 # controls the comparison against the original cached channels.
                 for k,(key,_,_,default,_) in enumerate(CHANNEL_INFO):
                     base=add("RGB",f"SPP {folder} base {key}",-1550-620*i,2200+k*215)
-                    if key=="color" and mat.spp_layers[folder].get("vector_backdrop"):
-                        default=(0.,0.,0.)
-                    base.outputs[0].default_value=as_rgba(.3 if key=="rough" else default)
+                    value = backdrop(mat.spp_layers[folder],key,default)
+                    base.outputs[0].default_value=as_rgba(value)
                     chain[key]=base.outputs[0]
         layer = mat.spp_layers[i]
         x = -1000-620*i

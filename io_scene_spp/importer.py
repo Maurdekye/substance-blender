@@ -280,11 +280,13 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                     budget+=min(meta["width"],cap)*min(meta["height"],cap)
                     if budget>600_000_000:
                         raise ValueError("Large texture set. Choose a smaller import size.")
-                    tex=graph.convert(name+" • "+CHANNELS[flag],flag,pixels(blob),cap,directx)
+                    tex=graph.convert(name+" • "+CHANNELS[flag],flag,pixels(blob),cap,directx,
+                                      format_id=meta["internalFormat"])
                     textures[flag]=tex
                     count+=1
                 if not textures:
                     missing.append(name)
+                mat["spp_shader_defaults"] = True
                 graph.initialize(mat,textures,source.diffuse)
                 if 1 in textures:
                     mat.spp_size=str(min(4096,max(256,2**(max(textures[1].size).bit_length()-1))))

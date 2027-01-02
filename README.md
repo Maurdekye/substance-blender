@@ -1,39 +1,34 @@
 # Substance Blender
 
-Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
+Open a Substance 3D Painter `.spp` in Blender and paint directly on your avatar. Edit masks, layer materials and place decals in a dedicated workspace. Save your work in a `.blend`. No Painter installation or network connection is required.
 
-**Experimental v0.37.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
+[**Download the add-on ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.38.0/substance-blender-0.38.0.zip) · [Avatar walkthrough](docs/avatars.md) · [Shortcuts](docs/workspace.md)
 
-**New in 0.37** · Press **L** to [mirror a brush, fill or particle stroke](docs/symmetry.md). Right-click the mirror icon for local X, Y and Z, the plane, the mesh intersection and mirrored brush cursors.
-
-[Paint a material](docs/material-brush.md) from **right-click → Material**. Combine color, roughness, metal, height and four other channels in a stroke. Pin up to six combinations in the .blend.
-
-[Pick a material](docs/material-picker.md) with **P**, then click the model or UV view. Use **Shift P** to paint all eight channels together. On a mask, sample a shade of gray.
-
-[Save eligible vector color fills as paths](docs/vector-art.md#save-an-editable-vector-fill) in an experimental .spp. Enable **Vector fills** when saving layers. If you paint on the fill, it travels as an image to preserve your changes.
-
-[Pick colors directly on the model or UV map](docs/color-selection.md). Ctrl-click the mask button, then click a region. **Shift** adds colors and **Ctrl** removes them. Adjust tolerance and hardness later.
-
-[Update a model and retain its source layers](docs/model-edits.md). Restore the recorded placement, adjust the shape, edit UVs or vertex colors and save a linked project copy.
-
-[Create a new .spp from a UV mesh](docs/new-project.md) with Blender materials, folders and masks. **Ctrl-click Save** on a new Painter material to try it. You can also choose your own .spt template.
-
-[Smart materials](docs/smart-materials.md) add a whole folder with editable fills and masks in one click. Start with 18 original presets or import local `.spsm` files. Use **Brush** to paint the material onto part of an avatar.
-
-**Project export** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
-
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.37.0/substance-blender-0.37.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
-
-**Upgrading from 0.18 or earlier?** Save any current edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original project into a new scene to pick up the corrected opacity and folder data. Previously saved scenes retain their packed images.
+**Experimental v0.38.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.**
 
 ## Start with an avatar
 
-1. In Blender, open **Edit → Preferences → Add-ons**. Use the menu at the top right to select **Install from Disk** and choose the release ZIP intact. Enable **Painter Project • Avatar Layers**. The GitHub source archive has a different folder layout.
-2. Choose **File → Import → Substance Painter Project (.spp)**. Select a trusted copy of your project and a maximum map size. The importer reads the file without changing it.
-3. Keep **Open Painter workspace**, **Saved maps** and **Start painting** enabled. A separate workspace opens with the model framed and a transparent paint layer above the saved result. Select a texture set on the right and start painting on the model.
-4. To recolor a detail, Ctrl-drag a material from the shelf onto the model. This adds a new fill with a black mask. Brush with **Reveal** or **Hide**. To inspect the coverage, Alt-click the mask thumbnail.
-5. Use the save icon above the layer stack to save a new `.blend`. The add-on packs edited images before saving. Keep it enabled for layer controls when you reopen the scene.
-6. To make a separate project, choose **Export ▾ → Painter project (.spp)**. Keep **Editable layers** for supported edits or use **Combined appearance** to bake the result.
+1. In Blender, open **Edit → Preferences → Add-ons → menu → Install from Disk**. Choose the downloaded add-on ZIP intact and enable **Painter Project • Avatar Layers**. The GitHub source archive has a different layout.
+2. Choose **File → Import → Substance Painter Project (.spp)**. Select a trusted copy. Keep **Open Painter workspace**, **Saved maps** and **Start painting** enabled.
+3. Pick a texture set on the right. Paint on the transparent layer above the original maps. To recolor a detail, Ctrl-drag a material onto the model. Use **Reveal** or **Hide** on its black mask. Alt-click the mask to inspect it.
+4. Use the save icon above the layers to save a new `.blend`. The add-on packs edited images before saving. Keep it enabled for layer controls when you reopen the scene.
+
+> [!IMPORTANT]
+> Keep your original project and editable `.blend`. Rebuilt layers can differ from saved maps. **Export ▾ → Painter project (.spp)** creates an [experimental copy](docs/project-copy.md). Local round trips have passed. Opening and rendering the copy in Painter still needs verification.
+
+**New in 0.38** · Reimport to see [corrected sparse paint and soft normal edges](docs/format.md#saved-color-and-normal-coverage). Small previews now average sRGB maps in linear light. Existing scenes keep their packed images.
+
+**Upgrading from 0.18 or earlier?** Save your edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original in a new scene to pick up corrected opacity and folder data. Existing scenes retain their packed images.
+
+**Already have a Blender mesh?** Select a mesh, click **Painter** in the top bar, then **Paint selected mesh**. If UVs are missing, choose **Prepare paint UVs** first. This assigns a fresh material to the active slot. The old shader stays on the previous material. Save a copy of the scene first.
+
+**Want to edit an original layer?** Click **Saved maps** in the stack or **Source** below it. Pick a working resolution and choose **Rebuild Original Layers**. Hide the rebuilt folder to compare with the project’s saved result. A 512 px rebuild is a good first check.
+
+## Try it on your model
+
+**Paint both sides.** Press **L** to [mirror a stroke or fill](docs/symmetry.md). Right-click the mirror icon to change axes or guides.
+
+**Match a material.** Press **P** and click the model or UV view to [sample a material](docs/material-picker.md). Use **Shift P** for all eight channels. Right-click and choose [Material](docs/material-brush.md) to select channels and save up to six combinations.
 
 **Test a brush.** Choose **Brushes → Stitch**. Right-click the model and sketch in the test pad. Adjust spacing and size, then click **Save brush**. Choose **Stencils → Paw**. Click the paw name on the canvas, open **Position** and drag the center. Click **Done** and paint through it. Hold **N** to bypass the stencil for a stroke. [Brush and stencil controls](docs/workspace.md#brush-stencil-or-decal)
 
@@ -55,10 +50,6 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 
 **Paint with both views open.** Press **F1** for a split view. **Stack** shows the combined, unlit layer channel while you edit a mask or paint layer. **Target** shows exactly which image the brush changes. Drag a layer name to rearrange it. Drag the mask thumbnail onto another unmasked layer to copy the mask.
 
-**Want to edit an original layer?** Click **Saved maps** in the stack or **Source** below it. Pick a working resolution and choose **Rebuild Original Layers**. Hide the rebuilt folder to compare with the project’s saved result. A 512 px rebuild is a good first check.
-
-**Already have a Blender mesh?** Select a mesh, click **Painter** in the top bar, then **Paint selected mesh**. If UVs are missing, choose **Prepare paint UVs** first. This assigns a fresh material to the active slot. The old shader stays on the previous material. Save a copy of the scene first.
-
 The [workspace guide](docs/workspace.md) covers the shelf, 3D and UV views, layer controls, shortcuts and masks. Use **Painter → Classic controls** to open the earlier native panel layout. The **3D Viewport → N → Painter** sidebar is available in ordinary Blender workspaces.
 
 ## What can I edit?
@@ -75,6 +66,8 @@ Only a subset of project encodings has been tested. Try a copy of your project f
 
 ## Guides
 
+- [Save a project copy](docs/project-copy.md) covers editable layers, baking and limitations.
+- [Save vector fills](docs/vector-art.md#save-an-editable-vector-fill) covers experimental path export.
 - [Painter workspace](docs/workspace.md) covers the interface, shelf and shortcuts.
 - [Shared colors](docs/shared-colors.md) covers live swatches, selecting a source and detaching a single fill.
 - [Smart masks](docs/smart-masks.md) covers generator controls, triplanar mapping and local `.spmsk` files.

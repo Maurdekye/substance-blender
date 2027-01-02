@@ -306,14 +306,17 @@ def build_rows(self,context,rows,spare="",batch=False):
         root.source="OTHER" if spare else "REBUILD"
         root.visible=not spare
         root["resolution"]=size
+        shader_backdrop=bool(not spare and mat.get("spp_shader_defaults"))
+        if shader_backdrop:
+            root["shader_backdrop"]=True
         root.note=("Unassigned source • Check UVs" if spare else "Hide to compare with the saved composite")
         partial=0
         for i,row in enumerate(rows):
             wm.progress_update(i)
             layer=convert_row(mat,target,row,size)
-            if not spare and row.get("saved_kind")=="vector" and layer.fill_image and layer.use_color:
-                # A sole vector input on an empty channel composites over
-                # transparent black in the observed stored RGB map.
+            if (not spare and not shader_backdrop and row.get("saved_kind")=="vector"
+                    and layer.fill_image and layer.use_color):
+                # Pre-0.38 imports stored raw RGB on black.
                 # Adding a row can move the entire Blender collection.
                 mat.spp_layers[previous]["vector_backdrop"]=True
             layer.original_index=i

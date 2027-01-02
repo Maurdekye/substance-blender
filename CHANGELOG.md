@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.38.0
+
+- Account for [partial coverage in saved Base Color and normal maps](docs/format.md#saved-color-and-normal-coverage). A gap between white particle marks now shows the neutral background. Partly covered normals fade toward the flat normal.
+- Downsample saved sRGB color and emission in linear light. Use the same background for rebuilt folders in Cycles, the 2D preview and the material picker.
+- Only fresh imports get the new defaults. Open an original .spp again in a separate scene to compare. Keep the .blend containing your edits.
+
 ## 0.37.0
 
 - [Mirror across one or more local axes](docs/symmetry.md) in the Painter workspace. **L** turns the selected axes off and back on. The last combination stays with the mesh.
