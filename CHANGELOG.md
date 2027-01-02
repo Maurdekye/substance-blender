@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.42.0
+
+- Open layers with long brush strokes faster. The portable version reuses pixel coordinates, maps camera hits in batches and skips projection for plain UV strokes. It keeps pressure changes, spacing, symmetry and gaps in stroke order.
+- The optional [Windows x64 build](docs/fast-import.md) also draws stored dabs in small CPU batches. A new test compares recovered pixels before matching to the saved maps.
+- Brush recovery still interprets the recorded settings. A match between the two builds checks for regressions within Blender. The original Painter engine can render differently.
+
 ## 0.41.0
 
 - Avoid building a second temporary set of nodes when opening original layers with saved detail. **Shift-click Match** to opt into a [faster GPU snapshot](docs/original-layers.md#open-faster). Standard matching still uses Cycles.

@@ -52,7 +52,56 @@ def projects(folders):
                 yield item.resolve()
 
 
+def paired_strokes(fast,stats):
+    """Compare the raw RGBA arrays before matching to any saved texture."""
+    from io_scene_spp import rebuild, replay, ui
+    from unittest.mock import patch
+    obj = bpy.context.active_object
+    digest = fast.DIGEST
+    assert digest
+    original = replay.replay
+    targets = {}
+
+    def paired(target,*args,**kwargs):
+        idx = stats["calls"]
+        stats["calls"] += 1
+        if target not in targets:
+            # Matching geometry and an independent UV, projection and raster cache.
+            targets[target] = replay.Target(obj,recorded=True)
+        results = [None,None]
+        for accelerated in ((0,1) if idx%2 else (1,0)):
+            other = target if accelerated else targets[target]
+            with patch.object(fast,"DIGEST",digest if accelerated else ""):
+                start = thread_time()
+                results[accelerated] = original(other,*args,**kwargs)
+                stats["cpu"][accelerated] += thread_time()-start
+        a,b = results
+        if a is None or b is None:
+            assert a is b,("Different hit counts",idx)
+        else:
+            assert a.shape==b.shape and np.isfinite(a).all() and np.array_equal(a,b),idx
+            stats["images"] += 1
+            stats["values"] += a.size
+        return b
+
+    for slot,mat,existing in rebuild.sets_on_object(obj):
+        assert not existing
+        obj.active_material_index = slot
+        mat.spp_rebuild_size = "512"
+        row = next((i for i,r in enumerate(mat.spp_source) if r.masked),0)
+        masked = mat.spp_source[row].masked
+        targets.clear()
+        with patch.object(replay,"replay",paired):
+            assert bpy.ops.spp.open_original(index=row,part="MASK" if masked else "CONTENT",
+                                             preview=masked)=={"FINISHED"}
+        if bpy.context.mode=="PAINT_TEXTURE":
+            ui.end_paint(bpy.context)
+        stats["stacks"] += 1
+    print("Strokes",stats,flush=True)
+
+
 def compare(folders,addon,fast):
+    stats = dict(calls=0,images=0,values=0,stacks=0,cpu=[0.,0.])
     cpu,wall = [0.,0.],[0.,0.]
     count = total = 0
     digest = fast.DIGEST
@@ -76,11 +125,14 @@ def compare(folders,addon,fast):
                     total += len(state[2])
                 else:
                     assert state==baseline, ("Different pixel data or mesh counts",count)
+            fast.DIGEST = digest
+            paired_strokes(fast,stats)
     finally:
         fast.DIGEST = digest
         addon.unregister()
     if folders and not count:
         raise ValueError("No .spp copies in the supplied folders")
+    print("PASS paired strokes",stats)
     print("PASS paired imports",count,"projects",total,"images")
     print("Seconds, portable then Windows. Main thread",cpu,"elapsed",wall)
 
@@ -97,6 +149,7 @@ with TemporaryDirectory(dir=root/"work",prefix="windows-check-") as folder:
     assert Path(addon.__file__).is_relative_to(folder)
     assert fast.DIGEST and fast.read(b"\x40ABCD",4)==b"ABCD"
     runpy.run_path(str(root/"tests"/"fast_cache_test.py"),run_name="__main__")
+    runpy.run_path(str(root/"tests"/"fast_strokes_test.py"),run_name="__main__")
     if args[1:]:
         compare(args[1:],addon,fast)
     assert not fast._FAILED

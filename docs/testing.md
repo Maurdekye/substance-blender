@@ -1,12 +1,13 @@
 # Develop and test
 
-Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. See [Windows x64 builds](fast-import.md) to compile the optional library and time both import paths. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
+Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. See [Windows x64 builds](fast-import.md) to compile the optional library and compare both import paths and raw stroke buffers. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
 .\test.ps1 -Script tests/native_batch_test.py
 .\test.ps1 -Script tests/source_open_test.py
 .\test.ps1 -Script tests/source_open_import_test.py -Inputs samples
 .\test.ps1 -Script tests/fast_cache_test.py
+.\test.ps1 -Script tests/fast_strokes_test.py
 .\test.ps1 -Script tests/cache_view_test.py
 .\test.ps1 -Script tests/cache_view_import_test.py -Inputs samples
 .\test.ps1 -Script tests/symmetry_test.py

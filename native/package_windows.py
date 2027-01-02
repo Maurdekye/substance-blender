@@ -32,6 +32,8 @@ def inspect_binary(binary):
         raise ValueError("Use the x64 Native Tools shell")
     if b"spp_lz4_block_v1\0" not in binary:
         raise ValueError("Missing decompression entry point")
+    if b"spp_dabs_v1\0" not in binary:
+        raise ValueError("Missing stroke sampler entry point")
     if b".pdb" in binary.lower():
         raise ValueError("Debug information in DLL")
 
@@ -66,7 +68,8 @@ def compile_reader(folder):
     for key in ("CL","_CL_","LINK","_LINK_"):
         env.pop(key,None)
     cmd = ["cl.exe","/nologo","/O2","/W4","/WX","/GS","/guard:cf","/MT",
-           "/Brepro","/LD","/TC",str(Path(__file__).with_name("spp_lz4.c").resolve()),
+           "/Brepro","/LD","/fp:precise","/TC",str(Path(__file__).with_name("spp_lz4.c").resolve()),
+           str(Path(__file__).with_name("spp_strokes.c").resolve()),
            "/link","/Brepro","/DYNAMICBASE","/HIGHENTROPYVA","/NXCOMPAT","/CETCOMPAT",
            "/OUT:spp_lz4.dll"]
     subprocess.run(cmd,check=True,cwd=folder,env=env)

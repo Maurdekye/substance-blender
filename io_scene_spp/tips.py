@@ -1,4 +1,5 @@
 """Brush instructions observed in Painter projects and a standalone tip sampler."""
+from functools import lru_cache
 import json
 import math
 import numpy as np
@@ -111,18 +112,26 @@ def shape(x,y,tip,image=None,step=0):
     return t if kind=="CONE" else t*t*(3-2*t)
 
 
+@lru_cache(maxsize=8)
+def _coordinates(size):
+    # Share an immutable row of pixel indices across every dab of a stroke.
+    a = np.arange(size,dtype=np.float64)
+    a.flags.writeable = False
+    return a
+
+
 def stamp(out,center,radius,tip,ink,opacity,angle,image):
     """Interpolate premultiplied paint, or the three equal components of a mask."""
     size=len(out)
-    x,y=center*size-.5
+    x,y=center[0]*size-.5,center[1]*size-.5
     r=min(max(radius*size,.7),size*.5)
     extent=r*1.415 if tip["kind"] in {"BITMAP","BOX"} else r
     x0,x1=max(0,int(x-extent)),min(size,int(x+extent)+2)
     y0,y1=max(0,int(y-extent)),min(size,int(y+extent)+2)
     if x0>=x1 or y0>=y1 or opacity<=0:
         return
-    yy,xx=np.ogrid[y0:y1,x0:x1]
-    u,v=(xx-x)/r,(yy-y)/r
+    axis=_coordinates(size)
+    u,v=(axis[None,x0:x1]-x)/r,(axis[y0:y1,None]-y)/r
     if angle:
         c,s=math.cos(angle),math.sin(angle)
         u,v=c*u+s*v,c*v-s*u
@@ -131,39 +140,61 @@ def stamp(out,center,radius,tip,ink,opacity,angle,image):
     region+=(a*opacity)[:,:,None]*(ink-region)
 
 
-def line(out,samples,width,ink,opacity,tip,image):
-    """Emit dabs along successive ray hits. Never bridge a gap across UV islands."""
-    last=None
-    spacing=min(5,max(.01,tip["spacing"]))
-    size=len(out)
-    hits=0
-    carry=0.
-    for idx,pt,scale,p in samples:
+def dabs(samples,size,width,opacity,tip):
+    """Interpolate position, pressure and spacing without bridging UV gaps."""
+    spacing = float(tip["spacing"])
+    scale_min = float(tip["scale"])
+    flow_min = float(tip["flow"])
+    base = float(tip["angle"])
+    half = float(width)*.5
+    opacity = float(opacity)
+    if not all(map(math.isfinite,(scale_min,flow_min,base,half,opacity,spacing,tip["hard"],*tip["axes"]))):
+        raise ValueError("Non-finite brush setting")
+    spacing = min(5.,max(.01,spacing))
+    minimum = .7/size
+    last = False
+    for _,pt,scale,p in samples:
         if pt is None:
-            last=None
+            last = False
             continue
-        radius=max(.7/size,scale*width*.5*(tip["scale"]+(1-tip["scale"])*p))
-        amount=min(1,max(0,opacity*(tip["flow"]+(1-tip["flow"])*p)))
-        step=max(.7/size,spacing*2*radius)
-        if last is not None:
-            delta=pt-last
-            dist=math.hypot(*delta)
-            if dist>max(radius,old_r)*6:
-                last=None
-        if last is None:
-            stamp(out,pt,radius,tip,ink,amount,tip["angle"],image)
-            carry=step
-            hits+=1
+        x,y = float(pt[0]),float(pt[1])
+        p = float(p)
+        radius = float(scale)*half*(scale_min+(1.-scale_min)*p)
+        if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(radius):
+            last = False
+            continue
+        radius = max(minimum,radius)
+        amount = min(1.,max(0.,opacity*(flow_min+(1.-flow_min)*p)))
+        step = max(minimum,spacing*2*radius)
+        if last:
+            dx,dy = x-old_x,y-old_y
+            dist = math.hypot(dx,dy)
+            if not math.isfinite(dist) or dist>max(radius,old_r)*6:
+                last = False
+        if not last:
+            yield x,y,radius,amount,base
+            carry = step
         elif dist>1e-12:
-            theta=tip["angle"]+(math.atan2(delta[1],delta[0]) if tip["follow"] else 0.)
-            carry=min(carry,step)
+            theta = base+(math.atan2(dy,dx) if tip["follow"] else 0.)
+            carry = min(carry,step)
             while carry<=dist:
-                t=carry/dist
-                r=old_r+(radius-old_r)*t
-                flow=old_flow+(amount-old_flow)*t
-                stamp(out,last+t*delta,r,tip,ink,flow,theta,image)
-                hits+=1
-                carry+=max(.7/size,2*spacing*r)
-            carry-=dist
-        last,old_r,old_flow=pt,radius,amount
-    return hits
+                t = carry/dist
+                r = old_r+(radius-old_r)*t
+                flow = old_flow+(amount-old_flow)*t
+                yield old_x+t*dx,old_y+t*dy,r,flow,theta
+                carry += max(minimum,2*spacing*r)
+            carry -= dist
+        last = True
+        old_x,old_y,old_r,old_flow = x,y,radius,amount
+
+
+def line(out,samples,width,ink,opacity,tip,image,*,raster=None):
+    """Emit dabs along successive ray hits, always preserving overlap order."""
+    stream = dabs(samples,len(out),width,opacity,tip)
+    if raster is not None and len(out)<=8192 and (image is None or max(image.shape)<=8192):
+        return raster(out,stream,tip,ink,image)
+    count = 0
+    for x,y,r,flow,theta in stream:
+        stamp(out,(x,y),r,tip,ink,flow,theta,image)
+        count += 1
+    return count

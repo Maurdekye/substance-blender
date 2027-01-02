@@ -194,23 +194,31 @@ class Target:
                 else:
                     yield None,None,0.,1.
 
+    @staticmethod
+    def rays(points,matrix,mirror):
+        """Unproject once with the stored camera and optional symmetry plane."""
+        m = np.array(matrix).reshape(4,4)
+        if mirror:
+            m = m@np.array(mirror).reshape(4,4)
+        clip = np.ones((len(points),4))
+        clip[:,:2] = np.asarray(points)*2-1
+        far = clip@m
+        clip[:,2] = -1
+        near = clip@m
+        if np.any(abs(near[:,3])<1e-12) or np.any(abs(far[:,3])<1e-12):
+            return (),()
+        origins = near[:,:3]/near[:,3:]
+        directions = far[:,:3]/far[:,3:]-origins
+        if not np.isfinite(origins).all() or not np.isfinite(directions).all():
+            return (),()
+        return origins,directions
+
     def hits(self,points,matrix,mirror,tip=None):
         """Yield triangle, interpolated UV and local texel scale."""
         screen=matrix is not None
         tree=self.bvh(screen)
         if screen:
-            m=np.array(matrix).reshape(4,4)
-            if mirror:
-                m=m@np.array(mirror).reshape(4,4)
-            clip=np.ones((len(points),4))
-            clip[:,:2]=np.asarray(points)*2-1
-            far=clip@m
-            clip[:,2]=-1
-            near=clip@m
-            if np.any(abs(near[:,3])<1e-12) or np.any(abs(far[:,3])<1e-12):
-                return
-            origins=near[:,:3]/near[:,3:]
-            directions=far[:,:3]/far[:,3:]-origins
+            origins,directions=self.rays(points,matrix,mirror)
         else:
             origins=np.column_stack((points,np.ones(len(points))))
             directions=np.broadcast_to([0,0,-1],origins.shape)
@@ -232,6 +240,44 @@ class Target:
                 yield idx,pt,self.scale[idx],value
             else:
                 yield idx,origin[:2],.15,value
+
+    def brush_hits(self,points,matrix,mirror,tip):
+        """Map brush samples in batches. Plain UV strokes already carry UVs."""
+        pressure = tip.get("pressure")
+        if matrix is None:
+            if mirror:
+                yield from self.mirror_uv(self.hits(points,None,mirror,tip),mirror)
+            else:
+                for k,point in enumerate(points):
+                    yield None,point,.15,pressure[k] if pressure else 1.
+            return
+        if len(points)<8:
+            yield from self.hits(points,matrix,mirror,tip)
+            return
+        tree = self.bvh(True)
+        if self.basis is None:
+            self.prepare_mapping()
+        origins,directions = self.rays(points,matrix,mirror)
+        for start in range(0,len(origins),4096):
+            end = min(start+4096,len(origins))
+            faces = np.empty(end-start,np.intp)
+            coords = np.zeros((end-start,3),np.float64)
+            for i,(origin,direction) in enumerate(zip(origins[start:end].tolist(),directions[start:end].tolist())):
+                p,_,idx,_ = tree.ray_cast(Vector(origin),Vector(direction))
+                faces[i] = -1 if idx is None else idx
+                if idx is not None:
+                    coords[i] = p[:]
+            # Missing points temporarily index the last triangle. They are
+            # emitted as breaks below, before any coordinate is used.
+            delta = coords-self.co[faces,0]
+            uv = self.uv[faces,0]+(self.basis[faces]@delta[:,:,None])[:,:,0]
+            scales = self.scale[faces]
+            for i,idx in enumerate(faces):
+                value = pressure[start+i] if pressure else 1.
+                if idx<0:
+                    yield None,None,0.,value
+                else:
+                    yield int(idx),uv[i],scales[i],value
 
     def mirror_uv(self,samples,mirror):
         """A UV view still records symmetry in 3D. Cross the model before returning to UVs."""
@@ -323,6 +369,12 @@ def draw_round(out,point,radius,color,opacity):
 
 def replay(target,commands,size,initial=None,under=None,inputs=(),stroke_only=False,data=False):
     """Recover painted marks as editable pixels. Legacy records use circles. Supports one symmetry copy."""
+    from . import fast_strokes
+    with fast_strokes.engine() as raster:
+        return _replay(target,commands,size,initial,under,inputs,stroke_only,data,raster)
+
+
+def _replay(target,commands,size,initial,under,inputs,stroke_only,data,raster):
     mask=initial is not None
     bg=np.array([initial]*3+[1] if mask else [0,0,0,0],dtype=np.float32)
     out=np.empty((size,size,4),np.float32)
@@ -350,10 +402,9 @@ def replay(target,commands,size,initial=None,under=None,inputs=(),stroke_only=Fa
             filled=set()
             if tip and kind<0:
                 samples=(target.path_hits(points,symmetric,width,size,tip) if kind==-2 else
-                         target.hits(points,matrix,symmetric,tip))
-                if symmetric and matrix is None:
-                    samples=target.mirror_uv(samples,symmetric)
-                hits+=tips.line(out,samples,width,color,opacity,tip,tips.bitmap(tip,inputs,cache))
+                         target.brush_hits(points,matrix,symmetric,tip))
+                hits+=tips.line(out,samples,width,color,opacity,tip,tips.bitmap(tip,inputs,cache),
+                                raster=raster)
                 styled=True
                 continue
             samples=(target.path_hits(points,symmetric,width,size) if kind==-2 else

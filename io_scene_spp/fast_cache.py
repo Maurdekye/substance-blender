@@ -1,4 +1,4 @@
-"""Optional accelerator for large Painter texture blocks on Windows x64."""
+"""Optional accelerator for Painter textures and strokes on Windows x64."""
 from hashlib import sha256
 from pathlib import Path
 import struct
@@ -9,15 +9,13 @@ NAME = "spp_lz4.dll"
 _FAILED = False
 
 
-def read(source,size):
+def library():
+    """Load one checked build, or request the portable path."""
     global _FAILED
     if not DIGEST or _FAILED or sys.platform!="win32" or struct.calcsize("P")!=8:
         return None
-    if type(size) is not int or not 0<size<=512*1024*1024:
-        raise ValueError("Unexpected texture size")
     try:
         import ctypes as c
-        import _ctypes
         filename = Path(__file__).resolve().parent/"native"/NAME
         if not filename.is_file() or filename.stat().st_size>2*1024*1024:
             _FAILED = True
@@ -25,11 +23,27 @@ def read(source,size):
         if sha256(filename.read_bytes()).hexdigest()!=DIGEST:
             _FAILED = True
             return None
-        module = c.CDLL(str(filename),winmode=0x800)  # dependency search restricted to System32
+        return c.CDLL(str(filename),winmode=0x800)  # dependency search restricted to System32
     except (OSError,ImportError):
         _FAILED = True
         return None
+
+
+def release(module):
+    # Keep the add-on replaceable during the same Blender session.
+    import _ctypes
+    _ctypes.FreeLibrary(module._handle)
+
+
+def read(source,size):
+    global _FAILED
+    module = library()
+    if module is None:
+        return None
     try:
+        import ctypes as c
+        if type(size) is not int or not 0<size<=512*1024*1024:
+            raise ValueError("Unexpected texture size")
         unpack = getattr(module,"spp_lz4_block_v1",None)
         if unpack is None:
             _FAILED = True
@@ -46,5 +60,4 @@ def read(source,size):
             raise ValueError("Invalid compressed texture")
         return dest
     finally:
-        # Keep the add-on replaceable during the same Blender session.
-        _ctypes.FreeLibrary(module._handle)
+        release(module)

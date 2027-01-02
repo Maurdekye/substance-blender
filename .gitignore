@@ -12,6 +12,7 @@
 /native/*
 !/native/package_windows.py
 !/native/spp_lz4.c
+!/native/spp_strokes.c
 __pycache__/
 *.spp
 *.blend*
