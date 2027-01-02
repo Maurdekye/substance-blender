@@ -16,7 +16,7 @@ For larger projects, try a 512 px rebuild first. The import dialog offers 256, 5
 
 ## Save or export
 
-Click **Save** for the working scene and its packed paint images in a `.blend`. **Ctrl-click Save** for a new .spp. On an imported material this saves a [project copy](project-copy.md). On a new stack this [captures your Blender model](new-project.md). Review the summary in the file browser. Press **Esc** to return to the same canvas. **Export** or **Ctrl Shift E** opens [texture export](output-templates.md). Preview filenames, choose an output template and check for missing inputs. You can do this without leaving Texture Paint. For changed geometry choose **Export ▾ → New project from model (.spp)**. This starts a fresh document. The project copy option keeps the original model and requires the original file. Painter application compatibility remains unverified.
+Click **Save** for the working scene and its packed paint images in a `.blend`. **Ctrl-click Save** for a new .spp. On an imported material this saves a [project copy](project-copy.md). On a new stack this [captures your Blender model](new-project.md). Review the summary in the file browser. Press **Esc** to return to the same canvas. **Export** or **Ctrl Shift E** opens [texture export](output-templates.md). Preview filenames, choose an output template and check for missing inputs. You can do this without leaving Texture Paint. For shape changes, choose **Model → Current shape** in the [project copy dialog](model-edits.md). For a different topology choose **Export ▾ → New project from model (.spp)** to start a fresh document. Painter application compatibility remains unverified.
 
 ## Find the right control
 
@@ -236,7 +236,7 @@ Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled
 | Ctrl + left drag | Horizontal flow using Blender strength, vertical tip angle where supported |
 | Shift-click | Draw a line from the previous click with a brush. In Polygon Fill’s Box mode, reverse the fill. |
 | Ctrl + Shift-click | Constrain the line to 45° increments |
-| L / D | Mirror along X / stabilize strokes |
+| L / D | Mirror 3D paint across the active mesh’s local X origin / stabilize strokes |
 | U / I / Y | Edit or use the quick mask / invert / clear |
 | Hold S + left, middle or right drag | Rotate, move or scale the screen stencil. Shift snaps a turn in 90° steps. |
 | Hold N | Ignore the screen stencil until release in the dedicated workspace |

@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.30.0
+
+- Fix **L** and the X mirror button for 3D Texture Paint in Blender 5.1 and 5.3. The mirror controls now switch the mesh axes used by the native brush.
+- Restore the recorded center and scale on import. Read embedded vertex color sets as Blender point color attributes.
+- [Update a linked mesh](docs/model-edits.md) inside a new project copy. Choose the current shape or include edited UVs and colors. The original mesh remains the default.
+- Retain source layer records, part names and material identities when updating geometry. Reject changed topology, duplicate parts and UV seams that need new vertices. Use a fresh project for a different topology.
+
 ## 0.29.0
 
 - [Create an experimental .spp](docs/new-project.md) from selected Blender meshes. A local .spt template is optional. Export the current pose, viewport modifiers, UV maps, colors, normals, material slots and layer stacks.

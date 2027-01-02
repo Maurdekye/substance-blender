@@ -218,3 +218,14 @@ The synthetic model uses a mirrored, rotated mesh, a second mesh with subdivisio
 Run `tests/fresh_import_test.py` on folders of private .spp copies. For every distinct file it imports the model, adds a fixed masked fill to each used set, writes a new project independent of the source, checks normalized positions and corner UVs, reopens, changes the name and opacity, exports again and verifies those changes. It checks that each original digest stays the same.
 
 Use `tests/fresh_gui.py` with `--fresh-test` in the isolated window setup described in [Format notes](format.md). The test opens the chooser from Export and Ctrl-click Save, checks the non-overwriting suggestion and returns to the active brush after cancellation. These checks establish local interoperability. Opening the new projects in native Painter still needs a separate test.
+
+
+## Linked mesh tests
+
+Run `tests/model_test.py` to exercise shape keys, original placement, working UV maps, rejected topology and saving a changed pose and layer name after reopening the .blend. Use `tests/model_gui.py` with `--model-test` in the disposable graphical setup. The test uses a synthetic model, Ctrl-clicks Save from Texture Paint, chooses a surface update and submits Blender’s file selector.
+
+`tests/model_import_test.py` takes private folders of .spp copies. It checks an untouched save, applies the same deformation, UV and point color edits to each model, compares all retained dataset checksums, then reopens in separate parts with polygon recovery and performs a second unchanged save. Both unchanged copies must be byte-identical to their inputs.
+
+## Mirror check
+
+Run `tests/mirror_test.py` in a factory-startup background process. It compares the alpha of a 3D paint stroke with the same stroke reflected along X, Y and both axes, then checks the original one-sided result again. The button state alone cannot establish that painting was mirrored. The isolated graphical test `tests/mirror_gui.py` uses `--mirror-test` and simulated pointer events.

@@ -279,7 +279,13 @@ def command(context, action):
     settings = context.tool_settings.image_paint
     brush = settings.brush
     if action == "MIRROR":
-        settings.use_symmetry_x = not settings.use_symmetry_x
+        # Blender's 3D Texture Paint reads mesh flags. The paint settings
+        # flag alone only reaches the add-on's polygon and particle tools.
+        mesh = context.active_object.data
+        if not mesh.is_editable:
+            raise ValueError("Make the mesh editable before changing symmetry")
+        mesh.use_mirror_x = not mesh.use_mirror_x
+        settings.use_symmetry_x = mesh.use_mirror_x
         if s:=region_tool.active(context):
             s.clear()
             deck.refresh(context)

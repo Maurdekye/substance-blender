@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from .archive import open_project
 from .document import Document
-from .scene import scene
+from .scene import normalization, scene
 from .textures import cache_sets, channel_flag, CHANNELS, pixels
 
 
@@ -18,6 +18,8 @@ class Project:
     version: int
     indexed: bool = False
     fingerprint: str = ""
+    model_hash: str = ""
+    placement: object = None
 
     def data(self, material, channel):
         return pixels(self.archive.dataset(self.cache[material.uid][channel]))
@@ -81,7 +83,12 @@ def load(archive):
     if "paint" not in root:
         raise ValueError("HDF5 file does not contain a Painter project")
     paint = archive.group(root["paint"])
-    surfaces,materials = scene(archive.dataset(paint["scene.assbin"]))
+    model = archive.dataset(paint["scene.assbin"])
+    surfaces,materials = scene(model)
+    try:
+        placement = normalization(model)
+    except ValueError:
+        placement = None
     reader = Document(archive.dataset(paint["document.bin"], 128*1024*1024))
     doc = reader.parse()
     sets = {m["sceneMaterialUID"]:m for m in doc["materials"]}
@@ -89,4 +96,5 @@ def load(archive):
         raise ValueError("Embedded material does not match a texture set")
     indexed = reader.indexed_channels()
     return Project(archive,surfaces,materials,sets,cache_sets(archive,root,indexed),
-                   doc["normalMapSyscoord"], reader.version, indexed, sha256(reader.data).hexdigest())
+                   doc["normalMapSyscoord"], reader.version, indexed, sha256(reader.data).hexdigest(),
+                   sha256(model).hexdigest(),placement)

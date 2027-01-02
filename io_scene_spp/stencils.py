@@ -110,8 +110,10 @@ class SPP_OT_clip(bpy.types.Operator):
 def paint_ui(layout,context,mat):
     settings=context.tool_settings.image_paint
     row=layout.row(align=True)
-    for axis in "xyz":
-        row.prop(settings,"use_symmetry_"+axis,text="Mirror "+axis.upper(),toggle=True)
+    mesh=context.active_object.data
+    row.operator("spp.tool",text="Mirror X",depress=mesh.use_mirror_x).action="MIRROR"
+    for axis in "yz":
+        row.prop(mesh,"use_mirror_"+axis,text="Mirror "+axis.upper(),toggle=True)
     if context.scene.spp_clip.active and not context.scene.spp_clip.quick:
         layout.label(text="Stencil clipping is on",icon="MOD_MASK")
         layout.operator("spp.clip_strokes",text="Restore prior stencil").mode="OFF"

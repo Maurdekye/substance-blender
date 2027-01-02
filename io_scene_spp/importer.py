@@ -4,7 +4,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from . import graph, replay, library, effects, mesh_maps, tips, sets, inks, topology
+from . import graph, replay, library, effects, mesh_maps, tips, sets, inks, topology, model_binding
 from .project import load, open_project, walk, describe, direct_actions
 from .textures import CHANNELS, header, pixels
 
@@ -43,6 +43,7 @@ def geometry_data(title, parts, materials, report, polygons=False):
     if mesh.uv_layers:
         mesh.uv_layers.active_index = 0
         mesh.uv_layers[0].active_render = True
+    model_binding.color_attributes(mesh,parts)
     if mesh.validate(verbose=False):
         raise ValueError("Embedded mesh failed validation")
     if materials and all(p.normals is not None for p in parts):
@@ -201,7 +202,7 @@ def extra_inputs(archive,mat,caches,cap,budget,report):
     return budget
 
 
-def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=True, polygons=False):
+def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=True, polygons=False, restore=False):
     with open_project(path) as archive:
         project = load(archive)
         dest = destinations(context,project,target)
@@ -284,7 +285,9 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                         report.write(f"\nUnassigned set {spare.name} incomplete. {str(exc)[:130]}")
             bitmaps.finish()
             if target in {"NEW","PARTS"}:
+                model_binding.begin(report,project,restore)
                 if target=="PARTS":
+                    original = {id(s):i for i,s in enumerate(project.surfaces)}
                     by_name={}
                     for part in project.surfaces:
                         by_name.setdefault(part.name or title,[]).append(part)
@@ -294,9 +297,12 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                         remap={value:i for i,value in enumerate(used)}
                         for p in parts:
                             p.material=remap[p.material]
-                        objects.append(new_mesh(context,name,parts,[created[i] for i in used],report,polygons))
+                        obj = new_mesh(context,name,parts,[created[i] for i in used],report,polygons)
+                        model_binding.attach(report,project,obj,[original[id(p)] for p in parts])
+                        objects.append(obj)
                 else:
                     objects=[new_mesh(context,title,project.surfaces,created,report,polygons)]
+                    model_binding.attach(report,project,objects[0],list(range(len(project.surfaces))))
                 obj=max(objects,key=lambda item:len(item.data.polygons))
                 for old in context.selected_objects:
                     old.select_set(False)

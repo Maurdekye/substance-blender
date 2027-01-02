@@ -10,7 +10,7 @@ from bpy_extras.io_utils import ExportHelper
 from .archive import open_project
 from .spp_bridge import CombinedRequired, export_set, remember
 from .spp_save import ProjectCopy
-from . import spp_plan
+from . import model_binding, model_write, spp_plan
 
 
 def active(context):
@@ -33,7 +33,7 @@ def next_path(path):
     return result
 
 
-def export(context,mat,source,output,all_sets,combined,size,bake_edits=False):
+def export(context,mat,source,output,all_sets,combined,size,bake_edits=False,mesh_mode="ORIGINAL"):
     if not available(mat):
         raise ValueError("Import the original .spp with this add-on version before exporting")
     if output.exists() or output.resolve()==source.resolve():
@@ -49,6 +49,8 @@ def export(context,mat,source,output,all_sets,combined,size,bake_edits=False):
     try:
         with open_project(source) as archive:
             copy = ProjectCopy(archive,source_id)
+            if mesh_mode!="ORIGINAL":
+                model_write.update(context,copy,mat.spp_report,mesh_mode)
             totals = [0,0,0,0,0]
             for i,item in enumerate(materials):
                 wm.progress_update(i+1)
@@ -82,6 +84,12 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
         ("COMBINED","Combined appearance","Bake the current material into a fill and keep the originals in a hidden folder"),
         ("EDITED","Bake edited layers","Bake unsupported blends against current lower layers. Keep replaced single-tile sources hidden")],
         default="LAYERS")
+    mesh_mode: EnumProperty(name="Model",items=[
+        ("ORIGINAL","Original mesh","Keep the embedded scene byte for byte"),
+        ("POSITIONS","Current shape","Update point positions from the current pose and modifiers. Keep original UVs"),
+        ("SURFACE","Shape, UVs and colors","Also include edits to the original UV maps and vertex colors"),
+        ("ACTIVE","Use active UV map","Also replace the first stored map with the current working UVs")],
+        default="ORIGINAL",options={"SKIP_SAVE"})
     all_sets: BoolProperty(name="All imported texture sets",default=True,
         description="Include edits on other materials linked to this import, including separate objects")
     size: EnumProperty(name="Bake size",items=[
@@ -99,6 +107,7 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
     def invoke(self,context,event):
         mat = active(context)
         source = Path(mat.spp_report["spp_file"])
+        self._bound = bool(mat.spp_report.get(model_binding.MODEL))
         self._plans = (spp_plan.check([mat]),spp_plan.check(spp_plan.materials(mat,True)))
         if not self.source:
             self.source = str(source)
@@ -111,6 +120,11 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
         box = self.layout
         box.label(text="Save a new copy",icon="DUPLICATE")
         box.prop(self,"mode",text="")
+        if getattr(self,"_bound",False):
+            box.prop(self,"mesh_mode")
+            if self.mesh_mode!="ORIGINAL":
+                box.label(text="Same topology • all model parts",icon="MESH_DATA")
+                box.label(text="Check baked maps and projection")
         box.prop(self,"all_sets")
         box.prop(self,"size")
         plans = getattr(self,"_plans",None)
@@ -130,7 +144,7 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
         source = Path(bpy.path.abspath(self.source or mat.spp_report["spp_file"]))
         try:
             changed,stats = export(context,mat,source,path,self.all_sets,
-                                   self.mode=="COMBINED",self.size,self.mode=="EDITED")
+                                   self.mode=="COMBINED",self.size,self.mode=="EDITED",self.mesh_mode)
             added,modified,maps,held,baked = stats
         except (ValueError,KeyError,TypeError,RuntimeError,OverflowError,struct.error,
                 IndexError,MemoryError,OSError) as exc:
@@ -140,6 +154,8 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
             return {"CANCELLED"}
         note = (f"{added} added • {modified} edited • {maps} saved maps"
                 if changed else "Unchanged project copy")
+        if changed and self.mesh_mode!="ORIGINAL" and not (added or modified or maps):
+            note = "Updated model"
         if held:
             note += " • 1 hidden original" if held==1 else f" • {held} hidden originals"
         if baked:

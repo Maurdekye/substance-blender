@@ -158,6 +158,7 @@ class ProjectCopy:
         self.views.finish()
         doc = self.reader.write(self.doc)
         changed = (isinstance(self.tree["paint"]["document.bin"],New) or
+                   isinstance(self.tree["paint"].get("scene.assbin"),New) or
                    doc!=self.reader.data or self.assets.urls or self.views.entries is not None)
         if changed:
             if len(doc)>128*1024*1024:
@@ -168,7 +169,8 @@ class ProjectCopy:
                     raise ValueError("Duplicate project ID. Use the combined appearance option for duplicated source layers")
                 ids.add(uid)
             old = self.tree["paint"]["document.bin"]
-            self.tree["paint"]["document.bin"] = New(doc,old.chunked)
+            if isinstance(old,New) or doc!=self.reader.data:
+                self.tree["paint"]["document.bin"] = New(doc,old.chunked)
 
         def write(stream):
             if changed:
@@ -203,7 +205,7 @@ class ProjectCopy:
             if isinstance(scene,New):
                 from .project import load
                 project = load(result)
-                if {m.uid for m in project.materials}!=self.sets.keys():
+                if {m.uid for m in project.materials}!=getattr(self,"model_uids",self.sets.keys()):
                     raise ValueError("Model and texture set IDs differ after writing")
 
         save_copy(source,path,write,verify)

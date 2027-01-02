@@ -2,7 +2,7 @@
 
 **Experimental. Keep your original and an editable .blend.** The add-on can save a new `.spp` from an imported project. The output has been reopened in the add-on and checked with an independent HDF5 reader. Opening, editing and rendering those copies in the Painter application still need verification.
 
-For a plain Blender mesh or changed geometry, see [Create a project from a model](new-project.md). That command creates a fresh document.
+To include [model edits](model-edits.md) with the same topology, choose a **Model** option in the file browser. For a plain Blender mesh or a different topology, see [Create a project from a model](new-project.md). That command creates a fresh document.
 
 ## Make a copy
 
@@ -30,7 +30,7 @@ The **Bake size** controls saved previews, generated layer inputs and the combin
 ## What stays editable
 
 - Simple [shared colors](shared-colors.md) can use anchors and references. Keep the solid source below its linked fills. A new source with a color adjustment stores the resulting color. A supported original perceptive filter can keep its own slider values. Complex links and masks may need baked inputs.
-- The source mesh and existing embedded resources stay in the file. Changes to Blender geometry, UVs, armature, modifiers and object placement stay in the `.blend`.
+- The original mesh stays in the file by default. You can include the current pose and same-topology geometry edits. The rig, shape key controls and live modifiers stay in the .blend.
 - Original action records survive when left intact. Supported edits include renaming, visibility, opacity, selected blend modes, layer order, folders and some uniform color or value changes. Repainting a simple UV bitmap can replace its image while keeping the layer ID. Deleting or moving a reconstructed row changes the copy. Hide the **Rebuilt** folder to use the original source stack instead.
 - New solid fills, image fills and folders keep separate rows. A painted mark or decal becomes an embedded texture. Stroke paths, pen telemetry, individual mask steps, brush settings, projector handles and generators do not become equivalent Painter tools. Each material input can carry its own coverage. Partial additive height and detail normals use image alpha for strength. After reopening, that first reduction is part of the image.
 - Temporary solo previews are ignored for layered copies. Choose **Combined appearance** to capture exactly which layers are visible during solo.

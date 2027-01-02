@@ -16,6 +16,8 @@ Choose the third tool in the Painter workspace or use **Paint along path** in th
 | Separate objects | One object per distinct embedded mesh name. Parts sharing the same material use one texture set. |
 | Active mesh • matching slots | Keep an existing Blender mesh and armature. Exact material names with saved maps receive new object-level materials. Unmatched and uncached slots stay as they were. Check the UV layout beforehand. This option changes material assignments on the active object. |
 
+**Restore model placement** sets the recorded center and scale on imported objects. The mesh can also carry point color attributes. Use [Model in the project copy dialog](model-edits.md) to include pose edits, original UV maps or vertex color changes.
+
 **Restore polygons** is optional for New mesh and Separate objects. It joins recorded triangles where the importer can trace one valid polygon boundary. Blender may triangulate a face differently for display or baking. Leave the option off for the original triangle layout. Either choice retains polygon and mesh-part IDs for region filling.
 
 If names differ, first import the project as a **New mesh**. Select the existing avatar and the desired material slot. In Object Mode, choose **Assign Painter Set to Slot**. Select the source object and set in the dialog. This uses the current UV map without moving geometry, copying the rig or renaming anything. Confirm that both UV layouts match.

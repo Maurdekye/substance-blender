@@ -38,7 +38,7 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.29.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.30.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
@@ -393,3 +393,10 @@ On the 121 local test presets, Blender created 684 rows including folders and 34
 [Document creation](../io_scene_spp/project_create.py) builds a revision 91 class table and a metallic/roughness default stack, or reads a local single-stack .spt. The latter option retains template editor settings and resources. The writer checks both document and default material byte round trips before using the supplied fields. Each texture set gets new object IDs and a separate copy of the material settings. No external shader or environment is bundled with the built-in setup.
 
 The layer and cache paths are shared with source-preserving copies. The model ID check runs on the temporary output before it is published. The tests independently inspect the container via h5py. These checks cannot establish that Painter accepts or renders the output. In particular the binary header, shader defaults and cache regeneration are inferences.
+
+
+## Linked model geometry
+
+The first length-prefixed node in the static scene contains optional metadata after the child nodes. The reader looks for the three-component `ALG_PRE_NORMALIZATION_CENTER` and scalar `ALG_PRE_NORMALIZATION_RADIUS`. The latter behaves like a half-extent in the test files. We rotate the center to Blender coordinates and place the object with a uniform scale. Units vary across projects.
+
+A fresh import records a source scene digest, part indices, slot bindings, a topology digest and a vertex index attribute. [The update path](../io_scene_spp/model_write.py) reads evaluated geometry in the original normalized space and writes only arrays supported by the existing scene records. A UV seam must already have separate source vertices. Edited shapes can update normals and tangent frames. Updating only the UVs preserves positions and normals. Geometry edits cannot update existing stroke projections or baked maps by themselves.

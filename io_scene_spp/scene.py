@@ -1,5 +1,5 @@
 """Painter's Assimp-derived binary scene format. See docs/format.md."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import struct
 
 import numpy as np
@@ -14,6 +14,8 @@ class Surface:
     uv_sets: list
     triangles: np.ndarray
     polygon_starts: object = None
+    color_sets: dict = field(default_factory=dict,kw_only=True)
+    basis: tuple = field(default=(),kw_only=True)
 
 
 @dataclass
@@ -63,18 +65,17 @@ class Reader:
             raise ValueError("Expected a triangulated mesh with positions")
         vertices = self.vectors()
         normals = self.vectors() if flags & 2 else None
-        if flags & 4:
-            self.vectors()
-            self.vectors()
+        basis = (self.vectors(),self.vectors()) if flags & 4 else ()
+        colors = {}
         for i in range(8):
             if flags & (0x10000 << i):
-                self.vectors(4)
+                colors[i] = self.vectors(4)
         uv_sets = []
         for i in range(8):
             if flags & (0x100 << i):
                 self.u32()  # Assimp UV dimensions, stored as triples regardless
                 uv_sets.append(self.vectors()[:,:2])
-        if any(len(uv)!=len(vertices) for uv in uv_sets) or (
+        if any(len(a)!=len(vertices) for a in (*uv_sets,*basis,*colors.values())) or (
                 normals is not None and len(normals)!=len(vertices)):
             raise ValueError("Inconsistent mesh attribute lengths")
         n = self.u32()
@@ -83,7 +84,7 @@ class Reader:
         if (self.u32() != 0 or self.pos != len(self.data) or n == 0 or np.any(faces[:,1]!=3)
                 or tri.max() >= len(vertices) or np.any(tri==np.roll(tri,1,axis=1))):
             raise ValueError(f"Invalid or unsupported mesh faces in {name}")
-        return Surface(name,mat,vertices,normals,uv_sets,tri,faces[:,0])
+        return Surface(name,mat,vertices,normals,uv_sets,tri,faces[:,0],color_sets=colors,basis=basis)
 
     def material(self):
         props = {}
@@ -116,3 +117,41 @@ def scene(data):
     if any(s.material>=count for s in surfaces):
         raise ValueError("Missing mesh material")
     return surfaces, materials
+
+
+def normalization(data):
+    """Optional pre-normalization center and half-extent on the Assimp root node."""
+    r = Reader(memoryview(data),524).record()
+    r.string()
+    r.take(64)
+    children,meshes = r.u32(),r.u32()
+    if children>10000 or meshes>10000 or r.u32()!=meshes:
+        return
+    r.take(meshes*4)
+    if r.u32()!=children:
+        return
+    for _ in range(children):
+        r.record()
+    if r.take(2)!=b"\x01\0":
+        return
+    count = r.u32()
+    if not 2<=count<=64:
+        return
+    keys = [r.string() for _ in range(count)]
+    if len(set(keys))!=count or r.u32()!=count:
+        return
+    center = radius = None
+    for key in keys:
+        kind = r.u32()
+        size = {1:4,3:4,5:12,6:64}.get(kind)
+        if size is None:
+            return
+        raw = r.take(size)
+        if key=="ALG_PRE_NORMALIZATION_CENTER" and kind==5:
+            center = struct.unpack("<3f",raw)
+        if key=="ALG_PRE_NORMALIZATION_RADIUS" and kind==3:
+            radius, = struct.unpack("<f",raw)
+    if center is not None and radius is not None and 1.e-10<radius<1.e10 and all(
+            abs(k)<1.e12 for k in center):
+        # The Blender-space translation of the Assimp Y-up model.
+        return (center[0],-center[2],center[1]),radius
