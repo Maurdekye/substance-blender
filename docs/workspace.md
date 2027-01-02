@@ -45,6 +45,10 @@ A pinned image and quick mask editing use the native target view. Pinning stops 
 
 Select a fill above another solid color. Click the chain next to **Base color** and choose the source. Click a swatch in **Shared** to change all linked fills, or right-click a swatch to link the selected fill. Shift-click selects the source. To give just one fill a new color, right-click the linked name under **Fill** to detach it. [See the shared color guide](shared-colors.md).
 
+## Switch UV tiles
+
+For a multi-tile project, choose **New mesh** on import and enable [Separate UV tiles](uv-tiles.md). The numbered buttons in Texture sets switch between canvases for that material. Click the arrow beside Texture sets to collapse the list and keep its tile buttons. On a larger grid, click a number near the end of the row to reveal adjacent tiles. Ctrl+Alt+right-click the model to select a tile by its faces.
+
 ## Mask a trim color
 
 Ctrl-click the **mask** button beside Layers. Click the trim on the model or in the UV view. To include several colors, Shift-click each and press Enter. The previous channel returns with the new [Color selection](color-selection.md) effect selected. Scrub **Tolerance** to include near matches or click a swatch to drop it.

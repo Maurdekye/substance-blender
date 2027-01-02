@@ -18,6 +18,8 @@ Model updates include all parts from that import, even if you save layer edits o
 
 The writer checks the original file, part assignments, vertex mapping, material slots and face order. New faces, subdivisions, negative-scale winding changes, duplicate parts and split UV values on one original vertex cannot fit those records. Keep the original project and use [New project from model](new-project.md) for a fresh document.
 
+With [Separate UV tiles](uv-tiles.md), edits on the first UV map use the local square of each material. The linked writer puts the tile offset back before comparing or saving the model. Keep the tile slots in the same order.
+
 Source placement means the numbers in the embedded mesh metadata, before normalization. The file may use centimeters, meters or other units. This option does not recover a rig or convert physical units. It changes object scale and location while keeping local coordinates available to the layer reconstruction tools.
 
 > [!IMPORTANT]

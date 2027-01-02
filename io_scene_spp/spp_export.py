@@ -10,7 +10,7 @@ from bpy_extras.io_utils import ExportHelper
 from .archive import open_project
 from .spp_bridge import CombinedRequired, export_set, remember
 from .spp_save import ProjectCopy
-from . import model_binding, model_write, spp_plan
+from . import model_binding, model_write, spp_plan, uv_tiles
 
 
 def active(context):
@@ -41,7 +41,7 @@ def export(context,mat,source,output,all_sets,combined,size,bake_edits=False,mes
     if not source.is_file():
         raise ValueError("Locate the source .spp in the export settings")
     materials = spp_plan.materials(mat,all_sets)
-    if len({m.spp_uid for m in materials})!=len(materials):
+    if len({uv_tiles.identity(m) for m in materials})!=len(materials):
         raise ValueError("Duplicate texture sets. Export only the active material")
     source_id = mat.spp_report["spp_document"]
     wm = context.window_manager

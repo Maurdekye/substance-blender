@@ -116,8 +116,10 @@ class SPP_OT_mesh_load(bpy.types.Operator,ImportHelper):
             with open_project(self.filepath) as archive:
                 project=load(archive)
                 data=project.sets.get(int(mat.spp_uid))
-                if not data or data["sceneMaterialName"]!=mat.spp_set:
+                if not data or data["sceneMaterialName"]!=mat.get("spp_set_base",mat.spp_set):
                     raise ValueError("Use the project containing the selected texture set")
+                if tuple(mat.get("spp_uv_tile",(0,0)))!=(0,0):
+                    raise ValueError("This tile needs a local bake. Choose Bake Mesh Maps")
                 resources=archive.group(archive.group(archive.root)["resources"])
                 n=unpack(archive,resources,data,mat,int(self.size),mat.get("spp_dx",project.normal==0))
             self.report({"INFO"},f"Loaded {n} additional mesh maps for "+mat.spp_set)

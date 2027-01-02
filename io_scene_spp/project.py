@@ -36,7 +36,7 @@ class Project:
             lines += ["", data["sceneMaterialName"] + "  /  " + str(mat.uid),
                       "Saved maps: "+(", ".join(names) or "none (material fallback)")]
             if len(data.get("uvTiles",()))>1:
-                lines.append("Multiple UV tiles. Only the origin cache is considered. Check tile placement.")
+                lines.append("Multiple UV tiles. Choose Separate UV tiles on New mesh to read supported neighboring tiles.")
             for stack in data["stacks"]:
                 flags = (channel_flag(x["type"],self.indexed) for x in stack["channels"])
                 expected = [CHANNELS.get(k,str(k)) for k in flags if k not in channels]

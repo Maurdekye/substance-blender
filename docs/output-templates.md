@@ -33,10 +33,10 @@ The add-on [reads output templates](format.md#texture-output-templates) as data.
 | `$textureSet` | Material or texture set name |
 | `$mesh` | Active mesh object name in Blender |
 | `$project` | Source project basename, then the saved Blender scene name if the project is unavailable |
-| `$udim` | 1001, the supported tile |
+| `$udim` | Tile number on a [separated set](uv-tiles.md), otherwise 1001 |
 | `$colorSpace` | sRGB for complete ordered color triples, Raw otherwise |
 
-For example, `Clothes/$textureSet_Color(_$colorSpace)(.$udim)` can produce `Clothes/Jacket_Color.png`. **Color suffix** includes the optional color space. An optional tile suffix is included for multi-tile sets. The file list shows the result. Absolute paths, parent traversal and ambiguous names stop export.
+For example, `Clothes/$textureSet_Color(_$colorSpace)(.$udim)` can produce `Clothes/Jacket_Color.png`. **Color suffix** includes the optional color space. An optional tile suffix is included for multi-tile sets. A separated set keeps its original name in `$textureSet`. For example, `Jacket_Color.1011.png` uses the saved tile above 1001. The file list shows the result. Absolute paths, parent traversal and ambiguous names stop export.
 
 Converted outputs use Blender approximations. **Mix baked AO and normals** multiplies available mesh AO with the AO channel and reorients the painted tangent normal over a baked normal. Turn it off if your input already contains this detail. OpenGL and DirectX differ in green direction. Height remains separate from the normal map. Glossiness uses one minus roughness. Diffuse and specular use linear base color and metalness. Legacy conversions, dithering and color management can differ from Painter.
 

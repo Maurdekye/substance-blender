@@ -28,6 +28,7 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/smart_mask_test.py
 .\test.ps1 -Script tests/mask_stack_test.py
 .\test.ps1 -Script tests/id_select_test.py
+.\test.ps1 -Script tests/uv_tiles_test.py
 .\test.ps1 -Script tests/effect_ui_test.py
 .\test.ps1 -Script tests/region_test.py
 .\test.ps1 -Script tests/region_paint_test.py
@@ -233,6 +234,12 @@ Run `tests/model_test.py` to exercise shape keys, original placement, working UV
 Use `tests/id_select_test.py` for point and corner colors, baked maps, color matching, swatch editing, copy and paste, making a selection paintable and reopening a packed .blend. The [window command](format.md) for `id_select_gui.py` uses the mask icon in Texture Paint, picks through the two views, cancels, removes a swatch, adjusts output, undoes and paints on the converted result.
 
 Run `tests/id_select_import_test.py` with the folders of private project copies. It takes up to two common ID colors in each set, adjusts four selection controls and effect opacity, saves and reopens the .blend and exports all sets to a new .spp. It verifies the reopened layer, mask and source digest and reports the largest absolute mask difference. The swatches remain editable in Blender. The .spp check covers the resulting pixels.
+
+## Multi-tile projects
+
+`tests/uv_tiles_test.py` creates colored panels with four tiles. It checks tile-specific maps and texture names, changes one UV, reopens a packed .blend and verifies a linked .spp copy. It then edits reconstructed layers on all four tiles and checks the layered and combined results. A second generated document has six tiles with gaps and no origin. Run `tests/uv_tiles_gui.py` with `--uv_tiles-test` to exercise the tile strip and the four brush targets in a disposable window.
+
+`tests/uv_tiles_import_test.py` uses supplied private folders of project copies. It checks a byte-identical unchanged surface save, then applies a fill with a known mask and opacity on each local canvas. The test reopens the result, compares the original records, checks which rows each tile sees and measures the maximum mask difference.
 
 ## Mirror check
 

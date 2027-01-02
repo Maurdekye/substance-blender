@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 
-from . import color_links, color_write, folders, geometry_masks, graph, mask_tools, modes, project, projection, spp_bake
+from . import color_links, color_write, folders, geometry_masks, graph, mask_tools, modes, project, projection, spp_bake, uv_tiles
 
 
 class CombinedRequired(ValueError):
@@ -241,7 +241,7 @@ def replace_image(record,copy,flag,key,pixels):
 
 class Stack:
     """Build one texture set. Nothing is assigned to its document until it succeeds."""
-    def __init__(self,copy,mat,render,bake_edits,uid=None):
+    def __init__(self,copy,mat,render,bake_edits,uid=None,tile=uv_tiles.ORIGIN):
         self.render = render
         self.bake_edits = bake_edits
         self.original_inputs = []
@@ -254,7 +254,8 @@ class Stack:
         self.outputs = {}
         self.shared = {l.color_link for l in mat.spp_layers if l.color_link}
         self.channels = copy.channels(self.uid)
-        self.other_tiles = copy.other_tiles(self.uid)
+        self.tile = tile
+        self.other_tiles = copy.other_tiles(self.uid,tile)
         self.dirty = set()
         self.used = set()
         self.added = 0
@@ -293,8 +294,10 @@ class Stack:
             return result
         if self.other_tiles:
             excluded = {tuple(t["value"]) for t in result.get("enabledUVTileList",())}
+            all_tiles = {self.tile,*self.other_tiles}
+            enabled_tiles = all_tiles-excluded if result.get("enabledUVTileDefault",True) else all_tiles & excluded
             if not (result.get("enabledGeometryMask") and result.get("geometryMaskType")==0
-                    and result.get("enabledUVTileDefault") and set(self.other_tiles)<=excluded):
+                    and enabled_tiles=={self.tile}):
                 raise CombinedRequired("A source layer also affects other UV tiles")
         self.modified += 1
         if any(baseline[k]!=now[k] for k in ("geometry","geometry_on")):
@@ -523,16 +526,39 @@ class Stack:
 
 
 def export_set(context,copy,mat,combined,size,bake_edits=False,*,uid=None):
+    tile = uv_tiles.location(mat) if uid is None else uv_tiles.ORIGIN
     uid = int(mat.spp_uid) if uid is None else uid
     stack = copy.stack(uid)["stack"]
     original = stack["items"]
     size = int(mat.spp_size) if size=="AUTO" else int(size)
     size = min(size,4096)
+    split = uv_tiles.ATTR in mat and len(copy.sets[uid].get("uvTiles",()))>1
+    if split:
+        # Every tile was reconstructed from the initial stack. A preceding tile
+        # may have added its own layers since then. Translate against the same
+        # input each time, then merge additions at their actual stack positions.
+        if not hasattr(copy,"tile_sources"):
+            copy.tile_sources = {}
+        base,seen = copy.tile_sources.setdefault(uid,(original,[]))
+        stack["items"] = base
+    else:
+        base = original
     with spp_bake.Render(context,mat,size,ignore_solo=not combined) as render:
-        return translate_set(copy,mat,combined,uid,stack,original,render,bake_edits)
+        stats = translate_set(copy,mat,combined,uid,stack,base,render,bake_edits,tile)
+    if split:
+        if seen and combined:
+            result = stack["items"]
+            if base:
+                # Retain the original stack once. Other tiles still use it.
+                copy.layers.restrict_tiles(original[0],seen+[tile])
+            stack["items"] = original+[result[-1]]
+        elif seen:
+            stack["items"] = uv_tiles.merge(base,original,stack["items"])
+        seen.append(tile)
+    return stats
 
 
-def translate_set(copy,mat,combined,uid,stack,original,render,bake_edits):
+def translate_set(copy,mat,combined,uid,stack,original,render,bake_edits,tile=uv_tiles.ORIGIN):
     if combined:
         flags = copy.channels(uid).intersection(graph.CHANNELS)
         for layer in mat.spp_layers:
@@ -541,16 +567,16 @@ def translate_set(copy,mat,combined,uid,stack,original,render,bake_edits):
         if not flags:
             raise ValueError("No supported Painter channels to bake")
         result = []
-        other_tiles = copy.other_tiles(uid)
+        other_tiles = copy.other_tiles(uid,tile)
         if original:
             previous = copy.layers.layer("Before Blender",children=original,enabled=bool(other_tiles))
             if other_tiles:
-                copy.layers.restrict_tiles(previous,[(0,0)])
+                copy.layers.restrict_tiles(previous,[tile])
             result.append(previous)
         sources = []
         added,modified = 1,0
     else:
-        converter = Stack(copy,mat,render,bake_edits,uid)
+        converter = Stack(copy,mat,render,bake_edits,uid,tile)
         result = converter.translate()
         flags = converter.dirty
         flags.update(getattr(copy,"base_flags",{}).get(uid,()))
@@ -563,7 +589,7 @@ def translate_set(copy,mat,combined,uid,stack,original,render,bake_edits):
             values = render.channel(key)
             if key=="normal" and copy.normals==0:
                 values[:,:,1] = 1.-values[:,:,1]
-            copy.views.update(uid,flag,values)
+            copy.views.update(uid,flag,values,tile)
             if combined:
                 pixels = adjust_bitmap(values,key,False)
                 url = copy.assets.add(pixels,high=key in ("height","normal"))

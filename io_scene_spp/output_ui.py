@@ -7,7 +7,7 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, IntProper
                        PointerProperty, StringProperty)
 from bpy_extras.io_utils import ImportHelper, ExportHelper
 
-from . import output_maps as maps, output_template as spec
+from . import output_maps as maps, output_template as spec, uv_tiles
 
 
 BUILTIN = [("PBR","All eight channels","Separate PNG files for every material channel"),
@@ -490,8 +490,8 @@ def preview(context,layout,settings):
         row = layout.row(align=True)
         row.alignment = "LEFT"
         arrows(row,"SET",index,len(materials),"Set")
-    if plan.mat.get("spp_tile_count",0)>1:
-        layout.label(text="Tile 1001 only",icon="UV")
+    if plan.mat.get("spp_tile_count",0)>1 or uv_tiles.ATTR in plan.mat:
+        layout.label(text="UV tile "+str(uv_tiles.number(uv_tiles.location(plan.mat))),icon="UV")
     box = layout.box().column(align=True)
     limit = 6 if settings.expand and settings.mode=="SAVED" else 8
     pages = (len(plan.jobs)+limit-1)//limit

@@ -95,6 +95,8 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
         ("PARTS","Separate objects","Group the original mesh parts by object name"),
         ("MATCH","Active mesh • matching slots","Use object-level materials for exact names with cached maps only")])
     size: EnumProperty(name="Maximum map size",items=SIZES+[("8192","8192 px","High memory usage")],default="2048")
+    separate_tiles: BoolProperty(name="Separate UV tiles",default=False,
+        description="Give each saved tile its own paint canvas and local UVs. Requires a complete tile cache")
     restore: BoolProperty(name="Restore model placement",default=False,
         description="Use the recorded center and scale of the model. Units depend on the source mesh")
     polygons: BoolProperty(name="Restore polygons",default=False,
@@ -142,6 +144,8 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
         if self.target!="MATCH":
             box.prop(self,"polygons")
             box.prop(self,"restore")
+        if self.target=="NEW":
+            box.prop(self,"separate_tiles")
         box.prop(self,"size")
         box.prop(self,"layers")
         if self.open_workspace and self.target!="MATCH":
@@ -163,7 +167,8 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
         try:
             if previous:
                 end_paint(context)
-            obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals,self.inputs,int(self.maps),self.unassigned,self.polygons,self.restore)
+            obj,n,count,missing = importer.apply(context,self.filepath,int(self.size),self.target,self.normals,self.inputs,int(self.maps),self.unassigned,self.polygons,self.restore,
+                                                 self.separate_tiles and self.target=="NEW")
         except Exception as exc:
             traceback.print_exc()
             if previous and material(context) == previous and targets.current(previous)[0]:

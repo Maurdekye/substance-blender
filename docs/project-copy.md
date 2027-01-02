@@ -35,7 +35,7 @@ The **Bake size** controls saved previews, generated layer inputs and the combin
 - New solid fills, image fills and folders keep separate rows. A painted mark or decal becomes an embedded texture. Stroke paths, pen telemetry, individual mask steps, brush settings, projector handles and generators do not become equivalent Painter tools. Each material input can carry its own coverage. Partial additive height and detail normals use image alpha for strength. After reopening, that first reduction is part of the image.
 - Temporary solo previews are ignored for layered copies. Choose **Combined appearance** to capture exactly which layers are visible during solo.
 - A single-tile set can save a [geometry mask](geometry-masks.md) based on original part names independently of the layer's paint mask. The names come from the project. Changing a Blender object name does not change the list in the project.
-- For a multi-tile material the active image corresponds to tile 1001. The writer uses geometry mask exceptions to confine additions to that tile. In combined mode the **Before Blender** group stays active on the other tiles. Check seams and visibility carefully. Changes to original rows shared with other tiles can require combined mode. Multiple stacks per set are unsupported.
+- Use [Separate UV tiles](uv-tiles.md) on import to paint individual tiles. The writer uses geometry mask exceptions to confine new rows to each tile. In combined mode the **Before Blender** group stays active on other tiles. A shared original layer can require combined mode. Import without separation to work on tile 1001 alone. Check seams and visibility before sharing. Multiple material stacks in one set remain unsupported.
 
 ## Troubleshooting
 

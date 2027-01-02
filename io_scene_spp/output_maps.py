@@ -6,7 +6,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from . import exporter, graph, mesh_maps, output_template as spec, padding
+from . import exporter, graph, mesh_maps, output_template as spec, padding, uv_tiles
 
 
 # The template list inserts tangent normal after thickness. In project
@@ -98,7 +98,7 @@ def prepare(context,mat,outputs,options):
     report = mat.spp_report
     filename = report.get("spp_file","") if report else ""
     project = Path(filename or bpy.data.filepath).stem or "Project"
-    tiled = mat.get("spp_tile_count",0)>1
+    tiled = mat.get("spp_tile_count",0)>1 or uv_tiles.ATTR in mat
     mesh = context.active_object.name
     size = int(mat.spp_size if options.size=="AUTO" else options.size)
     if size not in (256,512,1024,2048,4096):
@@ -107,8 +107,10 @@ def prepare(context,mat,outputs,options):
     names = set()
     inputs = mesh_inputs(mat)
     for output in outputs:
-        path = spec.filename(output,project=project,mesh=mesh,texture_set=mat.spp_set or mat.name,
-                             tiled=tiled,color_space=options.color_space)
+        label = mat.get("spp_set_base") or mat.spp_set or mat.name
+        path = spec.filename(output,project=project,mesh=mesh,texture_set=label,
+                             tiled=tiled,color_space=options.color_space,
+                             udim=uv_tiles.number(uv_tiles.location(mat)))
         name = path.as_posix().casefold()
         if name in names or any(n.startswith(name+"/") or name.startswith(n+"/") for n in names):
             raise ValueError("Two template entries use the same name • "+path.name[:80])

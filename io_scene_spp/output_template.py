@@ -157,14 +157,16 @@ def clean(label,limit=64):
     return "_"+name if _RESERVED.fullmatch(name) else name
 
 
-def filename(output,*,project,mesh,texture_set,tiled=False,color_space=False):
+def filename(output,*,project,mesh,texture_set,tiled=False,color_space=False,udim=1001):
     """Expand known tokens with safe labels. A template cannot select a drive or parent."""
     raw = output.path.replace("\\","/")
     parts = raw.split("/")
     if len(parts)>8 or any(part.strip() in {"",".",".."} or ":" in part for part in parts):
         raise ValueError("Output name contains an unsafe folder")
+    if not isinstance(udim,int) or not 1001<=udim<=9999:
+        raise ValueError("Invalid tile number")
     values = dict(project=clean(project),mesh=clean(mesh),textureset=clean(texture_set),
-                  colorspace="sRGB" if output.srgb else "Raw",udim="1001")
+                  colorspace="sRGB" if output.srgb else "Raw",udim=str(udim))
     optional = set()
     if not tiled:
         optional.add("udim")

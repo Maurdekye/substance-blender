@@ -4,7 +4,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-from . import graph, replay, library, effects, mesh_maps, tips, sets, inks, topology, model_binding
+from . import graph, replay, library, effects, mesh_maps, tips, sets, inks, topology, model_binding, uv_tiles
 from .project import load, open_project, walk, describe, direct_actions
 from .textures import CHANNELS, header, pixels
 
@@ -64,7 +64,7 @@ def new_mesh(context, title, parts, materials, report, polygons=False):
     return obj
 
 
-def source_rows(mat, data, bitmaps, directx=False):
+def source_rows(mat, data, bitmaps, directx=False, tile=uv_tiles.ORIGIN):
     from . import color_links, geometry_masks
     for stack in data["stacks"]:
         for depth, source in walk(stack["stack"]["items"]):
@@ -78,7 +78,7 @@ def source_rows(mat, data, bitmaps, directx=False):
             color_links.capture(row,source)
             if (len(data.get("uvTiles",()))>1 and source.get("enabledGeometryMask")
                     and source.get("geometryMaskType")==0):
-                excluded = any(tuple(t["value"])==(0,0) for t in source.get("enabledUVTileList",()))
+                excluded = any(tuple(t["value"])==tile for t in source.get("enabledUVTileList",()))
                 if excluded==source.get("enabledUVTileDefault",True):
                     row.enabled = False
                     row["outside_origin"] = True
@@ -202,14 +202,18 @@ def extra_inputs(archive,mat,caches,cap,budget,report):
     return budget
 
 
-def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=True, polygons=False, restore=False):
+def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=True, polygons=False, restore=False, separate_tiles=False):
     with open_project(path) as archive:
         project = load(archive)
         dest = destinations(context,project,target)
         title = Path(path).stem
         directx = (project.normal==0 if normals=="AUTO" else normals=="DX")
         wm = context.window_manager
-        wm.progress_begin(0,len(dest))
+        if separate_tiles and target!="NEW":
+            raise ValueError("Choose New mesh to separate UV tiles")
+        plan = uv_tiles.layout(project,dest,separate_tiles)
+        tables = {}
+        wm.progress_begin(0,len(plan))
         created = []
         changed = []
         missing = []
@@ -227,25 +231,37 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
             budget=0
             map_pixels=0
             extra_pixels=0
-            for step,(index,slots) in enumerate(dest.items()):
+            for step,(index,slots,tile,caches) in enumerate(plan):
                 wm.progress_update(step)
                 source=project.materials[index]
                 data=project.sets[source.uid]
                 name=data["sceneMaterialName"] or source.name
+                base_name=name
+                split=separate_tiles and (len(data.get("uvTiles",()))>1 or tile!=uv_tiles.ORIGIN)
+                if split:
+                    tables.setdefault(index,{})[tile]=step
+                    name=f"{name} • {uv_tiles.number(tile)}"
                 mat=bpy.data.materials.new(name)
+                if split:
+                    mat[uv_tiles.ATTR]=list(tile)
+                    mat["spp_set_base"]=base_name
+                    td=next(t for t in data["uvTiles"] if tuple(t["indices"])==tile)
+                    mat["spp_tile_label"]=(td.get("label") or td.get("description") or "")[:120]
                 created.append(mat)
                 mat.spp_report=report
                 mat.spp_set=name
                 mat.spp_uid=str(source.uid)
                 mat["spp_tile_count"] = len(data.get("uvTiles",()))
-                source_rows(mat,data,bitmaps,directx)
+                source_rows(mat,data,bitmaps,directx,tile)
                 mat["spp_dx"]=directx
                 parts=[p for p in project.surfaces if p.material==index]
                 mat["spp_part_names"] = json.dumps(list(dict.fromkeys(p.name for p in parts)),separators=(",",":"))
+                if split:
+                    parts=uv_tiles.recording(parts,tile)
                 if parts and (target in {"MATCH","PARTS"} or polygons):
                     # Preserve names and UVs even when the active object is only one part.
                     mat.spp_recording=geometry_data("Recorded • "+name,parts,[],report)[0]
-                if maps and "resources" in archive.group(archive.root):
+                if maps and tile==uv_tiles.ORIGIN and "resources" in archive.group(archive.root):
                     map_size=min(cap or 4096,4096) if maps==-1 else maps
                     slots_needed = 1 if maps==-1 else len(mesh_maps.NAMES)
                     if map_pixels+slots_needed*map_size*map_size<=128_000_000:
@@ -254,7 +270,6 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                         map_pixels+=map_size*map_size*map_count
                     else:
                         report.write(f"\nMesh map memory limit on {name}. Use Read Mesh Maps on that set.")
-                caches = project.cache.get(source.uid,{})
                 extra_pixels = extra_inputs(archive,mat,caches,cap,extra_pixels,report)
                 textures={}
                 for flag,addr in caches.items():
@@ -305,6 +320,9 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                         objects.append(obj)
                 else:
                     objects=[new_mesh(context,title,project.surfaces,created,report,polygons)]
+                    if tables:
+                        uv_tiles.localize(objects[0].data,tables)
+                        report.write(f"\nSeparate UV tiles • {len(plan)-len(dest)} extra slots. UVs are local to each tile.")
                     model_binding.attach(report,project,objects[0],list(range(len(project.surfaces))))
                 obj=max(objects,key=lambda item:len(item.data.polygons))
                 for old in context.selected_objects:

@@ -13,7 +13,7 @@ This add-on reads a subset of Painter projects. The [experimental project writer
 - `DataStroke3D` records in these projects appear to have cubic control points grouped in sets of three after the starting point. The add-on samples the curves, looks up nearby mesh triangles and paints supported brush tips at the mapped UVs. A sampled point far from the active mesh can be skipped.
 - The parser uses [SubCraft’s format notes](https://github.com/Aalzard/subcraft/blob/2f235b5029882f3802634aa6f246f6ba7ac1326e/docs/spp-research.md) and its [mesh layout research](https://github.com/Aalzard/subcraft/blob/2f235b5029882f3802634aa6f246f6ba7ac1326e/crates/mesh/src/spp/assbin.rs) as references. [Material Painter](https://github.com/alla2001/material-painter/blob/master/docs/substance-painter-import.md) also documents support for older project files. The add-on has its own Python readers.
 
-With multiple cache groups the importer looks for `3864292196`, the group consistently present in the single-origin samples. Its association with tile 1001 in a multi-tile document is an inference. No other tile is assigned. Inspect coverage in Blender before painting. A mesh that spans multiple tiles can show incorrect repeated colors.
+For a set with multiple cache groups, ordinary import uses the origin group `3864292196`. The optional [Separate UV tiles](uv-tiles.md) layout infers decimal cache names for additional tile coordinates. It checks the entire name set against the archive before assigning faces. In one observed document the predicted names matched all four groups, including the two with distinct resolution overrides. The [coordinate lookup](../io_scene_spp/uv_tiles.py) is consistent with an earlier [Boost ContainerHash combination](https://www.boost.org/doc/libs/latest/libs/container_hash/doc/html/hash.html#combine). This association is inferred from samples. Larger layouts have only been checked on generated projects.
 
 ## Interpretation and approximations
 
@@ -38,7 +38,7 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.31.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.32.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
@@ -50,6 +50,7 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/stencil_gui.py -- --stencil-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 blender --factory-startup --disable-autoexec --enable-event-simulate --python-exit-code 1 --python tests/id_select_gui.py -- --id_select-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/uv_tiles_gui.py -- --uv_tiles-test
 ```
 
 ## Shared colors and isolated inputs
@@ -74,7 +75,7 @@ The [mesh mask](../io_scene_spp/geometry_masks.py) labels UV triangles once per 
 
 ## Surface paths
 
-The [curve](../io_scene_spp/path_curve.py) stores triangle references and barycentric weights for the evaluated material surface. Tangents live in a local frame. The [surface query](../io_scene_spp/path_surface.py) constrains a curve to a connected region and checks the material faces and UV signature before reopening it. The [CPU renderer](../io_scene_spp/path_raster.py) samples a strip in surface space and writes its coverage through the triangle UVs. Very small features use up to 8 × 8 samples per pixel. A [tiled GPU bake](../io_scene_spp/path_render.py) accelerates larger paths in a Blender window. Both use only tile 1001.
+The [curve](../io_scene_spp/path_curve.py) stores triangle references and barycentric weights for the evaluated material surface. Tangents live in a local frame. The [surface query](../io_scene_spp/path_surface.py) constrains a curve to a connected region and checks the material faces and UV signature before reopening it. The [CPU renderer](../io_scene_spp/path_raster.py) samples a strip in surface space and writes its coverage through the triangle UVs. Very small features use up to 8 × 8 samples per pixel. A [tiled GPU bake](../io_scene_spp/path_render.py) accelerates larger paths in a Blender window. Both use the active local UV square, including one separated tile at a time.
 
 A .blend stores the control points, style, source image reference and a digest of the rendered mark. A change to the mark protects the painted revision during the next edit. [Project copies](#project-copies) use the generated images and the existing layer writer. See the [path tests](testing.md#test-paths-and-ribbons) for per-set checks.
 

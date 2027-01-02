@@ -61,13 +61,16 @@ class Previews:
         if pos!=len(data):
             raise ValueError("Unsupported saved map reference data")
 
-    def update(self,uid,flag,pixels):
+    def update(self,uid,flag,pixels,point=(0,0)):
+        from . import uv_tiles
         if self.entries is None:
             self.load_header()
         tiles = self.root.setdefault(str(uid),{})
-        if len(tiles)>1 and "3864292196" not in tiles:
-            raise ValueError("Cannot identify the origin UV tile")
-        tile = "3864292196" if len(tiles)>1 else next(iter(tiles),"3864292196")
+        tile = uv_tiles.cache_key(point)
+        if len(tiles)==1 and point==uv_tiles.ORIGIN:
+            tile = next(iter(tiles))
+        if (len(tiles)>1 or point!=uv_tiles.ORIGIN) and tile not in tiles:
+            raise ValueError("Missing saved maps for this UV tile")
         maps = tiles.setdefault(tile,{})
         index = flag.bit_length()-1 if self.indexed else flag
         key = str(index)
@@ -134,16 +137,21 @@ class ProjectCopy:
             raise ValueError("Editing a texture set with multiple material stacks is not supported yet")
         return m["stacks"][0]
 
-    def other_tiles(self,uid):
+    def other_tiles(self,uid,point=(0,0)):
+        from . import uv_tiles
         tiles = [tuple(t["indices"]) for t in self.sets[int(uid)].get("uvTiles",())]
-        if len(tiles)<=1:
+        if not tiles:
+            if point!=uv_tiles.ORIGIN:
+                raise ValueError("This texture set has no additional tiles")
             return []
         cached = self.tree.get("texture-cache",{}).get(str(uid),{})
-        if (0,0) not in tiles or (cached and "3864292196" not in cached):
+        if point!=uv_tiles.ORIGIN:
+            uv_tiles.coordinates(self.sets[int(uid)],cached)
+        elif len(tiles)>1 and cached and uv_tiles.cache_key(point) not in cached:
             raise ValueError("This UV texture set has no identifiable origin tile")
-        if len(set(tiles))!=len(tiles):
-            raise ValueError("Ambiguous UV tile coordinates")
-        return [t for t in tiles if t!=(0,0)]
+        if point not in tiles or len(set(tiles))!=len(tiles):
+            raise ValueError("Missing or ambiguous UV tile. Reimport with Separate UV tiles")
+        return [t for t in tiles if t!=point]
 
     def channels(self,uid):
         return {channel_flag(c["type"],self.indexed) for c in self.stack(uid)["channels"]}

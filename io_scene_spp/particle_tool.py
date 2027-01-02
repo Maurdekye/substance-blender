@@ -206,7 +206,7 @@ class Stroke:
         pt = mesh.pick(ctx,tuple(xy))
         if pt is None:
             if not self.marks:
-                raise ValueError("Click on this texture set in tile 1001")
+                raise ValueError("Click on this texture set in the active UV tile")
             self.last = None
             return
         if self.last is not None and mesh.part[pt.face]==self.last_part:

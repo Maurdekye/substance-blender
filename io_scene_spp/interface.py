@@ -1,7 +1,7 @@
 """Responsive controls for the dedicated Painter canvas, layer stack and shelf."""
 import bpy
 
-from . import geometry_ui, unified
+from . import geometry_ui, unified, uv_tiles
 import numpy as np
 
 from . import particle_tool, particle_ui
@@ -412,6 +412,35 @@ def project_row(p, context):
     p.rect(0,46,w,1,BG)
 
 
+def tile_switch(p,obj,mat,idx):
+    """Keep neighboring tiles one click away even with a collapsed set list."""
+    if not mat or uv_tiles.ATTR not in mat:
+        return 0
+    choices = []
+    for i,slot in enumerate(obj.material_slots):
+        m = slot.material
+        if m and m.spp_report==mat.spp_report and m.spp_uid==mat.spp_uid and uv_tiles.ATTR in m:
+            choices.append((uv_tiles.number(uv_tiles.location(m)),i,m.get("spp_tile_label","")))
+    if len(choices)<=1:
+        return 0
+    choices.sort()
+    if len(choices)>4:
+        pos = next((j for j,(_,i,_) in enumerate(choices) if i==idx),0)
+        start = min(max(0,pos-1),len(choices)-4)
+        choices = choices[start:start+4]
+    y = 86
+    p.rect(0,y,p.w,34,PANEL)
+    start = 65 if p.w>=267 else 11
+    if start>11:
+        p.text(16,y+13,"Tiles",MUTED,12,46)
+    width = (p.w-start-10)/len(choices)
+    for j,(number,i,label) in enumerate(choices):
+        p.button((start+j*width,y,width-4,25),("SET","SELECT",i),
+                 (str(number)+"   •   "+label).rstrip(" •"),label=str(number),text_size=12,
+                 bg=FIELD,active=i==idx)
+    return 34
+
+
 def texture_sets(p,context,state,obj):
     w = p.w
     count = len(obj.material_slots)
@@ -431,12 +460,13 @@ def texture_sets(p,context,state,obj):
     p.button((w-100,52,27,27),("SET","SOLO",idx),"Isolate this texture set    Alt Q","solo",active=solo>=0)
     p.button((w-71,52,27,27),("SET","ALL",idx),"Show all texture sets","eye",active=bool(hidden))
     p.button((w-41,52,27,27),("POP","MAPS"),"Resolution, mesh maps and assignments","adjust")
+    offset = tile_switch(p,obj,current,idx)
     if not open_list:
-        return 89
-    rows = int(min(5, max(1,(p.h-537)//73)))
+        return 89+offset
+    rows = int(min(5, max(1,(p.h-537-offset)//73)))
     step = 29
     first, visible = window(state,"sets",range(count),rows,idx,(obj.session_uid,idx))
-    top = 86
+    top = 86+offset
     height = len(visible)*step
     p.scroll((0,top,w,height),"sets",first,count,rows)
     p.rect(0,top,w,height+7,PANEL)
@@ -456,8 +486,13 @@ def texture_sets(p,context,state,obj):
         p.button((12,y,28,step-1),("SET","VISIBLE",slot),"Visibility   •   Alt-click to isolate",
                  "eye" if on else "hidden",size=15,fg=MUTED if on else SUBTLE)
         col = ACCENT if active or landing else INK if on else SUBTLE
-        p.icon("box",54,y+14,col,15)
-        p.text(70,y+14,name,col,13,w-147)
+        if mat and uv_tiles.ATTR in mat:
+            p.text(43,y+14,str(uv_tiles.number(uv_tiles.location(mat))),col,11,38)
+            label = mat.get("spp_tile_label") or mat.get("spp_set_base") or name
+            p.text(86,y+14,label,col,13,w-163)
+        else:
+            p.icon("box",54,y+14,col,15)
+            p.text(70,y+14,name,col,13,w-147)
         if slot in obj.get("_spp_bad_uv",()) or not obj.data.uv_layers.active:
             p.button((w-75,y+2,59,23),("REPAIR",slot),"Prepare a separate paint UV map for this set",
                      label="Fix UVs",bg=FIELD,fg=ALERT,text_size=11)

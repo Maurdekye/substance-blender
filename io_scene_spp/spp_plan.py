@@ -4,7 +4,7 @@ import json
 
 import bpy
 
-from . import color_write, folders, geometry_masks, graph, modes
+from . import color_write, folders, geometry_masks, graph, modes, uv_tiles
 
 
 def materials(mat,all_sets):
@@ -48,6 +48,7 @@ class Plan:
     masks: int = 0
     materials: int = 0
     tiled: bool = False
+    tiles: str = ""
     duplicate: bool = False
     edited: str = ""
     blends: int = 0
@@ -56,11 +57,15 @@ class Plan:
 
 def check(selected):
     plan = Plan(sets=len(selected))
-    plan.duplicate = len({m.spp_uid for m in selected})!=plan.sets
+    plan.duplicate = len({uv_tiles.identity(m) for m in selected})!=plan.sets
     for mat in selected:
         seen = set()
         tiled = mat.get("spp_tile_count",0)>1
         plan.tiled |= tiled
+        if tiled:
+            tile = str(uv_tiles.number(uv_tiles.location(mat)))
+            if tile not in plan.tiles.split(", "):
+                plan.tiles = (plan.tiles+", " if plan.tiles else "")+tile
         layers = mat.spp_layers
         skip = 0
         for i,layer in enumerate(layers):
@@ -136,7 +141,7 @@ def draw(layout,plan,mode):
     title = "1 texture set" if plan.sets==1 else f"{plan.sets} texture sets"
     box.label(text=title,icon="MATERIAL")
     if plan.tiled:
-        box.label(text="Edit tile 1001 only",icon="UV")
+        box.label(text="UV tiles • "+plan.tiles,icon="UV")
     if mode=="COMBINED":
         box.label(text="One fill per set")
         box.label(text="Originals kept underneath")

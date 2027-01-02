@@ -4,7 +4,7 @@ from struct import pack
 
 import numpy as np
 
-from . import mesh_capture, model_binding, scene
+from . import mesh_capture, model_binding, scene, uv_tiles
 from .archive_write import New
 from .spp_save import take
 from .spp_checksum import checksum
@@ -27,6 +27,8 @@ def corners(mesh,info,indices,working):
     for name in names:
         uv = required(mesh.uv_layers,name)
         data = mesh_capture.field(uv.uv,"vector",2)
+        if not values:
+            uv_tiles.restore(mesh,data,info.get("tiles"))
         points = np.zeros((len(mesh.vertices),2),np.float32)
         points[indices] = data
         if not np.isfinite(data).all():

@@ -6,6 +6,7 @@ import uuid
 import numpy as np
 
 from .mesh_capture import field
+from . import uv_tiles
 
 
 MODEL = "_spp_model_link"
@@ -57,6 +58,8 @@ def attach(report,project,obj,ids):
         "uv":[layer.name for layer in mesh.uv_layers],
         "colors":[layer.name for layer in mesh.color_attributes],
         "sets":[m.spp_uid for m in mesh.materials],
+        "tiles":[uv_tiles.location(m) for m in mesh.materials]
+                if any(uv_tiles.ATTR in m for m in mesh.materials) else [],
     },separators=(",",":"))
     if report["spp_restore_space"]:
         center,radius = project.placement
@@ -82,4 +85,6 @@ def bound(context,report):
                     not s.material or s.material.spp_report!=report or s.material.spp_uid!=uid
                     for uid,s in zip(expected,obj.material_slots)):
                 raise ValueError(obj.name+" • material slots changed. Use New project from model")
+            if info.get("tiles") and info["tiles"]!=[list(uv_tiles.location(s.material)) for s in obj.material_slots]:
+                raise ValueError(obj.name+" • UV tile order changed. Use New project from model")
             yield obj,info

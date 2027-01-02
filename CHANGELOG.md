@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.32.0
+
+- Choose [Separate UV tiles](docs/uv-tiles.md) when importing as a new mesh. Select a tile from the numbered strip in the texture set list and paint in local UV coordinates.
+- Keep new fills and masks on their own tiles when saving a project copy. Restore tile offsets for linked mesh edits. Include the actual tile number in template filenames.
+- Test a four-tile source and generated layouts with gaps. The cache naming convention is inferred. Cross-tile strokes, sets with incomplete caches and edits to shared originals still have limits.
+
 ## 0.31.0
 
 - Ctrl-click the mask icon to [pick colors in the 3D and UV views](docs/color-selection.md). Shift adds swatches and Ctrl removes them. Adjust the selection, background, tolerance, hardness and output inside the effect stack.

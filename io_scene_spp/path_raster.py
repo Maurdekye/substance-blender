@@ -323,7 +323,7 @@ def rasterize(surface,curve,size,style,image=None,smooth=False):
             else:
                 result[y,x] = pixels*weight
     if not np.isfinite(nearest).any():
-        raise ValueError("No path pixels hit tile 1001. Check UVs, width and projection depth")
+        raise ValueError("No path pixels hit the active UV tile. Check UVs, width and projection depth")
     if samples>1:
         result = resolve(result,origin,(width,height),samples)
     return np.clip(result,0.,1.,out=result)
