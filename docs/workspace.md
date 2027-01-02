@@ -41,6 +41,10 @@ Use **F1** or **Split** to see the model and the flat UV layout together. Paint 
 
 A pinned image and quick mask editing use the native target view. Pinning stops automatic image changes. Large stacks, unsupported images or an unavailable graphics shader may also fall back to the native image. The combined preview covers the main UV tile. Its resolution follows the visible area up to 2048 px per axis and may drop for deep stacks. It does not resample the stored images or change the export size. Use **New Painter workspace** if you customized the editors and want the original layout back.
 
+## Paint a material
+
+Right-click while painting and choose **Material**. Click a channel switch, drag its value and paint. **Shift-click** the switch for a single channel. **Pin** keeps a combination available when switching texture sets. [Material brush guide](material-brush.md)
+
 ## Pick a material
 
 Press **P** and point at the mesh or UV view. Check the swatches, click any channels you want to include, then click the surface. Use **Shift P** for all channels. A mask picks gray. [See which canvas receives the stroke](material-picker.md).

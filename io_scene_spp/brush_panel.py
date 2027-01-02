@@ -3,12 +3,12 @@ import math
 import bpy
 from bpy.props import FloatVectorProperty, StringProperty
 
-from . import (brush_pad, brush_settings as controls, deck, drawkit, gestures,
+from . import (ink_panel, brush_pad, brush_settings as controls, deck, drawkit, gestures,
                pattern_transform, region_tool, targets, tip_stack, tools, workspace, stencil_view)
 from .drawkit import ACCENT, ACTIVE, BG, DARK, FIELD, HOVER, INK, LINE, MUTED, PANEL, RAISED, SUBTLE, fade
 
 CANVAS = {"VIEW_3D","IMAGE_EDITOR"}
-TABS = (("TIP","Brush"),("MOTION","Stroke"),("STENCIL","Stencil"))
+TABS = (("TIP","Brush"),("MOTION","Stroke"),("INK","Material"),("STENCIL","Stencil"))
 
 
 def state(ctx):
@@ -97,7 +97,7 @@ def sample(ctx,b,path):
             key = drawkit.raw_chip(base.mask_texture.image)
             if key:
                 bitmap = key[1]
-    color = tuple(max(0.,min(1.,x)) for x in interface.paint_color(ctx)[:3])
+    color = tuple(max(0.,min(1.,x)) for x in interface.brush_chip(ctx)[:3])
     return brush_pad.Sample(tag,bitmap,gestures.size_parent(prefs).size,
         gestures.flow(prefs),b.spacing,controls.hardness(b),
         slot.angle,slot.use_rake,slot.random_angle if slot.use_random else 0.,
@@ -247,12 +247,13 @@ def render(p,ctx,b,dimensions):
     header(p,ctx,b,x,y,w)
     x,y,w = x+13,y+43,w-26
     if pad:
-        preview(p,ctx,b,x,y,w,pad-7)
+        if s.get("brush_tab")!="INK" or not ink_panel.preview(p,ctx,b,x,y,w,pad-7):
+            preview(p,ctx,b,x,y,w,pad-7)
         y += pad
     tab = s.get("brush_tab","TIP")
     interface.segments(p,x,y,w,TABS,tab,"BR_TAB",29)
     y += 39
-    {"TIP":tip,"MOTION":motion,"STENCIL":stencil}.get(tab,tip)(p,ctx,b,x,y,w)
+    {"TIP":tip,"MOTION":motion,"STENCIL":stencil,"INK":ink_panel.draw}.get(tab,tip)(p,ctx,b,x,y,w)
 
 
 def status(p,ctx,mat):
@@ -414,4 +415,4 @@ class SPP_OT_brush_panel_drag(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
 
-CLASSES = (*controls.CLASSES,SPP_OT_close_brush,SPP_OT_brush_panel_drag)
+CLASSES = (*controls.CLASSES,*ink_panel.CLASSES,SPP_OT_close_brush,SPP_OT_brush_panel_drag)

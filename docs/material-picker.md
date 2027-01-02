@@ -18,7 +18,7 @@ To paint a new seam with the same color and sheen as a cuff, press **P**, enable
 ## Where the sample goes
 
 - **Base Color only on a paint canvas** changes the brush ink. The next stroke goes onto the same canvas.
-- **Several channels, a material fill or a single non-color channel** use a material stroke layer above the selection. Paint white to reveal the sampled material or black to erase. A different sample can reuse an empty canvas. Once you have painted, another material gets its own layer to keep the old strokes editable. Use **Material channels** to change an entire layer later.
+- **Several channels, a material fill or a single non-color channel** use a material stroke layer above the selection. Paint white to reveal the sampled material or black to erase. A different sample can reuse an empty canvas. Once you have painted, another material gets its own layer to keep the old strokes editable. Use **Channels** to change an entire layer later. To set up the next stroke instead, open the [Material tab](material-brush.md).
 - **Masks and individual coverage targets** sample a shade of gray from the active texture set. A soloed base mask samples the combined mask result. Otherwise the picker reads the active paint image. This also works on a quick mask.
 
 ## What gets sampled

@@ -144,15 +144,19 @@ def reusable(mat,values):
         np.array_equal(np.float32(getattr(layer,key)),np.float32(value)) for key,value in values.items()))
 
 
-def layer_for(mat,values):
+def layer_for(mat,values,*,remember=None,name="Sample"):
     """A shared coverage canvas paints the chosen channels in a single dab."""
     validate(values)
+    if remember:
+        validate(remember)
+    rebuild = True
     if reusable(mat,values):
         layer = graph.selected(mat)
         if not blank(layer):
             return layer
+        rebuild = defaults(mat)!=set(values)
     else:
-        layer = studio.insert(mat,"Sample","MATERIAL",build=False)
+        layer = studio.insert(mat,name,"MATERIAL",build=False)
         if layer.coverage.packed_file:
             layer["_spp_pick_blank"] = sha256(layer.coverage.packed_file.data).hexdigest()
     mat.spp_ready = False
@@ -161,13 +165,18 @@ def layer_for(mat,values):
             setattr(layer,"use_"+key,key in values)
             if key in values:
                 setattr(layer,key,values[key])
+            elif remember and key in remember:
+                setattr(layer,key,remember[key])
         # A sample is an absolute surface value, including signed height.
         layer.blend_height = "MIX"
         layer.blend_normal = "MIX"
         layer["_spp_pick"] = True
     finally:
         mat.spp_ready = True
-    graph.build(mat)
+    if rebuild:
+        graph.build(mat)
+    else:
+        graph.update(mat,mat.spp_index,include_steps=False)
     return layer
 
 
@@ -179,7 +188,7 @@ def ink(ctx,color):
     owner.color = color
 
 
-def apply(ctx,mat,values):
+def apply(ctx,mat,values,*,force_strokes=False,remember=None,name="Sample"):
     """Change the ink on a paint canvas, or isolate new material strokes."""
     from . import deck
     if not ctx.active_object.data.uv_layers.active:
@@ -194,13 +203,13 @@ def apply(ctx,mat,values):
     else:
         validate(values)
         target = targets.current(mat)[0]
-        if (set(values)=={"color"} and mat.spp_target=="CONTENT"
+        if (not force_strokes and set(values)=={"color"} and mat.spp_target=="CONTENT"
                 and mat.spp_layer_channel=="color" and target):
             tools.ensure_canvas(ctx,mat)
             ink(ctx,values["color"])
         else:
             erase = tools.mode(ctx)=="ERASE"
-            layer_for(mat,values)
+            layer_for(mat,values,remember=remember,name=name)
             targets.select(ctx,mat,mat.spp_index,"STROKES",paint=True)
             if erase:
                 tools.brush_mode(ctx,mat,"ERASE")

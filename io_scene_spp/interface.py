@@ -43,6 +43,14 @@ def paint_color(context):
     return tuple(owner.color) + (1.,) if owner else INK
 
 
+def brush_chip(ctx):
+    mat = studio.material(ctx)
+    color = paint_color(ctx)
+    if not mat or ctx.scene.spp_paint.quick or targets.current(mat)[2]:
+        return color
+    return srgb(color) if mat.spp_layer_channel in {"color","glow"} else color
+
+
 def value_label(val, units="%"):
     if units == "%":
         return f"{round(val*100)}%"
@@ -97,6 +105,22 @@ def swatch_button(p, box, action, color, tip):
     p.rect(x+1,y+1,w-2,h-2,color,4)
 
 
+def brush_button(p,context,mat,start):
+    # The white paint value on a material layer only controls coverage.
+    # Show the actual material at brush size instead, with a coverage dot.
+    if mat.spp_target=="STROKES" and not context.scene.spp_paint.quick and brush_panel.eligible(context):
+        from . import ink_panel
+        values,keys = ink_panel.fields(context,mat)
+        data = ink_panel.payload({k:values[k] for k in keys})
+        tip = "Brush material   •   Right-click for stroke coverage"
+        p.button((start,7,32,30),("BR_INK","CHIP"),tip,bg=FIELD)
+        p.image(("ink_ball",data),start+3,9,26,26)
+        p.dot(start+27,32,5,BG)
+        p.dot(start+27,32,3.6,brush_chip(context))
+    else:
+        swatch_button(p,(start,9,32,26),("POP","COLOR"),brush_chip(context),"Brush color")
+
+
 def viewbar(p, context, mat):
     w = p.w
     image = context.area.type == "IMAGE_EDITOR"
@@ -121,7 +145,7 @@ def viewbar(p, context, mat):
                 p.text(39,22,"2D",INK,13,25)
                 start = 67
         else:
-            swatch_button(p,(start,9,32,26),("POP","COLOR"),paint_color(context),"Brush color")
+            brush_button(p,context,mat,start)
             start += 40
         style = sheet.wire(context)
         tip = {"OFF":"Hide UVs","WIRE":"Show all UV edges","ISLANDS":"Show UV island outlines"}
@@ -133,7 +157,7 @@ def viewbar(p, context, mat):
     elif polygon or particles:
         start = 13
     elif painting:
-        swatch_button(p,(start,9,32,26),("POP","COLOR"),paint_color(context),"Brush color")
+        brush_button(p,context,mat,start)
         start += 40
     else:
         item = mask_stack.active(graph.selected(mat)) if mat and mat.spp_target=="EFFECT" else None
@@ -758,8 +782,14 @@ def controls(p, context, mat, layer, top):
                              "plus","Add effect",bg=RAISED)
                 p.button((pad+col+8,y,col,28),("MENU","mask"),"Mask actions","mask","Mask",bg=RAISED)
             else:
-                p.button((pad,y,w-30,29),("POP","LAYER"),"Edit the channels painted together",
-                         "layers","Material channels",bg=RAISED)
+                if target=="STROKES" and painting and brush_panel.eligible(context) and w>=241:
+                    p.button((pad,y,col,29),("BR_INK","OPEN"),"Set the next stroke’s material",
+                             "sphere","Material",bg=RAISED)
+                    p.button((pad+col+8,y,col,29),("POP","LAYER"),"Change the current layer",
+                             "layers","Channels",bg=RAISED)
+                else:
+                    p.button((pad,y,w-30,29),("POP","LAYER"),"Edit the channels painted together",
+                             "layers","Material channels",bg=RAISED)
         return
     if layer.folder:
         p.button((pad,y,w-30,29),("POP","LAYER"),"Lighting and saved detail","sphere","Folder properties",bg=RAISED)
@@ -785,7 +815,7 @@ def controls(p, context, mat, layer, top):
         if top+h-y<32:
             return
     if layer.paint and painting:
-        swatch_button(p,(pad,y,col-38,27),("POP","COLOR"),paint_color(context),"Brush color")
+        swatch_button(p,(pad,y,col-38,27),("POP","COLOR"),brush_chip(context),"Brush color")
         p.button((pad+col-34,y,32,27),("TOOL","INVERT"),"Swap colors    X","swap")
         p.button((pad+col+8,y,col,27),("POP","BRUSH"),"Edit brush and stencil","adjust","Brush",bg=RAISED)
         y += 36
@@ -796,8 +826,14 @@ def controls(p, context, mat, layer, top):
                      active=context.tool_settings.image_paint.use_symmetry_x)
             y += 36
         if top+h-y > 33:
-            p.button((pad,y,w-30,28),("POP","LAYER"),"Channel controls and layer adjustments",
-                     "layers","Channels",bg=RAISED)
+            if brush_panel.eligible(context) and w>=241:
+                p.button((pad,y,col,28),("BR_INK","OPEN"),"Choose the material for new strokes",
+                         "sphere","Material",bg=RAISED)
+                p.button((pad+col+8,y,col,28),("POP","LAYER"),"Channel controls and layer adjustments",
+                         "layers","Channels",bg=RAISED)
+            else:
+                p.button((pad,y,w-30,28),("POP","LAYER"),"Channel controls and layer adjustments",
+                         "layers","Channels",bg=RAISED)
         return
     if layer.use_color and not layer.paint:
         if layer.color_link:
@@ -1070,6 +1106,9 @@ def shelf(p, context, state):
 
 
 def swatch(tag,data):
+    if tag=="ink_ball":
+        from . import ink_panel
+        return ink_panel.swatch(data)
     from . import palette
     return palette.preview(tag,data)
 

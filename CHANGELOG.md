@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.36.0
+
+- [Choose the brush material](docs/material-brush.md) on the canvas. Toggle or isolate channels, drag a value, type it or pick a color. Reuse up to six pinned combinations across texture sets in the same scene.
+- Adjust the next stroke without recoloring the last one. Use the channel settings on a layer when you want to change all of its strokes together.
+- Preview the brush tip and a shaded material side by side. Show color brush swatches in the same sRGB space as the color canvas.
+
 ## 0.35.0
 
 - [Pick a material](docs/material-picker.md) from a 3D surface or a point in the UV view. Press **P** for the selected channels or **Shift P** for all eight. Preview values and switch channels before confirming.

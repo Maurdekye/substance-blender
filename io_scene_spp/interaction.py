@@ -325,6 +325,9 @@ def command(context, action, event, hit):
         return particle_ui.command(context,args,event,hit)
     if cmd=="SLIDE" and args[0] in {"size","strength","spacing"} and brush_panel.eligible(context):
         return brush_panel.action(context,"BR_VALUE",args,event,hit)
+    if cmd=="BR_INK":
+        from . import ink_panel
+        return ink_panel.command(context,args,event,hit)
     if cmd.startswith("BR_"):
         return brush_panel.action(context,cmd,args,event,hit)
     if event.type=="RIGHTMOUSE" and cmd=="PATH":

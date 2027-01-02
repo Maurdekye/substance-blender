@@ -10,7 +10,7 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(root),str(root/"tests")]
 import io_scene_spp as addon
-from io_scene_spp import graph, project, projection, material_sample as sample
+from io_scene_spp import graph, project, projection, material_sample as sample, material_ink as ink
 
 
 def digest(path):
@@ -59,12 +59,18 @@ def check_file(path,folder,source):
         obj.active_material_index = j
         mat.spp_size = "256"
         values = texel(mat)
-        layer = sample.layer_for(mat,values)
+        ink.pin(bpy.context.scene,values,0)
+        assert bpy.ops.spp.material_ink(action="USE",index=0)=={"FINISHED"}
+        layer = graph.selected(mat)
+        assert bpy.context.tool_settings.image_paint.canvas==layer.coverage
+        name = layer.name
+        assert name.startswith("Material ") and name.split()[-1].isdigit()
         pixels = projection.rgba(layer.coverage)
         pixels[:,:,:3] = stroke[:,:,None]
         layer.coverage.pixels.foreach_set(pixels.ravel())
         layer.coverage.update()
-        expected[mat.spp_uid] = values
+        bpy.ops.spp.edit(action="EXIT")
+        expected[mat.spp_uid] = (name,values)
     assert len(expected)==len(obj.data.materials)
     out = folder/"Edited.spp"
     assert bpy.ops.export_scene.painter_spp(filepath=str(out),size="256",all_sets=True)=={"FINISHED"}
@@ -76,17 +82,17 @@ def check_file(path,folder,source):
             before = old.sets[uid]["stacks"][0]["stack"]["items"]
             after = new.sets[uid]["stacks"][0]["stack"]["items"]
             assert after[:-1]==before
-            assert after[-1]["label"]=="Sample 1"
+            assert after[-1]["label"]==expected[str(uid)][0]
     obj = read(out)
     worst = 0.
     count = len(expected)
     for j,mat in enumerate(obj.data.materials):
         obj.active_material_index = j
-        values = expected.pop(mat.spp_uid)
+        name,values = expected.pop(mat.spp_uid)
         mat.spp_rebuild_size = "256"
         assert bpy.ops.spp.rebuild_stack()=={"FINISHED"}
         layer = mat.spp_layers[1]
-        assert layer.name=="Sample 1" and layer.use_mask and layer.mask
+        assert layer.name==name and layer.use_mask and layer.mask
         assert layer.blend_height==layer.blend_normal=="MIX"
         delta = float(np.abs(stroke-projection.rgba(layer.mask)[:,:,0]).max())
         for k,v in values.items():

@@ -4,6 +4,7 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 
 ```powershell
 .\test.ps1 -Script tests/material_sample_test.py
+.\test.ps1 -Script tests/material_ink_test.py
 .\test.ps1 -Script tests/mat_layers_test.py
 .\test.ps1 -Script tests/smart_recipe_test.py
 .\test.ps1 -Script tests/color_link_test.py
@@ -257,7 +258,11 @@ Run `tests/id_select_import_test.py` with the folders of private project copies.
 
 The graphical test `tests/material_picker_gui.py` uses `--material_picker-test` in a disposable factory-startup window with simulated events. It checks the foremost of two overlapping faces, an independent UV sample, selected channels, cancel, the shortcut and toolbar, painting, undo and mask ink.
 
-`tests/material_sample_import_test.py` takes folders of .spp copies. It reads fixed texels of saved maps and uses defaults for missing channels. On every set it applies the material to a fixed feathered disk, saves and reopens the result and checks each value, coverage, previous stack and mesh. It also compares an unchanged export byte for byte. This background test exercises the data path separately from the graphical picker.
+`tests/material_sample_import_test.py` takes folders of .spp copies. It reads fixed texels of saved maps and uses defaults for missing channels. On every set it pins and recalls the material, applies it to a fixed feathered disk, saves and reopens the result and checks each value, coverage, previous stack and mesh. It also compares an unchanged export byte for byte. This background test exercises the data path separately from the graphical picker.
+
+## Material brush
+
+`tests/material_ink_test.py` changes channel switches, paints an actual stroke, saves several materials, opens a .blend and paints again. It checks channel isolation, limits on pins and malformed entries. `tests/ink_panel_gui.py` uses `--ink_panel-test` with simulated clicks and drags in an isolated window. It covers value preview and cancellation, material selection, undo and interaction with a mask.
 
 ## Mirror check
 

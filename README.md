@@ -2,9 +2,11 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.35.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
+**Experimental v0.36.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
 
-**New in 0.35** · [Pick a material](docs/material-picker.md) with **P**, then click the model or UV view. Use **Shift P** to paint all eight channels together. On a mask, sample a shade of gray.
+**New in 0.36** · [Paint a material](docs/material-brush.md) from **right-click → Material**. Combine color, roughness, metal, height and four other channels in a stroke. Pin up to six combinations in the .blend.
+
+[Pick a material](docs/material-picker.md) with **P**, then click the model or UV view. Use **Shift P** to paint all eight channels together. On a mask, sample a shade of gray.
 
 [Save eligible vector color fills as paths](docs/vector-art.md#save-an-editable-vector-fill) in an experimental .spp. Enable **Vector fills** when saving layers. If you paint on the fill, it travels as an image to preserve your changes.
 
@@ -18,7 +20,7 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 
 **Project export** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.35.0/substance-blender-0.35.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.36.0/substance-blender-0.36.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 **Upgrading from 0.18 or earlier?** Save any current edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original project into a new scene to pick up the corrected opacity and folder data. Previously saved scenes retain their packed images.
 
