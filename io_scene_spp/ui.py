@@ -1,7 +1,7 @@
 import traceback
 import bpy
 
-from . import color_links, mat_ui, unified, geometry_ui, spp_export, spp_fresh, output_ui, preset_import, letters, path_layers, path_tool, particle_tool, particle_ui
+from . import vector_ui, color_links, mat_ui, unified, geometry_ui, spp_export, spp_fresh, output_ui, preset_import, letters, path_layers, path_tool, particle_tool, particle_ui
 from bpy.props import (FloatProperty, BoolProperty, CollectionProperty, EnumProperty, FloatVectorProperty,
                        IntProperty, PointerProperty, StringProperty)
 from bpy_extras.io_utils import ImportHelper
@@ -534,6 +534,8 @@ class SPP_PT_layers(bpy.types.Panel):
             if m.spp_preview and not layer.mask:
                 box.prop(m,"spp_preview",text="Turn off mask preview",toggle=True)
             if layer.fill_image and layer.fill_settings:
+                if vector_ui.art.vector(layer.fill_image):
+                    box.operator("spp.vector_art",text="Edit vector artwork",icon="CURVE_DATA").edit=True
                 box.operator("spp.image_fill",text="Edit mapping as copy",icon="IMAGE_DATA").edit=True
             if layer.stamp and layer.source=="UV_DECAL":
                 box.operator("spp.uv_stamp",text="Reposition in UV view",icon="UV").edit=True
@@ -639,6 +641,10 @@ class SPP_PT_stamps(bpy.types.Panel):
         if not m.spp_stamp:
             layout.label(text="Choose an image to project")
             return
+        if vector_ui.art.vector(m.spp_stamp):
+            op=layout.operator("spp.vector_art",text="Vector artwork",icon="CURVE_DATA")
+            op.source=m.spp_stamp.name
+            op.use="IMAGE"
         layout.operator("spp.image_fill",text="Image fill layer",icon="TEXTURE").edit=False
         layout.prop(m,"spp_width",slider=True)
         layout.prop(m,"spp_angle")
@@ -763,7 +769,7 @@ def menu(self,context):
     self.layout.operator("spp.smart_import",text="Smart Masks (.spmsk, .sbmask)")
 
 
-CLASSES=(*id_ui.CLASSES,color_links.SPP_OT_color_link,*geometry_ui.CLASSES,*output_ui.CLASSES,path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,mat_ui.SPP_OT_smart_material,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(*vector_ui.CLASSES,*id_ui.CLASSES,color_links.SPP_OT_color_link,*geometry_ui.CLASSES,*output_ui.CLASSES,path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,mat_ui.SPP_OT_smart_material,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,

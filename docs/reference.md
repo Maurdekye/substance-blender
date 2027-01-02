@@ -82,6 +82,10 @@ For example, paint a glossy stripe over a matte sleeve without changing its colo
 3. The **Roughness strokes** button returns to that coverage. The ordinary brush beside Roughness edits the value itself. **Stroke coverage** in View shows the selected channel’s separate coverage when present, otherwise the shared material strokes or paint alpha. It excludes the layer mask.
 4. Click the unlink icon to drop the separate coverage. The channel will again cover the entire layer footprint. This can reveal a value across the whole texture set on a solid fill.
 
+## Use vector artwork
+
+Choose **Import** from the decals or stencils shelf for an SVG or a PDF-compatible Illustrator file. Choose a page, crop and scope, then reuse the result as a fill, mask, decal, stencil or brush. **Edit vector artwork** on a supported fill creates a copy and hides the earlier paint. Right-click a shelf card to make another version. See [Vector artwork](vector-art.md) for format limits.
+
 ## Place a decal or paint through a stencil
 
 For a quick decal, drag a card from **Decals** onto the model or UV tile. Dropping on a 3D surface selects its texture set. Dropping on the UV tile uses a flat image on the active set. You can also click a card and place it with a second click. In Split, clicking a card starts on the model. Use **Import** to add an image to the shelf. Scroll to resize the preview, Shift-scroll to rotate and Ctrl-scroll to set its depth. Click to place it or press Esc. **Reposition as copy** starts a new projection with the original artwork. A committed copy hides the previous layer. The preview is a guide. Check the UV seams and the other side of the mesh after placement.

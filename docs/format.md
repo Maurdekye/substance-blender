@@ -38,7 +38,7 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.32.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.33.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
@@ -51,6 +51,7 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 blender --factory-startup --disable-autoexec --enable-event-simulate --python-exit-code 1 --python tests/id_select_gui.py -- --id_select-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/uv_tiles_gui.py -- --uv_tiles-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/vector_gui.py -- --vector-test
 ```
 
 ## Shared colors and isolated inputs
@@ -60,6 +61,8 @@ A direct solid-color anchor is identified by a single uniform color fill and a f
 A new link in a project copy appends an anchor to a compatible source if necessary and replaces the consumer’s uniform input with a reference. An original compatible anchor keeps its ID. Some schema layouts are inferred from nearby versions. Structural checks and reimports in Blender do not validate the native rendering or establish file compatibility in Painter.
 
 The mask reader can use embedded position, curvature and ambient occlusion inputs. It estimates local contrast, multiscale curvature and bevel width. The cylindrical mapping uses longitude around the local Y axis, with positive X at the center. Screen-size 3D strokes now use half the former diameter estimate. UV strokes keep their own size. Blend code 5 is interpreted as Color Burn. The full-strength result is clamped before applying opacity. These decisions come from measured sample behavior and can differ on other data.
+
+[Vector artwork](vector-art.md) reads path-based SVG and regular PDF-compatible Illustrator pages, including an embedded DataSourceVectorial with an automatic resolution and a supported full document scope. The AI page names can come from the artboard_ids string list. The first page of the observed AI fill uses an empty artBoardId. Rendering its paths with a centered square crop and a black base produced a close match to the saved RGB map. Confirm other projects by comparing the saved composite. Standalone artwork uses the same path renderer and has no external resource loader.
 
 For an isolated unsupported input, the workspace can copy its saved image to a separate paintable layer. The selector rejects multiple contributors to the same channel, geometry restrictions, layer masks, nontrivial blend records, multi-tile and multistack data. Recovered vector, material and particle pixels represent the resolved channel, including its background. Editing them cannot change the original curves, simulation or procedural graph. The original record survives an unchanged save. Try **Bake edited layers** for repainted pixels.
 

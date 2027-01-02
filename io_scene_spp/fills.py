@@ -146,6 +146,7 @@ class SPP_OT_fill_image(bpy.types.Operator):
     bl_options={"UNDO"}
 
     edit: BoolProperty(default=False,options={"HIDDEN"})
+    use_stamp: BoolProperty(default=False,options={"HIDDEN","SKIP_SAVE"})
     channel: EnumProperty(name="Destination",items=[(k,n,"") for k,n,*_ in graph.CHANNEL_INFO]+
                           [("mask","Mask on a new fill","")])
     component: EnumProperty(name="Read",items=[("LUMA","Brightness",""),("R","Red",""),("G","Green",""),
@@ -211,7 +212,7 @@ class SPP_OT_fill_image(bpy.types.Operator):
                           json.loads(current.fill_settings)["channel"]!=self.channel):
             self.report({"WARNING"},"Select an image fill with this channel")
             return {"CANCELLED"}
-        source=current.fill_image if self.edit else mat.spp_stamp
+        source=current.fill_image if self.edit and not self.use_stamp else mat.spp_stamp
         try:
             if not source:
                 raise ValueError("Choose a source image in Decals & Stencils")

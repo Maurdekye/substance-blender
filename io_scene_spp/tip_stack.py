@@ -239,7 +239,7 @@ def reset_tags(brush):
     from . import stencil_view
     for key in ("_spp_asset",UNDER,KEEP,CUSTOM,IMAGE,SHAPE,WORKING,ERASING,SCREEN,
                 "spp_preset_id","spp_preset_kind","spp_preset_config","spp_preset_tip",
-                "spp_preset_bitmap","spp_preset_material","spp_preset_preview","spp_lettering",
+                "spp_preset_bitmap","spp_preset_material","spp_preset_preview","spp_lettering","spp_vector_art",
                 stencil_view.GUIDE,stencil_view.REPEAT):
         if key in brush:
             del brush[key]

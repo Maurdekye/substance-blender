@@ -254,10 +254,15 @@ class SPP_OT_image(bpy.types.Operator,ImportHelper):
     bl_idname="spp.load_image"
     bl_label="Load Decal or Stencil"
     bl_options={"UNDO"}
-    filter_glob: StringProperty(default="*.png;*.tga;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp;*.webp",options={"HIDDEN"})
+    filter_glob: StringProperty(default="*.png;*.tga;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp;*.webp;*.svg;*.ai",options={"HIDDEN"})
+    use: EnumProperty(items=[("IMAGE","Decal",""),("STENCIL","Stencil","")],options={"HIDDEN","SKIP_SAVE"})
 
     def execute(self,context):
         mat=context.active_object.active_material
+        if self.filepath.lower().endswith((".svg",".ai")):
+            action = "EXEC_DEFAULT" if bpy.app.background else "INVOKE_DEFAULT"
+            result = bpy.ops.spp.vector_art(action,True,filepath=self.filepath,use=self.use)
+            return {"FINISHED"} if "RUNNING_MODAL" in result else result
         image=None
         try:
             image=bpy.data.images.load(self.filepath,check_existing=False)

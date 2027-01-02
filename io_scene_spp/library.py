@@ -4,7 +4,7 @@ import bpy
 import numpy as np
 from bpy.props import FloatProperty, FloatVectorProperty, IntProperty, PointerProperty, StringProperty
 
-from . import graph, images, projection, replay
+from . import graph, images, projection, replay, vector_assets
 from .project import walk
 
 
@@ -31,6 +31,7 @@ class Library:
         self.report=report
         self.loaded={}
         self.cost=0
+        self.vector_bytes=0
         self.resources={}
         if enabled:
             try:
@@ -39,6 +40,17 @@ class Library:
                     self.resources=archive.group(root['resources'])
             except (ValueError,KeyError,struct.error):
                 report.write("\nCannot inspect embedded images.")
+
+    def bitmap(self,name,key,role):
+        blob=images.read(self.archive,self.resources,key)
+        meta,_=images.properties(blob)
+        self.cost+=min(self.cap,meta["width"])*min(self.cap,meta["height"])
+        if self.cost>160_000_000:
+            raise ValueError("Bitmap import budget reached")
+        rgba=images.decode(blob,self.cap)
+        high = role=="Bitmap" and meta["format"] in {"LUM16","RGBA16","RGBA16F"}
+        return graph.packed("Source • "+name,rgba,color=not high,
+                            alpha=True,floating=high)
 
     def collect(self,row,source):
         if not self.resources:
@@ -51,7 +63,8 @@ class Library:
                     mask_fields.collect(self,row,act)
                 for slot in ("sources","sourceColor","sourceStencil","sourceTransparent"):
                     for src in images.sources(act,slot):
-                        key=images.resource(src)
+                        vector=vector_assets.vector_key(src)
+                        key=vector or images.resource(src)
                         if not key:
                             continue
                         if (slot=="sources" and stack=="actions" and
@@ -73,23 +86,20 @@ class Library:
                         if (role,key,uid,channel) in seen:
                             continue
                         seen.add((role,key,uid,channel))
-                        if key not in self.loaded:
+                        cache=(key,role,repr(src)) if vector else key
+                        if cache not in self.loaded:
                             name=row.name.split("  [")[0]
-                            self.loaded[key]=None
+                            self.loaded[cache]=None
                             try:
-                                blob=images.read(self.archive,self.resources,key)
-                                meta,_=images.properties(blob)
-                                self.cost+=min(self.cap,meta["width"])*min(self.cap,meta["height"])
-                                if self.cost>160_000_000:
-                                    raise ValueError("Bitmap import budget reached")
-                                rgba=images.decode(blob,self.cap)
-                                high = role=="Bitmap" and meta["format"] in {"LUM16","RGBA16","RGBA16F"}
-                                self.loaded[key]=graph.packed("Source • "+name,rgba,color=not high,
-                                                              alpha=True,floating=high)
-                                del rgba
-                            except (ValueError,KeyError,struct.error,RuntimeError,IndexError,ImportError) as exc:
-                                self.report.write(f"\nSkipped bitmap for {name}: {str(exc)[:120]}")
-                        if self.loaded[key] is None:
+                                if vector:
+                                    self.loaded[cache]=vector_assets.load(self,src,key,name,role)
+                                else:
+                                    self.loaded[cache]=self.bitmap(name,key,role)
+                            except (ValueError,KeyError,struct.error,RuntimeError,IndexError,ImportError,
+                                    TypeError,OverflowError,ArithmeticError) as exc:
+                                kind="vector" if vector else "bitmap"
+                                self.report.write(f"\nSkipped {kind} for {name}: {str(exc)[:120]}")
+                        if self.loaded[cache] is None:
                             continue
                         ref=row.inputs.add()
                         ref.role=role
@@ -100,7 +110,7 @@ class Library:
                         url = (src.get("bitmap") or {}).get("urlToBitmapRes","")
                         if url=="/Blender "+key[:12]+"?version="+key:
                             ref["written_input"] = True
-                        ref.image=self.loaded[key]
+                        ref.image=self.loaded[cache]
                         ref.projection=act.get("projection",-1)
                         ref.wrap=act.get("uvSamplingWrap",0)
                         ref.center=act.get("dddPosition",(0,0,0))

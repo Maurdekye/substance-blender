@@ -77,7 +77,7 @@ def entries(context, state, tab):
                 elif item.get(tip_stack.CUSTOM) and not chip:
                     chip = ("tip","ROUND")
             info = name
-            if "spp_lettering" in item:
+            if "spp_lettering" in item or "spp_vector_art" in item:
                 info += " • right-click for a new version"
             elif kind:
                 info += " • "+kind+(" • approximated" if not item.get("spp_preset_bitmap") else "")
@@ -90,6 +90,9 @@ def entries(context, state, tab):
             key = str(image.session_uid)
             desc = "Project " if tab=="IMAGE" else "Stencil • "
             name = image.name
+            if "spp_vector_settings" in image:
+                desc = "Right-click for vector options • "
+                name = name.removeprefix("Vector • ")
             if "spp_lettering" in image:
                 desc = "Right-click for a new version • "
                 name = name.removeprefix("Text • ")
@@ -228,7 +231,9 @@ def select_brush(context,mat,tab,key,*,stencil=None,retain=True):
                 pixels = shapes.pattern(key)
             else:
                 name = "Stencil • "+source.name
-                pixels = tips.channel(source)
+                from . import vector_assets
+                alpha = vector_assets.vector(source) and vector_assets.packed(source)[1]["read"]=="A"
+                pixels = tips.channel(source,alpha=alpha)
                 if float(np.max(pixels))<.002:
                     pixels = tips.channel(source,alpha=True)
             brush = brush_assets.create(context,name,pixels,screen=screen)

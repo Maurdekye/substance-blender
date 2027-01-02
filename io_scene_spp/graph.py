@@ -471,6 +471,8 @@ def build(mat):
                 # controls the comparison against the original cached channels.
                 for k,(key,_,_,default,_) in enumerate(CHANNEL_INFO):
                     base=add("RGB",f"SPP {folder} base {key}",-1550-620*i,2200+k*215)
+                    if key=="color" and mat.spp_layers[folder].get("vector_backdrop"):
+                        default=(0.,0.,0.)
                     base.outputs[0].default_value=as_rgba(.3 if key=="rough" else default)
                     chain[key]=base.outputs[0]
         layer = mat.spp_layers[i]

@@ -104,6 +104,10 @@ Choose **Materials → Smart**. Click **Faded indigo** for denim with separate t
 
 On the bottom shelf, click **Materials** and choose **Fill** to cover the set, **Brush** to paint the material, or **Replace** to keep the selected fill’s mask. Click the material card. Adjust the layer below the stack or click **More**. Experiment with the tile count and angle before painting individual channels. A channel that you bake for painting keeps its own image. Later changes to the pattern affect the other generated channels.
 
+## Use a vector badge
+
+Choose **Import** on the decal or stencil shelf and open an SVG or PDF-compatible AI. Apply as a fill to keep an editable layer, or choose **Decal** to place it on the model. Right-click a card for [artboard, crop and scope](vector-art.md). Apply a revised fill as a copy to preserve existing paint.
+
 ## Brush, stencil or decal
 
 Click **All brushes** or right-click the **Brushes** tab to search by name or source. Click the × beside the filter to return to the full shelf. **Import** accepts one or more local `.sppr` files. **Text** creates lettering without leaving Blender. See [brushes and lettering](brushes.md) for the full workflow and compatibility details.

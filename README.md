@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.32.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
+**Experimental v0.33.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
 
-**New in 0.32** · [Edit a multi-tile texture set](docs/uv-tiles.md). Enable **Separate UV tiles** when importing a new mesh. Use the numbered buttons above the layer list to switch canvases.
+**New in 0.33** · [Use your own SVG and Illustrator artwork](docs/vector-art.md) as fills, masks, stencils, decals and brushes. Select an artboard, crop or individual paths, and keep a packed source in the .blend.
 
 [Pick colors directly on the model or UV map](docs/color-selection.md). Ctrl-click the mask button, then click a region. **Shift** adds colors and **Ctrl** removes them. Adjust tolerance and hardness later.
 
@@ -16,7 +16,7 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 
 **Project export** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.32.0/substance-blender-0.32.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.33.0/substance-blender-0.33.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 **Upgrading from 0.18 or earlier?** Save any current edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original project into a new scene to pick up the corrected opacity and folder data. Previously saved scenes retain their packed images.
 
@@ -72,6 +72,7 @@ Only a subset of project encodings has been tested. Try a copy of your project f
 - [Painter workspace](docs/workspace.md) covers the interface, shelf and shortcuts.
 - [Shared colors](docs/shared-colors.md) covers live swatches, selecting a source and detaching a single fill.
 - [Smart masks](docs/smart-masks.md) covers generator controls, triplanar mapping and local `.spmsk` files.
+- [Vector artwork](docs/vector-art.md) shows how to turn a badge into a stencil and edit its crop later.
 - [Separate UV tiles](docs/uv-tiles.md) covers tile-specific edits, saved maps and UDIM filenames.
 - [Color selection](docs/color-selection.md) covers baked IDs, swatches and edge controls.
 - [Geometry masks](docs/geometry-masks.md) covers part selection, paint-through and linked folder restrictions.

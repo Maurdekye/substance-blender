@@ -777,6 +777,12 @@ def controls(p, context, mat, layer, top):
             p.button((pad,y+75,w-30,28),("POP","LAYER"),"Adjust the projector box",
                      "adjust","Placement settings",bg=RAISED)
         return
+    if layer.fill_image and "spp_vector_settings" in layer.fill_image and layer.fill_settings:
+        p.button((pad,y,w-30,29),("VECTOR_EDIT",),"Choose the artboard, crop or individual paths",
+                 "adjust","Edit vector artwork",bg=RAISED)
+        y += 37
+        if top+h-y<32:
+            return
     if layer.paint and painting:
         swatch_button(p,(pad,y,col-38,27),("POP","COLOR"),paint_color(context),"Brush color")
         p.button((pad+col-34,y,32,27),("TOOL","INVERT"),"Swap colors    X","swap")
@@ -990,7 +996,7 @@ def shelf(p, context, state):
     elif tab=="BRUSH":
         brush_header(p,context,x)
     elif tab != "BRUSH" and w-x > 116:
-        p.button((w-124,6,107,29),("LOAD",tab),"Load an image from disk","open","Import",bg=RAISED)
+        p.button((w-124,6,107,29),("LOAD",tab),"Import an image, SVG or PDF-compatible AI artwork","open","Import",bg=RAISED)
     if tab == "IMAGE" and w-x > 615:
         p.text(x+12,20,"Drag a decal to the model or UVs",MUTED,12,w-x-350)
     if tab in {"IMAGE","STENCIL"} and w-x>327:

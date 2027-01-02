@@ -61,6 +61,13 @@ def convert_row(mat,target,row,size):
             layer.adjust=True
             layer.hue,layer.saturation,layer.value=row["hsv"]
             notes.append("HSV approximation")
+        if color and not color.projection:
+            from . import vector_assets
+            if vector_assets.vector(color.image):
+                from types import SimpleNamespace
+                color = SimpleNamespace(image=vector_assets.resized(color.image,size),
+                    **{k:getattr(color,k) for k in ("role","projection","wrap","scale","offset","angle","opacity")})
+                notes.append("Editable vector art")
         if color and color.projection:
             pixels=library.project_pixels(color,target,size)
             if pixels[:,:,3].any():
@@ -304,6 +311,11 @@ def build_rows(self,context,rows,spare="",batch=False):
         for i,row in enumerate(rows):
             wm.progress_update(i)
             layer=convert_row(mat,target,row,size)
+            if not spare and row.get("saved_kind")=="vector" and layer.fill_image and layer.use_color:
+                # A sole vector input on an empty channel composites over
+                # transparent black in the observed stored RGB map.
+                # Adding a row can move the entire Blender collection.
+                mat.spp_layers[previous]["vector_backdrop"]=True
             layer.original_index=i
             if spare:
                 report=mat.spp_report

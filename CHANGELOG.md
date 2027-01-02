@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.33.0
+
+- Use [SVG and PDF-compatible Illustrator artwork](docs/vector-art.md) as a fill, mask, decal, brush or stencil. Preview an artboard, crop or choose individual paths. Reopen the packed artwork without needing the source file.
+- Recover supported embedded vector fills on import. Render from the original paths when rebuilding an editable stack. Keep the saved composite available for comparison.
+- Right-click a vector asset to create another version. **Edit vector artwork** on a fill makes a separate layer and keeps earlier paint hidden. A new or changed fill exports as a bitmap in its own layer.
+
 ## 0.32.0
 
 - Choose [Separate UV tiles](docs/uv-tiles.md) when importing as a new mesh. Select a tile from the numbered strip in the texture set list and paint in local UV coordinates.

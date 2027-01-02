@@ -29,6 +29,8 @@ The **Bake size** controls saved previews, generated layer inputs and the combin
 
 ## What stays editable
 
+[Vector fills](vector-art.md) keep the original paths in the .blend. An untouched .spp keeps its original embedded artwork. A new vector layer in a project copy uses the rendered bitmap. Select **Edit vector artwork** in Blender to create a revised layer and keep the earlier one hidden.
+
 - Simple [shared colors](shared-colors.md) can use anchors and references. Keep the solid source below its linked fills. A new source with a color adjustment stores the resulting color. A supported original perceptive filter can keep its own slider values. Complex links and masks may need baked inputs.
 - The original mesh stays in the file by default. You can include the current pose and same-topology geometry edits. The rig, shape key controls and live modifiers stay in the .blend.
 - Original action records survive when left intact. Supported edits include renaming, visibility, opacity, selected blend modes, layer order, folders and some uniform color or value changes. Repainting a simple UV bitmap can replace its image while keeping the layer ID. Deleting or moving a reconstructed row changes the copy. Hide the **Rebuilt** folder to use the original source stack instead.

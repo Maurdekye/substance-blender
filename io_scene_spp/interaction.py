@@ -375,6 +375,10 @@ def command(context, action, event, hit):
         if cmd=="ASSET" and args[0] in {"LOCAL","STENCIL_FILE","IMAGE_FILE"} and mat:
             from . import letters
             source = (bpy.data.brushes.get((args[1],None)) if args[0]=="LOCAL" else palette.user_image(mat,args[1]))
+            from . import vector_assets
+            if vector_assets.vector(source):
+                kind = {"LOCAL":"BRUSH","STENCIL_FILE":"STENCIL","IMAGE_FILE":"IMAGE"}[args[0]]
+                return bpy.ops.spp.vector_art("INVOKE_DEFAULT",True,use=kind,source=vector_assets.source(source).name)
             if letters.values(source):
                 kind = {"LOCAL":"BRUSH","STENCIL_FILE":"STENCIL","IMAGE_FILE":"IMAGE"}[args[0]]
                 return bpy.ops.spp.lettering("INVOKE_DEFAULT",True,use=kind,source=source.name)
@@ -567,8 +571,10 @@ def act(context, cmd, args, event, mat, data):
             bpy.ops.spp.uv_stamp("INVOKE_DEFAULT",True,edit=True)
         else:
             bpy.ops.spp.project("INVOKE_DEFAULT",True,edit=True)
+    elif cmd=="VECTOR_EDIT":
+        bpy.ops.spp.vector_art("INVOKE_DEFAULT",True,edit=True)
     elif cmd == "LOAD":
-        bpy.ops.spp.load_image("INVOKE_DEFAULT",True)
+        bpy.ops.spp.load_image("INVOKE_DEFAULT",True,use="STENCIL" if args and args[0]=="STENCIL" else "IMAGE")
     elif cmd=="ASSET" and args[0]=="MASK":
         bpy.ops.spp.drop("EXEC_DEFAULT",True,tab="MASK",key=args[1],masked=event.ctrl)
     elif cmd == "ASSET":
@@ -726,7 +732,7 @@ class SPP_OT_pointer(bpy.types.Operator):
             elif hit.action and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
                 if drag.begin(self,context,event,hit) or shelf_drag.begin(self,context,event,hit):
                     return {"RUNNING_MODAL"}
-                if ((hit.action[0] in {"MENU","PRESET_IMPORT","BRUSH_FILTER","LETTERING","MASK_FILTER","SMART_IMPORT","SMART_SAVE"} or
+                if ((hit.action[0] in {"MENU","PRESET_IMPORT","BRUSH_FILTER","LETTERING","VECTOR_EDIT","MASK_FILTER","SMART_IMPORT","SMART_SAVE"} or
                      hit.action==("LINK","LINK") or hit.action[:2]==("SWATCH","EDIT")) and
                         event.type=="LEFTMOUSE" and event.value=="PRESS"):
                     # Menus and dialogs at either edge may land under the pointer.
