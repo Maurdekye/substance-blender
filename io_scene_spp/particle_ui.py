@@ -2,7 +2,7 @@
 import bpy
 from bpy.props import FloatProperty, StringProperty
 
-from . import (deck, drawkit, particle_styles as styles, particle_tool as tool,
+from . import (deck, drawkit, symmetry, particle_styles as styles, particle_tool as tool,
                region_paint, studio)
 from .drawkit import ACCENT, ALERT, FIELD, HOVER, INK, LINE, MUTED, PANEL, RAISED, fade
 
@@ -49,8 +49,7 @@ def command(ctx,args,event,hit):
     elif key=="INVERT":
         tool.invert(ctx)
     elif key=="MIRROR":
-        paint = ctx.tool_settings.image_paint
-        paint.use_symmetry_x = not paint.use_symmetry_x
+        symmetry.change(ctx,"TOGGLE")
     elif key=="SEED":
         opt.seed = (opt.seed+1)%1073741824
         s.serial = 0
@@ -103,8 +102,8 @@ def strip(p,ctx,start,right):
         slider(p,x,8,w,opt,key)
         x += w+8
     if right-x>=32:
-        p.button((x,8,31,28),("PHYSICS","MIRROR"),"Mirror X    L","mirror",
-                 active=ctx.tool_settings.image_paint.use_symmetry_x)
+        p.button((x,8,31,28),("PHYSICS","MIRROR"),symmetry.tip(ctx),"mirror",
+                 active=bool(symmetry.active(ctx)))
 
 
 def dock(p,ctx,top):
@@ -132,8 +131,8 @@ def dock(p,ctx,top):
     p.text(56,y+14,t.label if t else "Choose a paint target",MUTED,12,w-150)
     p.button((w-89,y,36,28),("PHYSICS","INVERT"),"Reverse ink    X",
              "swap" if not t or t.gray else "erase",active=bool(t and not t.gray and t.alpha and opt.erase),bg=FIELD)
-    p.button((w-49,y,36,28),("PHYSICS","MIRROR"),"Mirror X    L","mirror",
-             active=ctx.tool_settings.image_paint.use_symmetry_x,bg=FIELD)
+    p.button((w-49,y,36,28),("PHYSICS","MIRROR"),symmetry.tip(ctx),"mirror",
+             active=bool(symmetry.active(ctx)),bg=FIELD)
     y += 36
     for left,right in (("scale","flow"),("count","travel"),("gravity","spread")):
         if y+29>top+h:
@@ -193,7 +192,8 @@ class SPP_OT_physics_settings(bpy.types.Operator):
         layout.prop(opt,"seed")
         layout.prop(opt,"vary")
         layout.prop(opt,"pen")
-        layout.prop(ctx.tool_settings.image_paint,"use_symmetry_x",text="Mirror X")
+        from . import mirror_guide
+        mirror_guide.native(layout,ctx)
 
     def execute(self,ctx):
         return {"FINISHED"}

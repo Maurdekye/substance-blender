@@ -1,7 +1,7 @@
 """Compact fill properties, hit-tested mode strip and linked canvas feedback."""
 import bpy
 
-from . import graph, region_paint, region_tool, workspace
+from . import graph, region_paint, region_tool, workspace, symmetry
 from .drawkit import (PANEL, BG, FIELD, HOVER, RAISED, LINE, MUTED, INK, ACCENT,
                       ACTIVE, ALERT, fade, rgb)
 
@@ -47,7 +47,8 @@ def popup(layout,ctx,mat):
     row.prop(opts,"outline")
     row.prop(opts,"antialias")
     layout.separator()
-    layout.prop(ctx.tool_settings.image_paint,"use_symmetry_x",text="Mirror matching faces across X    L")
+    from . import mirror_guide
+    mirror_guide.native(layout,ctx)
     layout.prop(opts,"blend")
     layout.prop(opts,"opacity",slider=True)
     try:
@@ -98,8 +99,8 @@ def strip(p,ctx,mat,start,right):
         start += w+7
     for cmd,tip,icon,on in ((("REGION","SWITCH","outline"),"Show region edges","polygon",opts.outline),
                             (("POP","POLYGON"),"Fill options    Right-click","adjust",False),
-                            (("TOOL","MIRROR"),"Mirror matching faces across X    L","mirror",
-                             ctx.tool_settings.image_paint.use_symmetry_x)):
+                            (("TOOL","MIRROR"),symmetry.tip(ctx),"mirror",
+                             bool(symmetry.active(ctx)))):
         if start+34 <= right:
             p.button((start,7,31,30),cmd,tip,icon,active=on,size=18)
             start += 35
@@ -208,8 +209,8 @@ def status(p,ctx,mat,s,room):
         label = f"{verb}   /   {target.label}"
     except ValueError as exc:
         label = str(exc)
-    if ctx.tool_settings.image_paint.use_symmetry_x:
-        title += "   +X"
+    if axes:=symmetry.active(ctx):
+        title += "   +"+axes
     note = s.message
     if not note:
         if len(s.ids):

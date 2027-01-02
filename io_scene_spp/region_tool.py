@@ -4,7 +4,7 @@ import numpy as np
 from bpy.app.handlers import persistent
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty
 
-from . import deck, graph, modes, region_gpu, region_mesh, region_paint, studio
+from . import deck, graph, modes, region_gpu, region_mesh, region_paint, studio, symmetry
 
 KINDS = (
     ("TRIANGLE","Triangle","Fill individual triangles"),
@@ -215,13 +215,13 @@ class Session:
             return
         quads = self.model.quads() if shape!="BOX" else None
         heading = quads.heading(tri,view.points,xy) if quads else None
-        mirror = ctx.tool_settings.image_paint.use_symmetry_x
+        mirror = symmetry.active(ctx)
         key = tri,opts.kind,shape,heading,mirror
         if key!=self.which:
             self.ids = (quads.region(tri,heading,partial=shape=="PATCH") if quads
                         else self.model.expand([tri],opts.kind))
             if mirror:
-                self.ids = self.model.symmetric(self.ids,"POLYGON" if quads else opts.kind)
+                self.ids = self.model.symmetric(self.ids,"POLYGON" if quads else opts.kind,mirror)
             self.which = key
 
 
@@ -311,8 +311,8 @@ class Gesture:
             ids = self.model.expand([self.triangle],opts.kind)
         else:
             ids = region_mesh.EMPTY
-        if ctx.tool_settings.image_paint.use_symmetry_x:
-            ids = self.model.symmetric(ids,opts.kind if self.shape=="BOX" else "POLYGON")
+        if axes:=symmetry.active(ctx):
+            ids = self.model.symmetric(ids,opts.kind if self.shape=="BOX" else "POLYGON",axes)
         s.ids = np.union1d(self.frozen,ids) if len(self.frozen) else ids
         s.message = "" if len(s.ids) else "Drag across faces in this texture set"
 
@@ -403,6 +403,8 @@ class SPP_OT_region_key(bpy.types.Operator):
 
 @persistent
 def invalidate(*_):
+    from . import mirror_guide
+    mirror_guide.reset()
     sync_cursors()
     from . import interaction
     for data in tuple(interaction._state.values()):
@@ -413,7 +415,8 @@ def invalidate(*_):
 
 @persistent
 def mesh_changed(_,deps):
-    from . import interaction
+    from . import interaction,mirror_guide
+    mirror_guide.invalidate(deps)
     active_tools = [d["polygon"] for d in tuple(interaction._state.values()) if d.get("polygon")]
     emitters = [d["particles"] for d in tuple(interaction._state.values()) if d.get("particles")]
     active_tools.extend(d["geometry"] for d in tuple(interaction._state.values()) if d.get("geometry"))

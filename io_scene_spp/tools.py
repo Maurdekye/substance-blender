@@ -20,7 +20,7 @@ COMMANDS = [("MATERIAL", "Material", "Return from channel, mesh map or mask view
             ("MESH", "Next mesh map", "Solo the next available mesh map"),
             ("MESH_BACK", "Previous mesh map", "Solo the previous available mesh map"),
             ("INVERT", "Invert grayscale", "Invert the brush grayscale or swap the paint colors"),
-            ("MIRROR", "Symmetry", "Toggle the X symmetry axis"),
+            ("MIRROR", "Symmetry", "Toggle the selected local mirror axes"),
             ("LAZY", "Lazy mouse", "Toggle stroke stabilization"),
             ("LARGER", "Increase size", "Increase brush size by 10%"),
             ("SMALLER", "Decrease size", "Decrease brush size by 10%"),
@@ -279,16 +279,8 @@ def command(context, action):
     settings = context.tool_settings.image_paint
     brush = settings.brush
     if action == "MIRROR":
-        # Blender's 3D Texture Paint reads mesh flags. The paint settings
-        # flag alone only reaches the add-on's polygon and particle tools.
-        mesh = context.active_object.data
-        if not mesh.is_editable:
-            raise ValueError("Make the mesh editable before changing symmetry")
-        mesh.use_mirror_x = not mesh.use_mirror_x
-        settings.use_symmetry_x = mesh.use_mirror_x
-        if s:=region_tool.active(context):
-            s.clear()
-            deck.refresh(context)
+        from . import symmetry
+        symmetry.change(context,"TOGGLE")
     elif context.mode != "PAINT_TEXTURE" or not brush:
         raise ValueError("Select a paint target first")
     elif action == "INVERT":

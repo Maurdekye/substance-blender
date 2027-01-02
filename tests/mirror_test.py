@@ -8,7 +8,7 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import io_scene_spp as addon
-from io_scene_spp import graph, gestures, projection
+from io_scene_spp import graph, gestures, projection, symmetry
 
 addon.register()
 ctx = bpy.context
@@ -59,11 +59,21 @@ with ctx.temp_override(area=a,region=r):
     matches(four,np.maximum(x,x[::-1]))
     assert int((four>.2).sum())==4*n
     assert bpy.ops.spp.tool(action="MIRROR")=={"FINISHED"}
-    assert not obj.data.use_mirror_x and obj.data.use_mirror_y
+    assert not symmetry.active(ctx) and symmetry.remembered(ctx)=="XY"
+    assert np.array_equal(dab(),initial)
+    assert bpy.ops.spp.tool(action="MIRROR")=={"FINISHED"}
+    assert symmetry.active(ctx)=="XY"
+    assert bpy.ops.spp.symmetry(action="X")=={"FINISHED"}
     y = dab()
     matches(y,np.maximum(initial,initial[::-1]))
-    obj.data.use_mirror_y = False
+    assert bpy.ops.spp.symmetry(action="Y")=={"FINISHED"}
     assert np.array_equal(dab(),initial)
+    assert bpy.ops.spp.symmetry(action="Z")=={"FINISHED"}
+    assert symmetry.active(ctx)=="Z" and paint.use_symmetry_z
+    assert bpy.ops.spp.symmetry(action="TOGGLE")=={"FINISHED"}
+    assert not symmetry.active(ctx) and not paint.use_symmetry_z
+    assert bpy.ops.spp.symmetry(action="TOGGLE")=={"FINISHED"}
+    assert symmetry.active(ctx)=="Z"
     bpy.ops.spp.edit(action="EXIT")
 addon.unregister()
 print("PASS mirrored paint pixels",n,n*2,n*4,"disabled restored")

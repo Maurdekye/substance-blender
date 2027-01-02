@@ -258,7 +258,9 @@ Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled
 | Ctrl + left drag | Horizontal flow using Blender strength, vertical tip angle where supported |
 | Shift-click | Draw a line from the previous click with a brush. In Polygon Fill’s Box mode, reverse the fill. |
 | Ctrl + Shift-click | Constrain the line to 45° increments |
-| L / D | Mirror 3D paint across the active mesh’s local X origin / stabilize strokes |
+| L | Toggle [mirror symmetry](symmetry.md) on the active mesh. The first press uses X on a new mesh. |
+| Shift L | Choose local X, Y and Z, plus plane, intersection and cursor guides. You can also right-click the mirror icon. |
+| D | Stabilize strokes |
 | U / I / Y | Edit or use the quick mask / invert / clear |
 | Hold S + left, middle or right drag | Rotate, move or scale the screen stencil. Shift snaps a turn in 90° steps. |
 | Hold N | Ignore the screen stencil until release in the dedicated workspace |

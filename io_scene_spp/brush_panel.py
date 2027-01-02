@@ -3,7 +3,7 @@ import math
 import bpy
 from bpy.props import FloatVectorProperty, StringProperty
 
-from . import (ink_panel, brush_pad, brush_settings as controls, deck, drawkit, gestures,
+from . import (ink_panel, symmetry, brush_pad, brush_settings as controls, deck, drawkit, gestures,
                pattern_transform, region_tool, targets, tip_stack, tools, workspace, stencil_view)
 from .drawkit import ACCENT, ACTIVE, BG, DARK, FIELD, HOVER, INK, LINE, MUTED, PANEL, RAISED, SUBTLE, fade
 
@@ -148,8 +148,8 @@ def tip(p,ctx,b,x,y,w):
         interface.swatch_button(p,(x,y,w-137,27),("POP","COLOR"),interface.paint_color(ctx),"Brush color")
         p.button((x+w-132,y,29,27),("TOOL","INVERT"),"Swap colors    X","swap",size=15)
         p.button((x+w-98,y,29,27),("PICK",),"Pick material    P","sample",size=15)
-        p.button((x+w-64,y,64,27),("TOOL","MIRROR"),"Mirror X    L","mirror","X",bg=RAISED,
-                 active=prefs.use_symmetry_x,size=15)
+        p.button((x+w-64,y,64,27),("TOOL","MIRROR"),symmetry.tip(ctx),"mirror",symmetry.label(ctx),bg=RAISED,
+                 active=bool(symmetry.active(ctx)),size=15)
 
 
 def motion(p,ctx,b,x,y,w):

@@ -143,12 +143,23 @@ class Mesh:
                 self.centroids[key] = (sums/np.bincount(numbers)[:,None])[ids]
         return self.centroids[key]
 
-    def symmetric(self,ids,kind):
-        """Add matching face centers reflected over local X in the active set."""
+    def symmetric(self,ids,kind,axes="X"):
+        """Add matches for all requested reflections in the active set."""
+        from . import symmetry
         if not len(ids) or kind=="OBJECT" or len(ids)==len(self.co):
             return ids
         grouping = kind if kind in {"TRIANGLE","FACE"} else "POLYGON"
-        if grouping not in self.reflected:
+        pieces = [ids]
+        for signs in symmetry.reflections(axes):
+            lookup = self.reflection(grouping,signs)
+            mirror = lookup[ids]
+            if np.any(mirror>=0):
+                pieces.append(self.expand(mirror[mirror>=0],kind))
+        return np.unique(np.concatenate(pieces)) if len(pieces)>1 else ids
+
+    def reflection(self,grouping,signs):
+        key = grouping,signs
+        if key not in self.reflected:
             pts = self.centers(False,grouping)
             # Two offset grids keep almost-identical centers together near a
             # quantization boundary. Empty cells never select the nearest body part.
@@ -156,16 +167,14 @@ class Mesh:
             normalized = np.float64(pts)/scale
             lookup = np.full(len(pts),-1,np.int32)
             for shift in (0.,.000005):
-                pair = np.stack((normalized,normalized*(-1.,1.,1.)))
+                pair = np.stack((normalized,normalized*signs))
                 orig,mirror = groups.weld(np.round(pair+shift,5))
                 table = np.full(max(orig.max(),mirror.max())+1,-1,np.int32)
                 table[orig] = np.arange(len(orig),dtype=np.int32)
                 replace = lookup<0
                 lookup[replace] = table[mirror[replace]]
-            self.reflected[grouping] = lookup
-        mirror = self.reflected[grouping][ids]
-        result = self.expand(mirror[mirror>=0],kind)
-        return np.union1d(ids,result) if len(result) else ids
+            self.reflected[key] = lookup
+        return self.reflected[key]
 
     def coordinates(self,flat):
         if not flat:

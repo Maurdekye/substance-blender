@@ -8,7 +8,7 @@ from . import path_tool, region_tool, region_ui, effect_ui, mask_stack, pattern_
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
 from . import graph, studio, popups, targets, tools, paint_history, palette, gestures
-from . import stencil_view, stencil_move, tip_stack
+from . import stencil_view, stencil_move, tip_stack, mirror_guide
 
 _handles = []
 _items = []
@@ -82,6 +82,7 @@ def draw():
         if not editor and area in brush_panel.CANVAS:
             brush_panel.draw(page,context,cache)
             stencil_move.draw(page,context,cache)
+            mirror_guide.draw(page,context,cache)
         if item:
             shelf_drag.badge(context,item,cache)
         elif not editor and not material_picker.active(context):
@@ -103,6 +104,7 @@ def reset(*_):
     material_picker.reset()
     path_tool.reveal_all()
     stencil_view.reset()
+    mirror_guide.reset()
     for fn in _hints.values():
         if bpy.app.timers.is_registered(fn):
             bpy.app.timers.unregister(fn)
@@ -117,6 +119,9 @@ def register():
     if bpy.app.background:
         return
     sheet_render.register()
+    mirror_guide.register()
+    _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
+        mirror_guide.model_overlay,(),"WINDOW","POST_VIEW")))
     _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
         region_tool.model_overlay,(),"WINDOW","POST_VIEW")))
     _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
@@ -132,6 +137,7 @@ def register():
 
 
 def unregister():
+    mirror_guide.unregister()
     stencil_view.release_all()
     sheet_render.unregister()
     if path_tool.reveal_all in bpy.app.handlers.save_pre:
@@ -305,6 +311,11 @@ def command(context, action, event, hit):
     data = state(context)
     wm = context.window_manager
     mat = studio.material(context)
+    if cmd=="MIRROR_CFG":
+        return mirror_guide.command(context,args[0])
+    if (action in {("TOOL","MIRROR"),("PHYSICS","MIRROR")} and
+            (event.type=="RIGHTMOUSE" or event.shift)):
+        return mirror_guide.toggle(context)
     if cmd=="LINK":
         if args[0]=="LINK":
             return bpy.ops.spp.color_link("INVOKE_DEFAULT",True,action="LINK")
@@ -659,6 +670,11 @@ class SPP_OT_pointer(bpy.types.Operator):
             region_tool.hover(context,event,owned or hit is not None)
             geometry_ui.hover(context,event,hit,owned)
             return {"PASS_THROUGH"}
+        if state(context).get("mirror_options") and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
+            action = hit.action if hit else None
+            if not (action and (action[0]=="MIRROR_CFG" or action in {
+                    ("TOOL","MIRROR"),("PHYSICS","MIRROR")})):
+                mirror_guide.close(context)
         if not hit:
             if not owned and geometry_ui.click(context,event):
                 return {"FINISHED"}
@@ -776,6 +792,7 @@ def register_inputs():
     for name,st in (("Node Editor","NODE_EDITOR"),("Image","IMAGE_EDITOR"),("3D View","VIEW_3D"),
                     ("Image Paint","EMPTY"),("Object Mode","EMPTY")):
         km = cfg.keymaps.new(name=name,space_type=st,region_type="WINDOW")
+        _items.append((km,km.keymap_items.new("spp.close_symmetry","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.end_geometry","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.particle_exit","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.end_transform","ESC","PRESS",head=True)))
@@ -791,4 +808,4 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,material_picker.SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (*mirror_guide.CLASSES,stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,material_picker.SPP_OT_sample,SPP_OT_pointer)

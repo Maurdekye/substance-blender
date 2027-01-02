@@ -6,7 +6,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty
 import numpy as np
 
-from . import (deck, drawkit, graph, modes, particle_gpu, particle_render, particle_shelf,
+from . import (deck, drawkit, graph, modes, symmetry, particle_gpu, particle_render, particle_shelf,
                particle_sim as sim, particle_styles as styles, path_surface, region_paint,
                region_tool, studio)
 
@@ -171,7 +171,7 @@ class Stroke:
         self.cfg = values(opt)
         self.seed = opt.seed+(session.serial if opt.vary else 0)*421
         self.scale = opt.scale
-        self.mirror = ctx.tool_settings.image_paint.use_symmetry_x
+        self.mirror = symmetry.active(ctx)
         self.pen = opt.pen
         self.blend = opt.blend
         self.value = opt.value if not event.shift else 1.-opt.value
@@ -237,7 +237,7 @@ class Stroke:
         simbrush = sim.Simulation(self.domain,self.cfg,self.scale,self.seed+len(self.marks)*1009,pressure)
         values = simbrush.launch(pt,direction)
         if self.mirror:
-            values = sim.mirrored(self.domain,values)
+            values = sim.mirrored(self.domain,values,self.mirror)
         if self.count+len(values)>sim.MAX_SEGMENTS or len(self.marks)>=128:
             raise ValueError("This stroke is full. Release and continue with a new stroke")
         self.count += len(values)

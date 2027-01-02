@@ -266,11 +266,17 @@ class Simulation:
             self.trace(*args)
 
 
-def mirrored(domain,marks):
-    """Reflect individual deposits across object X. Reject missing counterparts."""
+def mirrored(domain,marks,axes="X"):
+    """Each reflection starts from the source deposits, never earlier copies."""
+    from . import symmetry
+    return merge([marks]+[reflect(domain,marks,signs) for signs in symmetry.reflections(axes)])
+
+
+def reflect(domain,marks,signs):
+    """Reject missing counterparts before a stroke can reach the image."""
     surface = domain.mesh
     basis = surface.matrix[:3,:3]
-    linear = basis@np.diag((-1.,1.,1.))@np.linalg.inv(basis)
+    linear = basis@np.diag(signs)@np.linalg.inv(basis)
     offset = (linear@surface.center-surface.center)/surface.span
     start,end = marks.start@linear.T+offset,marks.end@linear.T+offset
     normals = unit(marks.normal@np.linalg.inv(linear))
@@ -281,6 +287,6 @@ def mirrored(domain,marks):
     ids = np.array([h[2] if h[2] is not None else -1 for h in nearby],np.int32)
     ok = (ids>=0)&(dot(surface.face_normals[ids],normals)>.035)
     if np.count_nonzero(ok)<.8*len(marks):
-        raise ValueError("Missing a matching surface. Press L to turn off Mirror X")
+        raise ValueError("Missing a matching surface. Press L to turn off symmetry")
     other = Marks(start,end,marks.radii,marks.alpha,normals,marks.time,surface.part[ids])
-    return merge([marks,other.select(ok)])
+    return other.select(ok)

@@ -3,6 +3,7 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/symmetry_test.py
 .\test.ps1 -Script tests/material_sample_test.py
 .\test.ps1 -Script tests/material_ink_test.py
 .\test.ps1 -Script tests/mat_layers_test.py
@@ -267,3 +268,6 @@ The graphical test `tests/material_picker_gui.py` uses `--material_picker-test` 
 ## Mirror check
 
 Run `tests/mirror_test.py` in a factory-startup background process. It compares the alpha of a 3D paint stroke with the same stroke reflected along X, Y and both axes, then checks the original one-sided result again. The button state alone cannot establish that painting was mirrored. The isolated graphical test `tests/mirror_gui.py` uses `--mirror-test` and simulated pointer events.
+
+
+`tests/symmetry_test.py` checks plane intersections at edges and vertices, disconnected Polygon Fill groups, rotated and scaled particle strokes, undo-safe identifiers and persistence across a .blend save. Run `tests/symmetry_gui.py` with `--symmetry-test` in the same isolated window setup. It uses real controls, tests four painted quadrants, verifies separate cursor locations and checks the Polygon Fill shortcut context.

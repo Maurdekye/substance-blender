@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.37.0
+
+- [Mirror across one or more local axes](docs/symmetry.md) in the Painter workspace. **L** turns the selected axes off and back on. The last combination stays with the mesh.
+- Right-click the mirror icon or press **Shift L** to show or hide the plane, intersection and reflected 3D brush centers.
+- Polygon Fill and particles follow the active mesh’s axes. A missing intermediate panel no longer prevents a diagonal counterpart from receiving Polygon Fill.
+
 ## 0.36.0
 
 - [Choose the brush material](docs/material-brush.md) on the canvas. Toggle or isolate channels, drag a value, type it or pick a color. Reuse up to six pinned combinations across texture sets in the same scene.

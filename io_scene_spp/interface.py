@@ -1,7 +1,7 @@
 """Responsive controls for the dedicated Painter canvas, layer stack and shelf."""
 import bpy
 
-from . import geometry_ui, unified, uv_tiles
+from . import geometry_ui, unified, uv_tiles, symmetry
 import numpy as np
 
 from . import particle_tool, particle_ui
@@ -224,7 +224,7 @@ def viewbar(p, context, mat):
             start += width
         for action,tip,icon,on in ((("POP","BRUSH"),"Brush settings    Right-click","adjust",
                                  brush_panel.state(context).get("brush_host")==context.area.as_pointer()),
-                                   (("TOOL","MIRROR"),"Mirror across X    L","mirror",settings.use_symmetry_x)):
+                                   (("TOOL","MIRROR"),symmetry.tip(context),"mirror",bool(symmetry.active(context)))):
             if start+33 <= right:
                 p.button((start,7,31,30),action,tip,icon,active=on,size=18)
                 start += 35
@@ -822,8 +822,8 @@ def controls(p, context, mat, layer, top):
         if top+h-y > 34:
             p.button((pad,y,col,27),("TOOL","LAZY"),"Stabilize the stroke    D",label="Stabilizer",bg=RAISED,
                      active=context.tool_settings.image_paint.brush.use_smooth_stroke)
-            p.button((pad+col+8,y,col,27),("TOOL","MIRROR"),"Mirror across X    L","mirror","Mirror",bg=RAISED,
-                     active=context.tool_settings.image_paint.use_symmetry_x)
+            p.button((pad+col+8,y,col,27),("TOOL","MIRROR"),symmetry.tip(context),"mirror","Mirror "+symmetry.label(context),bg=RAISED,
+                     active=bool(symmetry.active(context)))
             y += 36
         if top+h-y > 33:
             if brush_panel.eligible(context) and w>=241:

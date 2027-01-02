@@ -8,7 +8,7 @@ from . import sets, tools, workspace, gestures
 KEYS = [
     ("ONE", "PAINT", ""), ("TWO", "ERASE", ""), ("THREE", "PROJECT", ""),
     ("FOUR", "POLYGON", ""), ("FIVE", "SMEAR", ""), ("SIX", "CLONE", ""),
-    ("L", "MIRROR", ""), ("D", "LAZY", ""), ("X", "INVERT", ""),
+    ("L", "MIRROR", ""), ("L", "MIRROR_OPTIONS", "SHIFT"), ("D", "LAZY", ""), ("X", "INVERT", ""),
     ("P", "SAMPLE", ""), ("P", "SAMPLE_ALL", "SHIFT"),
     ("C", "CHANNEL", ""), ("C", "PREVIOUS", "SHIFT"), ("M", "MATERIAL", ""),
     ("B", "MESH", ""), ("B", "MESH_BACK", "SHIFT"), ("N", "STENCIL", ""),
@@ -64,6 +64,11 @@ def dispatch(context, action, event):
         if action=="PROPERTIES":
             bpy.ops.spp.physics_settings("INVOKE_DEFAULT")
             return {"FINISHED"}
+    if action=="MIRROR_OPTIONS":
+        from . import mirror_guide
+        if not event.is_repeat:
+            mirror_guide.toggle(context)
+        return {"FINISHED"}
     if action=="POSITION_STENCIL":
         if not bpy.ops.spp.move_stencil.poll():
             return {"PASS_THROUGH"}
