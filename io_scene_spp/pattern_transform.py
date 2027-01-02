@@ -115,7 +115,7 @@ def binding(ctx,mat):
         return
     item = edit.owner(mat)
     d = edit.config(item)
-    if d and edit.transformable(d["kind"]):
+    if d and "tri_blend" not in d and edit.transformable(d["kind"]):
         image = item.mask if mat.spp_target=="MASK" else item.image
         if image:
             return (ctx.active_object.session_uid,mat.session_uid,mat.spp_index,mat.spp_target,

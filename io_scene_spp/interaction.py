@@ -420,6 +420,11 @@ def command(context, action, event, hit):
     elif cmd=="BRUSH_CLEAR":
         wm.spp_brush_search = ""
         wm.spp_brush_category = "ALL"
+    elif cmd=="MASK_FILTER":
+        bpy.ops.spp.mask_filter("INVOKE_DEFAULT")
+    elif cmd=="MASK_CLEAR":
+        from . import smart_ui
+        smart_ui.clear(context)
     elif cmd=="SMART_SAVE":
         bpy.ops.spp.smart_save("INVOKE_DEFAULT",True)
     elif cmd=="SMART_IMPORT":
@@ -479,6 +484,8 @@ def command(context, action, event, hit):
         bpy.ops.spp.center_pattern("EXEC_DEFAULT",True)
     elif cmd=="HANDLE":
         bpy.ops.spp.transform_pattern("INVOKE_DEFAULT",True,handle=args[0])
+    elif cmd=="MASK_WRAP":
+        bpy.ops.spp.pattern_wrap("EXEC_DEFAULT",True)
     elif cmd=="TUNE_PAGE":
         if args[0]!="UV":
             pattern_transform.stop(context)
@@ -698,7 +705,7 @@ class SPP_OT_pointer(bpy.types.Operator):
             elif hit.action and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
                 if drag.begin(self,context,event,hit) or shelf_drag.begin(self,context,event,hit):
                     return {"RUNNING_MODAL"}
-                if ((hit.action[0] in {"MENU","PRESET_IMPORT","BRUSH_FILTER","LETTERING"} or
+                if ((hit.action[0] in {"MENU","PRESET_IMPORT","BRUSH_FILTER","LETTERING","MASK_FILTER","SMART_IMPORT","SMART_SAVE"} or
                      hit.action==("LINK","LINK") or hit.action[:2]==("SWATCH","EDIT")) and
                         event.type=="LEFTMOUSE" and event.value=="PRESS"):
                     # Menus and dialogs at either edge may land under the pointer.

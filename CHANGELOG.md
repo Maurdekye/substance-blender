@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.27.0
+
+- [Import smart masks](docs/smart-masks.md) from local .spmsk files. Search by name or effect, drag onto a layer, then adjust the translated steps or paint over them. Batch import keeps the first copy of a repeated preset.
+- Add 16 original masks for 32 built-in choices. Use surface direction, curvature, occlusion, thickness, scuffs and fibers. Reuse assigned maps or estimate missing inputs on the mesh.
+- Switch supported texture steps between UV and triplanar mapping. Control rotation, repeat and sharpness in the dock. This can carry one continuous pattern across a UV seam.
+- Reconstruct more generator masks in .spp projects. Unpack supported stacks into editable steps with a hidden backup. Blended generators may remain snapshots.
+- Remove a seam that could run through a noise texture when the pattern crossed its origin. Existing painted images stay unchanged.
+
 ## 0.26.0
 
 - [Share a color](docs/shared-colors.md) between fill layers within a texture set. Click a swatch to recolor the group. Right-click a swatch to link a new fill. Right-click the linked source name to detach.

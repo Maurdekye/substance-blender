@@ -29,7 +29,7 @@ def field(p,x,y,w,key,d):
 
 
 def controls(p,ctx,mat,layer,item,y,limit):
-    from . import interaction, interface, pattern_transform
+    from . import interaction, interface, pattern_transform, smart_fields
     d = edit.display(item)
     if not d:
         return False
@@ -48,7 +48,7 @@ def controls(p,ctx,mat,layer,item,y,limit):
         return True
     pages = [("SHAPE","Shape")]
     if edit.transformable(kind):
-        pages.append(("UV","UV"))
+        pages.append(("TRI","3D") if "tri_blend" in d else ("UV","UV"))
     if kind in {"NOISE","FOLDS","STITCH","DOTS","TILES","STRIPES","STAR"} or edit.transformable(kind):
         pages.append(("TONE","Tone"))
     key = ("pattern_page",mat.session_uid,mat.spp_index,kind)
@@ -58,7 +58,11 @@ def controls(p,ctx,mat,layer,item,y,limit):
     if len(pages)>1:
         width = w-30-(114 if w>=315 else 37)
         interface.segments(p,15,y,width,pages,tab,"TUNE_PAGE",26)
-        if tab=="UV":
+        if tab in {"SHAPE","TRI"} and kind in smart_fields.WRAP:
+            p.button((21+width,y,w-36-width,26),("MASK_WRAP",),
+                     "Blend three projections on the mesh to hide UV seams",
+                     "box","Triplanar" if w>=315 else "",active="tri_blend" in d,bg=RAISED,size=15)
+        elif tab=="UV":
             on = pattern_transform.active(ctx)
             p.button((21+width,y,w-36-width,26),("POSITION",),"Edit placement on the UV canvas",
                      "check" if on else "fit",("Done" if on else "Transform") if w>=315 else "",

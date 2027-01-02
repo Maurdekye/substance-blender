@@ -38,7 +38,7 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.26.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.27.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
@@ -367,3 +367,13 @@ The last row measures the initial fit to an image already in the file. It gives 
 - Original mark recovery was spot-checked on project copies. Some of the selected layers produced color and mask images, and some recorded hits produced no pixels. There was no side-by-side comparison with Painter.
 
 Use copies of trusted files. This reader has size and structure checks but has not been audited for hostile input. Unexpected object types, material layouts, HDF5 variants or oversized maps can fail import. A large project may require substantial memory, even with a small preview cap.
+
+## Smart mask records
+
+The [preset reader](../io_scene_spp/preset_read.py) checks the record signature, version, class and final offset. Only local `DataSmartMask` records are accepted for .spmsk. The [translator](../io_scene_spp/smart_recipe.py) takes parameters from the action stack and supported nested sources. It stores validated .sbmask steps in the scene with a digest of the chosen record for duplicate detection. Graph names select local algorithms. Embedded code and remote resources are never evaluated.
+
+Some .spp mask actions use explicit bitmap references for curvature, position, object normals, thickness or ambient occlusion. Input indices are scoped to the individual action. The reader can separate a supported, full-strength first generator on an initially black mask when unpacking its effects. It preserves a composite when separate operations would change the surrounding blend. Generator internals, numeric blend codes and grading conversions remain inferences. See [smart masks](smart-masks.md) for user-facing limits.
+
+[Adobe’s blend descriptions](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/layer-stack/blending-modes) describe what artists see. The mapping from stored integers is inferred separately. In a comparison of 13 blend operations across six saved maps, treating layer code 10 as Multiply had the lowest combined absolute error. Individual results varied. Existing records keep their original code on an unchanged save. New Multiply edits still use the earlier observed code 4. The add-on no longer assumes that explicit Linear Burn can use code 10 in a layer-preserving project copy.
+
+For approximate triplanar mapping, explicit generator switches and selected projection records choose three samples from an object-space frame. Axis weights come from the absolute normal components. Sharpness raises those weights before normalization. This uses shared mesh positions across UV cuts. It cannot reproduce all Painter projector transforms or independently edited materials.

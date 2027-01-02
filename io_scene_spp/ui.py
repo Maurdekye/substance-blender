@@ -749,6 +749,7 @@ class SPP_FH_project(bpy.types.FileHandler):
 def menu(self,context):
     self.layout.operator("import_scene.painter_spp",text="Substance Painter Project (.spp)")
     self.layout.operator("import_scene.painter_brushes",text="Painter Brushes (.sppr)")
+    self.layout.operator("spp.smart_import",text="Smart Masks (.spmsk, .sbmask)")
 
 
 CLASSES=(color_links.SPP_OT_color_link,*geometry_ui.CLASSES,*output_ui.CLASSES,path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
@@ -820,6 +821,10 @@ def register():
     bpy.types.WindowManager.spp_keys=BoolProperty(name="Painter shortcuts",options={"SKIP_SAVE"},
         get=shortcuts.get_keys,set=shortcuts.set_keys,
         description="Use Painter-style shortcuts in this workspace. Includes 1–6 tools, C, M, X, F1–F6 and Alt navigation")
+    bpy.types.WindowManager.spp_mask_search=StringProperty(name="Search masks",options={"SKIP_SAVE","TEXTEDIT_UPDATE"},
+        update=smart_ui.refresh,maxlen=100)
+    bpy.types.WindowManager.spp_mask_category=EnumProperty(name="Mask source",items=smart_ui.CATEGORIES,
+        options={"SKIP_SAVE"},update=smart_ui.refresh)
     bpy.types.WindowManager.spp_brush_search=StringProperty(name="Search brushes",options={"SKIP_SAVE","TEXTEDIT_UPDATE"},
         update=preset_import.refresh,maxlen=100)
     bpy.types.WindowManager.spp_brush_category=EnumProperty(name="Brush source",items=preset_import.CATEGORIES,
@@ -899,6 +904,8 @@ def unregister():
     del bpy.types.Object.spp_bindings
     del bpy.types.Object.spp_set_index
     del bpy.types.Object.spp_show_sets
+    del bpy.types.WindowManager.spp_mask_category
+    del bpy.types.WindowManager.spp_mask_search
     del bpy.types.WindowManager.spp_brush_category
     del bpy.types.WindowManager.spp_brush_search
     del bpy.types.WindowManager.spp_asset_type

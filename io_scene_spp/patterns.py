@@ -67,6 +67,10 @@ def noise(x,y,seed):
     """Continuous seeded value noise with four octaves."""
     out=np.zeros(np.broadcast_shapes(x.shape,y.shape),np.float32)
     grid=np.random.default_rng(seed & 0xffffffff).random((257,257),dtype=np.float32)
+    # Negative cells wrap through 255. Their far edge must be the same as
+    # the near edge of cell zero or a translated pattern gets a visible cross.
+    grid[-1,:] = grid[0,:]
+    grid[:,-1] = grid[:,0]
     for weight in (8/15,4/15,2/15,1/15):
         i,j=np.floor(x),np.floor(y)
         dx,dy=x-i,y-j
@@ -177,6 +181,13 @@ def mesh_maps(target,size,axis):
 
 def pattern(kind,size,target=None,scale=(1,1),angle=0,offset=(0,0),width=.5,seed=0,thread=.6,
             center=.5,out_low=0.,out_high=1.):
+    from . import smart_fields
+    if kind in smart_fields.MESH:
+        return smart_fields.mesh_pattern(dict(kind=kind,radius=3),size,target)
+    if kind in smart_fields.NOISE:
+        return smart_fields.texture(dict(kind=kind,scale=scale[0],scale_y=scale[1],
+                                    angle=angle,offset_x=offset[0],offset_y=offset[1],
+                                    seed=seed,width=width),size)
     if kind=="STITCH":
         distance=mesh_maps(target,size,"BORDER")
         # Place dashes along the dominant boundary tangent.

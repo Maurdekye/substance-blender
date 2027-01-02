@@ -67,3 +67,31 @@ def preset(path,shape="RoundBrush",version=1,smear=False,particle=False,bitmap=F
     with path.open("xb") as f:
         Builder(f,None).write_tree(result)
     return path
+
+
+
+def mask_preset(path,kind="mg_mask_editor",values=None,version=1):
+    """Write a small mask with numeric controls into an independent HDF5 file."""
+    reader = EditableDocument(pack("<III",0x1b7c2fdd,version,0)+(bytes(8) if version else bytes([18])))
+    reader.version = version
+    values = values if values is not None else {
+        "curvature_opacity":.92,"curvature_fine":1.,"texture_opacity":.61,"texture_scale":2.,
+        "texture_blendmode":1.,"global_balance":.48,"global_contrast":.28}
+
+    def obj(name,**data):
+        reader.declare(name,[(key,kind) for key,(kind,_) in data.items()])
+        return dict(_class=name,**{key:v for key,(_,v) in data.items()})
+
+    tweaks = [obj("DataTweak",identifier=(16,key),value=(1,v)) for key,v in values.items()]
+    proc = obj("DataProcedural",urlToSbsRes=(16,"resource://test/"+kind),tweaks=(19,tweaks))
+    src = obj("DataSourceProcedural",procedural=(18,proc))
+    action = obj("DataActionFill",sources=(19,[src]),projection=(9,6))
+    stack = obj("DataActionsStack",items=(19,[action]))
+    mask = obj("DataSmartMask",actionsStack=(18,stack))
+    w = Writer(reader)
+    w.value(18,mask,0)
+    if version:
+        pack_into("<I",w.output,16,len(w.seen))
+    with path.open("xb") as f:
+        Builder(f,None).write_tree({"preset_3.bin" if version else "preset.bin":New(w.output)})
+    return path

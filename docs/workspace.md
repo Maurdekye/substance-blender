@@ -135,6 +135,8 @@ To use your own artwork, click **Import** on the Stencils or Decals shelf, then 
 
 ## Reuse a smart mask
 
+**Find a mask.** Click the magnifying glass in **Masks**. Filter by **Built-in**, **Saved** or **Painter**. Drag in local .spmsk files to add translated presets. See [smart masks](smart-masks.md) for batch import, mesh inputs and limits.
+
 **Add stitching to a jacket.** Select the jacket texture set. Click the bucket beside **Layers**, choose a thread color, then click **Masks → Topstitch**. The new layer now shows along UV island edges. Select **Stitches** and drag **Inset**, **Dashes** or **Thread** in the dock. Try **Twin seam** for parallel rows. UV borders can also run through seams you don’t want. Add a paint step and choose **Hide** to brush those sections away.
 
 **Choose a target.** Click a card for the selected layer. Drag to a different layer, folder, mask thumbnail or effect row to use that parent’s mask. Drop on the model, UVs or a texture set to use the selected layer there. If the stack is empty, the add-on creates a fill. An untouched transparent paint layer has no color to reveal, so the mask appears in **Solo**. Click the paint thumbnail to return to color.
@@ -149,6 +151,9 @@ The built-in presets start on a black base. The first generated pattern normally
 | Fading and wear | Hem fade, Sun wash, Creases, Speckles, Clouds |
 | Prints and texture | Plaid, Argyle, Racing, Stars, Halftone, Knit |
 | Local highlight | Soft spot |
+| Garment wear | Stonewash, Lint, Velvet nap, Bleach, Worn piping, Fold tips |
+| Weather and exposure | Rain trails, Paint spatter, Salt spray, Mud splashes, Dusty folds, Sun fade |
+| Hardware and lighting | Scraped, Patina, Under light, Polished |
 
 **Keep your own mask.** Right-click a mask thumbnail and choose **Create smart mask**. Or open the Masks shelf and click **Save mask**. Name it and confirm. The new card appears first in this scene. The mask, its steps and hidden copies go into the preset. Save the .blend to keep the shelf. Right-click a saved card to rename or remove it. Previously applied copies stay on their layers.
 

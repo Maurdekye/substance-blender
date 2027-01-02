@@ -75,7 +75,7 @@ def target(obj,slot):
         raise ValueError("This texture set has no faces")
     co = co[:,:,(0,2,1)].astype(float)
     co[:,:,2] *= -1
-    return SimpleNamespace(co=co,uv=uv)
+    return SimpleNamespace(co=co,uv=uv,mesh=obj.data,slot=slot,mat=obj.data.materials[slot])
 
 
 def quantize(values):
@@ -126,7 +126,7 @@ def capture(obj,layer,name,adapt=True):
         if d:
             # A generated image can also be painted on. Never silently discard those strokes.
             try:
-                if mesh is None and d["kind"] in mask_tools.MESH:
+                if mesh is None and mask_tools.needs_mesh(d):
                     mesh = target(obj,obj.active_material_index)
                 expected = quantize(presets.generate(d,w,mesh))
                 if np.array_equal(a,expected):
@@ -206,7 +206,7 @@ def prepare(obj,slot,mat,layer,data,planes,replace,created):
     if (n+int(fresh and rows[0]["type"]=="solid"))*side*side>mask_file.MAX_RAW:
         raise ValueError("This mask would create over 128 million pixels. Try a lower resolution")
     mesh = None
-    if any(s["type"]=="pattern" and s["recipe"]["kind"] in mask_tools.MESH for s in rows):
+    if any(s["type"]=="pattern" and mask_tools.needs_mesh(s["recipe"]) for s in rows):
         mesh = target(obj,slot)
     prefix = (layer.name if layer else data["name"])+" • "
     steps = []

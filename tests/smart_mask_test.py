@@ -178,4 +178,4 @@ with workspace.override(ctx,workspace.viewport(ctx)):
     assert bpy.ops.spp.mask_item(action="REMOVE")=={"FINISHED"}
     assert "_spp_smart" not in layer
 addon.unregister()
-print("PASS 16 smart masks, paint, Levels, links, copy, different resolutions, portable file and .blend reload")
+print("PASS",len(mask_presets.STOCK),"smart masks, paint, Levels, links, copy, different resolutions, portable file and .blend reload")

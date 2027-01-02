@@ -3,7 +3,7 @@ import json
 import bpy
 import numpy as np
 from bpy.props import EnumProperty, FloatProperty, IntProperty, BoolProperty
-from . import graph, projection, patterns, replay, anchors, mask_history, modes
+from . import graph, projection, patterns, replay, anchors, mask_history, modes, smart_fields
 
 
 GENERATORS=(("WHITE","White"),("BLACK","Black"),("BORDER","UV borders"),
@@ -16,12 +16,18 @@ GENERATORS=(("WHITE","White"),("BLACK","Black"),("BORDER","UV borders"),
 FILTERS=(("BLUR","Blur"),("LEVELS","Levels"),("GROW","Grow"),
          ("SHRINK","Shrink"),("OUTLINE","Outline"),("HIGHPASS","High pass"),
          ("INVERT","Invert"))
-LABELS=dict(GENERATORS+FILTERS)
-MESH={"X","Y","Z","BORDER","WEAR","STITCH","TILE_HEIGHT"}
+# Append choices after existing filters to preserve enum ordinals in scenes.
+LABELS=dict(GENERATORS+FILTERS+smart_fields.INPUTS+smart_fields.TEXTURES)
+GENERATORS+=smart_fields.INPUTS+smart_fields.TEXTURES
+MESH={"X","Y","Z","BORDER","WEAR","STITCH","TILE_HEIGHT"} | smart_fields.MESH
 
 
 RECIPE_FIELDS=("kind","scale","scale_y","angle","radius","width","seed","balance","contrast",
                "offset_x","offset_y","invert_source")
+
+
+def needs_mesh(d):
+    return d["kind"] in MESH or "tri_blend" in d
 
 
 def first_blend(layer):
@@ -109,6 +115,8 @@ class SPP_OT_mask_make(bpy.types.Operator):
     offset_x: FloatProperty(name="Offset U",soft_min=-1,soft_max=1)
     offset_y: FloatProperty(name="Offset V",soft_min=-1,soft_max=1)
     invert_source: BoolProperty(name="Invert pattern")
+    triplanar: BoolProperty(name="Triplanar",description="Wrap over the object using its position and normals")
+    tri_blend: FloatProperty(name="Projection sharpness",min=0,max=1,default=.5,subtype="FACTOR")
     scale: FloatProperty(name="Repeat X",min=.01,max=2048,soft_max=64,default=8)
     scale_y: FloatProperty(name="Repeat Y",min=.01,max=2048,soft_max=64,default=8)
     angle: FloatProperty(name="Rotation",subtype="ANGLE")
@@ -137,15 +145,21 @@ class SPP_OT_mask_make(bpy.types.Operator):
             if self.kind=="STITCH":
                 layout.prop(self,"scale",text="Dashes per UV")
                 layout.prop(self,"width",text="Thread width")
+        elif self.kind in smart_fields.MESH:
+            layout.prop(self,"radius",text="Edge radius" if self.kind in smart_fields.CURVES else "Blur radius")
         elif self.kind not in MESH and self.kind not in {"BLACK","WHITE"}:
             layout.prop(self,"scale")
             layout.prop(self,"scale_y")
+            if self.kind in smart_fields.WRAP:
+                layout.prop(self,"triplanar")
+                if self.triplanar:
+                    layout.prop(self,"tri_blend")
             layout.prop(self,"angle")
             layout.prop(self,"offset_x")
             layout.prop(self,"offset_y")
-            if self.kind in {"DOTS","TILES","STRIPES","STAR"}:
+            if self.kind in {"DOTS","TILES","STRIPES","STAR"} or self.kind in smart_fields.NOISE:
                 layout.prop(self,"width")
-            if self.kind in {"NOISE","FOLDS"}:
+            if self.kind in {"NOISE","FOLDS"} or self.kind in smart_fields.NOISE:
                 layout.prop(self,"seed")
         if self.kind=="LEVELS" or self.kind not in dict(FILTERS):
             layout.prop(self,"balance")
@@ -171,6 +185,9 @@ class SPP_OT_mask_make(bpy.types.Operator):
             for k,v in json.loads(data).items():
                 if k in RECIPE_FIELDS:
                     setattr(self,k,v)
+                elif k=="tri_blend":
+                    self.triplanar=True
+                    self.tri_blend=v
         return context.window_manager.invoke_props_dialog(self,width=320)
 
     def execute(self,context):
@@ -186,6 +203,9 @@ class SPP_OT_mask_make(bpy.types.Operator):
             return {"CANCELLED"}
         try:
             mode=self.blend
+            d={k:getattr(self,k) for k in RECIPE_FIELDS}
+            if self.kind in smart_fields.WRAP and self.triplanar:
+                d["tri_blend"]=self.tri_blend
             if self.kind in dict(FILTERS):
                 if not layer.mask:
                     raise ValueError("Add a mask before filtering")
@@ -197,10 +217,10 @@ class SPP_OT_mask_make(bpy.types.Operator):
             else:
                 from . import mask_presets
                 target=(replay.Target(context.active_object,recorded=self.target!="NEW" and layer.original_index>=0
-                                      and not layer.original_uid) if self.kind in MESH else None)
-                a=mask_presets.generate({k:getattr(self,k) for k in RECIPE_FIELDS},size,target)
+                                      and not layer.original_uid) if needs_mesh(d) else None)
+                a=mask_presets.generate(d,size,target)
             name=LABELS[self.kind]
-            record=json.dumps({k:getattr(self,k) for k in RECIPE_FIELDS})
+            record=json.dumps(d)
             if self.target=="ITEM" and (layer.mask_index>=len(layer.masks) or not layer.masks[layer.mask_index].recipe):
                 raise ValueError("Select a generated mask first")
             im=graph.packed(layer.name+" • "+name,patterns.mask_pixels(a))

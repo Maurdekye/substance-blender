@@ -24,8 +24,6 @@ def convert_row(mat,target,row,size):
                 # Children already contain the underlying height. Applying Hard
                 # Light a second time discards all relief over a zero base.
                 value="MIX"
-            if key=="height" and code==10 and row.height_pattern:
-                value="ADD"
             setattr(layer,"blend" if key=="color" else "blend_"+key,value)
             if code!=25:
                 known = value!="MIX" or (key=="height" and layer.folder and code==2)

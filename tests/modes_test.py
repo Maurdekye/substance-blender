@@ -71,5 +71,6 @@ assert np.allclose(actual,encoded,atol=.001),(actual,encoded)
 layer.blend="MIX"
 assert mat.node_tree.nodes.get("SPP 0 color uniform") is None
 assert modes.layer_mode("color",4)=="MULTIPLY" and modes.layer_mode("metal",999)=="MIX"
+assert modes.layer_mode("color",10)==modes.layer_mode("rough",10)=="MULTIPLY"
 addon.unregister()
 print("PASS",comparisons,"shader and mask comparisons, constants and switching")

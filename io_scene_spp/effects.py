@@ -204,6 +204,8 @@ def record_mask(row,stack):
                         ref=(inp.get("source") or {}).get("reference") or {}
                         if ref.get("source") and (inp.get("input") or {}).get("identifier")=="position":
                             data["anchor"]=str(ref["source"][0])
+                elif sub:=mask_fields.composite(row,act):
+                    kind,data="smart",sub
             elif src.get("_class")=="DataSourceReference":
                 ref=src.get("reference") or {}
                 if ref.get("source"):
@@ -227,7 +229,11 @@ def record_mask(row,stack):
             kind,data="anchor",str(act["uid"])
             row["has_anchor"]=True
         blend=next(iter(act.get("perChannelBlending") or []),{})
-        plan.append([kind,data,blend.get("opacity",1),blend.get("blendingMode",0)])
+        mode=blend.get("blendingMode",0)
+        if kind=="smart" and mode==2 and not row.initial and not plan:
+            # A first generator using the common default must be visible on black.
+            mode=0
+        plan.append([kind,data,blend.get("opacity",1),mode])
     encode=lambda v:json.dumps(v,separators=(",",":")) if v else ""
     row.mask_ops=encode(commands)
     row.mask_breaks=encode(boundaries)
@@ -279,6 +285,13 @@ def render_mask(row,target,size,notes,capture=None,instructions=None):
         elif kind=="bevel":
             value=mask_fields.bevel(base,*data)
             notes.append("Bevel approximation")
+        elif kind=="smart":
+            separate=capture and not applied and not row.initial and opacity==1 and mode in (0,1,25)
+            def collect(step,d,pixels):
+                capture("component",(step,d),pixels,step["opacity"],step["blend"])
+            value=mask_fields.generated(row,target,size,data,collect=collect if separate else None)
+            notes.append("Editable generator approximation" if not applied and not row.initial and opacity==1
+                         and mode in (0,1,25) else "Combined generator approximation")
         elif kind=="field":
             try:
                 value=mask_fields.evaluate(row,target,size,data)
@@ -329,7 +342,7 @@ def render_mask(row,target,size,notes,capture=None,instructions=None):
         else:
             notes.append("Mask input omitted")
             continue
-        if capture:
+        if capture and not (kind=="smart" and separate):
             capture(kind,original,fragment if fragment is not None else value,opacity,mode)
         # Mode numbers are not publicly specified. Use conservative equivalents
         # for common mask combinations and flag them in the layer notes.

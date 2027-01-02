@@ -953,6 +953,12 @@ def shelf(p, context, state):
                  "More asset controls","adjust","Settings",bg=RAISED)
     entries = palette.entries(context,state,tab)
     if not entries:
+        if tab=="MASK":
+            p.text(21,66,"No matching masks",MUTED,13,w-36)
+            p.button((18,84,min(w*.45,128),26),("MASK_CLEAR",),"Show all masks",label="All masks",bg=RAISED)
+            p.button((min(w*.45,128)+28,84,min(w*.4,132),26),("SMART_IMPORT",),"Import .spmsk or .sbmask",
+                     "open","Import",bg=RAISED)
+            return
         if tab=="BRUSH":
             p.text(21,66,"No matching brushes",MUTED,13,w-36)
             p.button((18,84,min(w*.45,128),26),("BRUSH_CLEAR",),"Show all brushes",label="All brushes",bg=RAISED)

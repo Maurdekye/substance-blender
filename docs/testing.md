@@ -3,6 +3,7 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/smart_recipe_test.py
 .\test.ps1 -Script tests/color_link_test.py
 .\test.ps1 -Script tests/reconstruction_test.py
 .\test.ps1 -Script tests/geometry_test.py
@@ -190,3 +191,11 @@ After both runs, close the disposable project and run the following command with
 ```
 
 This compares layer order, labels, visibility, masks, embedded images and 256 px Base Color. The pixel check allows one 8-bit level per component. It reports the mean, 95th percentile and maximum absolute difference before asserting. The encoded file bytes may differ because Painter can change internal IDs, metadata and storage layout. This reference procedure has not yet been run in Painter.
+
+## Smart mask libraries and edits
+
+`tests/smart_recipe_test.py` builds two original mask files with different record encodings. It checks batch import, malformed input, duplicate names, search, field continuity, assigned and generated maps, edits, portable masks and .blend reload. Use `-Inputs 'samples'` to apply each local .spmsk in a folder to a synthetic material. The output counts distinct previews and nonuniform masks. Neither count measures visual agreement with the Painter application.
+
+`tests/smart_recipe_import_test.py` takes project folders as arguments. It deduplicates by file content, applies the same generated mask on every assigned set, edits Levels and paints a stripe over a generated input. It writes a temporary project, reloads every edited set and compares mask pixels. The test also unpacks supported original procedural masks and checks the backup. Original files are hashed before and after.
+
+For the disposable window test use `tests/smart_recipe_gui.py` with `--smart_recipe-test` and the same isolated launch procedure as the other event tests. It exercises shelf filtering, a live pattern control, replacement, undo and UV application.

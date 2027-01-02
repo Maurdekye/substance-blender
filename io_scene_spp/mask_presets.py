@@ -3,7 +3,7 @@ from math import pi
 
 import numpy as np
 
-from . import patterns, modes
+from . import patterns, modes, smart_fields
 
 
 def row(name,kind,blend="ADD",opacity=1,**kw):
@@ -57,25 +57,75 @@ STOCK = {
     "KNIT":preset("Knit",pattern("Weave","WEAVE",23,turn=28),levels(.17,.83,.91)),
     "CLOUD":preset("Clouds",pattern("Mottle","NOISE",5,seed=23),grain(.37),levels(.33,.64,.93)),
     "GLOW":preset("Soft spot",pattern("Radial","RADIAL",1),levels(.03,.91,.72)),
+    "STONEWASH":preset("Stonewash",
+        pattern("Upper panels","Y",1),pattern("Dye wear","GRUNGE",13.3,blend="MULTIPLY",seed=121),
+        levels(.275,.71,.95)),
+    "RAIN":preset("Rain trails",pattern("Drips","DRIPS",18,9,seed=63,width=.4),
+        pattern("Fine drops","SPOTS",37,seed=23,opacity=.57,blend="SCREEN"),
+        pattern("Hem fade","TILE_HEIGHT",1,blend="MULTIPLY",opacity=.65)),
+    "LINT":preset("Lint",pattern("Scattered fluff","FIBERS",37,29,turn=24,seed=113),
+        grain(.42),levels(.73,.91,.88)),
+    "SPECKLE":preset("Paint spatter",pattern("Spots","SPOTS",9,width=.43,seed=22),
+        pattern("Mist","SPOTS",33,width=.26,seed=28,blend="SCREEN",opacity=.64),levels(.21,.83,.95)),
+    "VELOUR":preset("Velvet nap",pattern("Directional fibers","FIBERS",14,61,turn=77,seed=51),
+        pattern("Top light","FACING_Y",1,blend="MULTIPLY",opacity=.59,radius=8),levels(.16,.78,1.12)),
+    "BLEACH":preset("Bleach",pattern("Dye","MOTTLE",6,turn=24,seed=43),
+        pattern("Wash","GRUNGE",23,seed=108,blend="OVERLAY",opacity=.68),levels(.42,.76,.93)),
+    "RUB":preset("Worn piping",
+        pattern("Raised edges","CONVEX",1,radius=8),
+        pattern("Seams","BORDER",1,radius=8,blend="LIGHTEN",opacity=.8),
+        pattern("Scuff","SCUFFS",36,turn=16,seed=55,blend="MULTIPLY"),levels(.07,.59)),
+    "SALT":preset("Salt spray",pattern("Top light","FACING_Y",1,radius=2),
+        pattern("Dry specks","SPOTS",55,seed=15,width=.44,blend="MULTIPLY"),levels(.075,.43)),
+    "MUD":preset("Mud splashes",pattern("Smears","DRIPS",35,11,turn=172,seed=16),
+        pattern("Spots","SPOTS",28,width=.76,seed=5,blend="SCREEN"),
+        pattern("Lower panels","Y",1,blend="MULTIPLY",invert_source=True),levels(.15,.63,.81)),
+    "SCRAPE":preset("Scraped",pattern("Scuffs","SCUFFS",32,16,turn=19,seed=198),
+        pattern("Fine scratches","SCRATCHES",23,turn=14,seed=5,width=.66,blend="SCREEN"),levels(.72,.98)),
+    "DUST":preset("Dusty folds",
+        pattern("Occluded areas","AO",1,invert_source=True,radius=4),
+        pattern("Recesses","CAVITY",1,radius=8,blend="LIGHTEN"),
+        pattern("Powder","GRUNGE",44,opacity=.42,blend="SCREEN",seed=30),levels(.21,.67)),
+    "PATINA":preset("Patina",pattern("Oxide","MOTTLE",9,width=.72,seed=155),
+        pattern("Keep ridges","CONVEX",1,radius=6,invert_source=True,blend="MULTIPLY",opacity=.85),
+        pattern("Pitting","GRUNGE",36,seed=1,blend="OVERLAY"),levels(.36,.74,1.17)),
+    "CREASES":preset("Fold tips",pattern("Folds","FOLDS",5,2,turn=24,seed=24),
+        pattern("All edges","BENDS",1,radius=3,blend="SCREEN"),grain(.54),levels(.58,.89)),
+    "SUNLIGHT":preset("Sun fade",pattern("Upward faces","FACING_Y",1,radius=5),
+        pattern("Top fade","Y",1,blend="MULTIPLY",opacity=.64),grain(.55),levels(.16,.8,1.55)),
+    "SHADOW":preset("Under light",pattern("Below","FACING_Y",1,radius=6,invert_source=True),
+        pattern("Sky","FACING_Z",1,radius=3,blend="SCREEN",opacity=.23),levels(.17,.71)),
+    "POLISH":preset("Polished",pattern("Edge sheen","BENDS",1,radius=13),
+        pattern("Front glint","FACING_Z",1,radius=5,opacity=.52,blend="SCREEN"),
+        pattern("Micro scratches","SCRATCHES",27,turn=34,opacity=.81,seed=4,blend="SCREEN"),
+        levels(.14,.82,.83)),
 }
 
 
 def generate(d,size,target=None):
     kind = d["kind"]
-    if kind in {"WHITE","BLACK"}:
+    if kind in smart_fields.MESH:
+        a = smart_fields.mesh_pattern(d,size,target)
+    elif kind in smart_fields.NOISE:
+        a = smart_fields.texture(d,size)
+    elif kind in {"X","Y","Z"} and getattr(target,"smart_sources",{}).get(4):
+        a = smart_fields.field(target,size,4,"XYZ".index(kind)).copy()
+    elif kind in {"WHITE","BLACK"}:
         a = np.full((size,size),float(kind=="WHITE"),np.float32)
     else:
         a = patterns.pattern(kind,size,target,scale=(d["scale"],d["scale_y"]),
             offset=(d["offset_x"],d["offset_y"]),angle=d["angle"],seed=d["seed"],
             width=d["radius"]/size if kind in {"BORDER","WEAR","STITCH"} else d["width"],
             thread=d["width"] if kind=="STITCH" else .6)
+    if "tri_blend" in d:
+        a = smart_fields.triplanar(a,target,d["tri_blend"])
     a = patterns.levels(a,d["balance"],d["contrast"])
     return 1-a if d["invert_source"] else a
 
 
 def scaled(recipe,src,dst):
     d = recipe.copy()
-    if d["kind"] in {"BORDER","WEAR","STITCH"}:
+    if d["kind"] in {"BORDER","WEAR","STITCH"} or d["kind"] in smart_fields.MESH:
         d["radius"] = min(256,max(.1,d["radius"]*dst/src))
     return d
 
@@ -138,6 +188,12 @@ def thumb(data,planes):
     n = 224
     close = any(step.get("recipe",{}).get("kind")=="STITCH" for step in data["rows"])
     patch = Patch(n,close)
+    a = evaluate(data,planes,n,patch,close=close)
+    return np.rint(a.reshape(112,2,112,2).mean(axis=(1,3))*255).astype(np.uint8).tobytes()
+
+
+def evaluate(data,planes,n,patch,close=False,collect=None):
+    """Evaluate a single preset independently of the surrounding mask stack."""
     a = np.zeros((n,n),np.float32)
     for idx,(step,ink) in enumerate(inputs(data,planes)):
         if idx and not step["visible"]:
@@ -159,12 +215,14 @@ def thumb(data,planes):
             b = step["floor"]+(step["ceiling"]-step["floor"])*np.power(t,1/step["gamma"])
         else:
             b = np.full_like(a,step["value"])
+        if collect is not None and idx:
+            collect(step,d if step["type"]=="pattern" else None,b)
         if step.get("invert"):
             b = 1-b
         a = np.clip(a+amount*(modes.values(step.get("blend","MIX"),a,b)-a),0,1)
     if data["invert"]:
         a = 1-a
-    return np.rint(a.reshape(112,2,112,2).mean(axis=(1,3))*255).astype(np.uint8).tobytes()
+    return a
 
 
 def preview(data):

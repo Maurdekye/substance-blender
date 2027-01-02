@@ -85,7 +85,8 @@ def unpack(obj,layer,individual=False):
     rows,row=find_source(layer)
     size,height=layer.mask.size
     plan,labels=instructions(row,individual)
-    if len(plan)>512 or size!=height or size>4096 or (len(plan)+1)*size*size>128_000_000:
+    count=sum(len(data["steps"]) if k=="smart" else 1 for k,data,*_ in plan)
+    if count>512 or size!=height or size>4096 or (count+1)*size*size>128_000_000:
         raise ValueError("Too large to unpack. Try a smaller reconstruction size")
     target=replay.Target(obj,recorded=not layer.original_uid)
     if any(k=="reference" or (k=="pattern" and "anchor" in data) for k,data,*_ in plan):
@@ -104,7 +105,21 @@ def unpack(obj,layer,individual=False):
         from .mask_tools import LABELS
         name={"uniform":"Fill","stroke":"Paint and fills","reference":"Anchor snapshot",
               "image":"Image","levels":"Levels","projection":"Projected fill",
-              "bevel":"Bevel"}.get(kind)
+              "bevel":"Bevel","smart":"Generator snapshot"}.get(kind)
+        if kind=="component":
+            step,d = data
+            args = {k:step[k] for k in ("name","opacity","blend","invert","visible")}
+            if d:
+                record = json.dumps(d)
+                im = graph.packed(layer.name+" • "+step["name"],patterns.mask_pixels(value))
+                created.append(im)
+                from . import pattern_edit
+                im["_spp_tuned"] = pattern_edit.stamp(im,record)
+                args.update(image=im,recipe=record)
+            else:
+                args.update(live=True,**{k:step[k] for k in ("black","white","gamma","floor","ceiling")})
+            parts.append(args)
+            return
         if kind=="stroke":
             name=labels.get(data,name)
         if kind=="field":

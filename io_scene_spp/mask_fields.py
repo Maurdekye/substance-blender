@@ -11,17 +11,25 @@ GENERATORS = {"3d_linear_gradient":"position","mg_curvature":"curvature",
               "mg_ambient_occlusion":"ambient_occlusion"}
 
 
+INPUTS = {"ambient_occlusion":1,"curvature":2,"world_space_normals":3,"position":4,"thickness":5}
+COMPOSITE = {"mg_mask_editor","mg_mask_builder","mg_dirt","mg_metal_edge_wear","mg_dripping_rust"}
+
+
 def collect(library,row,act):
     """Pack only a generator's explicitly referenced project-local bitmap."""
     for src in act.get("sources",[]):
         proc = src.get("procedural") or {}
         name = proc.get("urlToSbsRes","").split("?")[0].split("/")[-1]
-        slot = GENERATORS.get(name)
-        if not slot:
+        if name in COMPOSITE:
+            slots = set(INPUTS)
+        elif name in GENERATORS:
+            slots = {GENERATORS[name]}
+        else:
             continue
         for entry in proc.get("sourcesInputs",()):
             inputs = entry.get("inputs") or [entry.get("input") or {}]
-            if not any(item.get("identifier")==slot for item in inputs):
+            slot = next((item.get("identifier") for item in inputs if item.get("identifier") in slots),None)
+            if not slot:
                 continue
             bitmap = (entry.get("source") or {}).get("bitmap") or {}
             match = re.search(r"[?&]version=([a-f0-9]{40}(?:\.image)?)(?:&|$)",bitmap.get("urlToBitmapRes",""))
@@ -50,7 +58,9 @@ def collect(library,row,act):
                 item.action_uid = str(act.get("uid"))
                 item.image = library.loaded[tag]
                 item.projection = 6
-            break
+                slots.remove(slot)
+            if not slots:
+                break
 
 
 def recipe(row,act,src):
@@ -152,3 +162,33 @@ def bevel(base,distance,smoothing):
         part = np.clip(.5+(edge+width*.5)/max(.8,abs(width)),0.,1.)
         result[start:stop] = part[start-lo:stop-lo]
     return result
+
+
+
+def composite(row,act):
+    """Record a portable stack and indices into this layer's packed input list."""
+    from . import smart_recipe
+    try:
+        parts = smart_recipe.components(act)
+    except (AttributeError,KeyError,ValueError,TypeError,IndexError,OverflowError):
+        return
+    if not parts:
+        return
+    parts[0]["blend"] = "MIX"
+    uid = str(act.get("uid"))
+    sources = {ref.name:i for i,ref in enumerate(row.inputs)
+               if ref.role=="Generator" and ref.action_uid==uid and ref.name in INPUTS and ref.image}
+    return {"steps":parts,"sources":sources}
+
+
+def generated(row,target,size,data,collect=None):
+    """Keep each action's map bindings separate, even when a set has several bakes."""
+    from copy import copy
+    from . import mask_presets, mask_file
+    local = copy(target)
+    local.smart_maps = {}
+    local.smart_sources = {INPUTS[k]:row.inputs[i].image for k,i in data["sources"].items()
+                           if k in INPUTS and 0<=i<len(row.inputs)}
+    layers = mask_presets.preset("Generator",*data["steps"])
+    mask_file.validate(layers)
+    return mask_presets.evaluate(layers,b"",size,local,collect=collect)

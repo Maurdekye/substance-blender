@@ -56,6 +56,7 @@ class Dial:
 DIALS = {
     "inset":Dial("Inset",.1,256," px",True,1),
     "radius":Dial("Radius",.1,256," px",True,1),
+    "tri_blend":Dial("Sharpness",0,1),
     "dashes":Dial("Dashes",1,2048,"",True,0),
     "thread":Dial("Thread",.01,1),
     "width":Dial("Width",.01,1),
@@ -73,10 +74,17 @@ FIELDS = {"inset":"radius","dashes":"scale","thread":"width","size":"scale"}
 
 
 def fields(kind,page="SHAPE"):
+    if page=="TRI":
+        return "scale","scale_y","angle","tri_blend"
     if page=="UV" and transformable(kind):
         return "scale","scale_y","offset_x","offset_y"
     if page=="TONE" or kind in {"X","Y","Z","TILE_HEIGHT","BLACK","WHITE","LEVELS"}:
         return "balance","contrast"
+    from . import smart_fields
+    if kind in smart_fields.MESH:
+        return "radius","balance","contrast"
+    if kind in smart_fields.NOISE:
+        return "size","width","seed","contrast"
     if kind=="STITCH":
         return "inset","thread","dashes","contrast"
     if kind=="WEAR":
@@ -243,7 +251,7 @@ class Adjustment:
                     self.small_input = mask_presets.resize(value[:,:,None],size)[:,:,0]
                 value = self.small_input
             return patterns.filtered(value,kind,d["radius"]*size/self.size,d["balance"],d["contrast"])
-        if kind in mask_tools.MESH and self.mesh is None:
+        if mask_tools.needs_mesh(d) and self.mesh is None:
             self.mesh = smart_masks.target(self.obj,self.obj.active_material_index)
         return mask_presets.generate(mask_presets.scaled(d,self.size,size),size,self.mesh)
 
@@ -401,6 +409,33 @@ def current_config(ctx):
     return config(owner(mat)) if mat and mat.spp_ready else None
 
 
+class SPP_OT_pattern_wrap(bpy.types.Operator):
+    bl_idname = "spp.pattern_wrap"
+    bl_label = "Switch Mask Projection"
+    bl_description = "Switch between UV and triplanar projection. Keep hand-painted pixels as a hidden backup"
+    bl_options = {"UNDO","INTERNAL"}
+
+    def execute(self,ctx):
+        from . import pattern_transform, smart_fields
+        d = current_config(ctx)
+        if not d or d["kind"] not in smart_fields.WRAP or _current:
+            return {"CANCELLED"}
+        if pattern_transform.active(ctx):
+            pattern_transform.stop(ctx)
+        try:
+            plan = Adjustment(ctx)
+            if "tri_blend" in plan.data:
+                del plan.data["tri_blend"]
+            else:
+                plan.data["tri_blend"] = .5
+            backup = plan.commit(ctx)
+            if backup:
+                self.report({"INFO"},"Previous pixels kept as a hidden step")
+        except KNOWN_ERRORS as exc:
+            return message(self,exc)
+        return {"FINISHED"}
+
+
 class SPP_OT_pattern_value(bpy.types.Operator):
     bl_idname = "spp.pattern_value"
     bl_label = "Set Mask Parameter"
@@ -511,4 +546,4 @@ class SPP_OT_pattern_drag(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
 
-CLASSES = (SPP_OT_pattern_drag,SPP_OT_pattern_value)
+CLASSES = (SPP_OT_pattern_drag,SPP_OT_pattern_value,SPP_OT_pattern_wrap)

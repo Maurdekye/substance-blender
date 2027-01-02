@@ -37,7 +37,7 @@ class Record(Document):
         return data
 
 
-def document(archive,root):
+def document(archive,root,expected="DataToolPreset"):
     names = sorted(((int(m[1] or 0),name) for name in root
                     if (m:=re.fullmatch(r"preset(?:_(\d{1,3}))?\.bin",name))),reverse=True)
     if not names:
@@ -48,7 +48,7 @@ def document(archive,root):
     for _,name in names:
         raw = archive.dataset(root[name],16*1024*1024)
         try:
-            return Record(raw).parse(),sha256(raw).hexdigest()
+            return Record(raw).parse(expected),sha256(raw).hexdigest()
         except (IndexError,KeyError,TypeError,ValueError,struct.error) as exc:
             errors.append(str(exc))
     raise ValueError("Unreadable preset • "+errors[0][:90])

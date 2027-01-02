@@ -4,7 +4,7 @@ import math
 import struct
 import zlib
 
-from . import modes
+from . import modes, smart_fields
 
 MAGIC = b"SBMASK\x01\n"
 MAX_HEADER = 256 * 1024
@@ -16,7 +16,7 @@ MAX_SIDE = 4096
 BLENDS = {"MIX","MULTIPLY","ADD","SUBTRACT","SCREEN","DARKEN","LIGHTEN","DIFFERENCE",
           *(key for key, *_ in modes.MASK_EXTRA)}
 GENERATORS = {"BLACK","WHITE","BORDER","WEAR","STITCH","X","Y","Z","GRADIENT","TILE_HEIGHT",
-              "RADIAL","DOTS","STRIPES","TILES","CHECKER","STAR","NOISE","FOLDS","WEAVE"}
+              "RADIAL","DOTS","STRIPES","TILES","CHECKER","STAR","NOISE","FOLDS","WEAVE"} | smart_fields.MESH | smart_fields.NOISE
 RANGES = {"radius":(.1,256),"scale":(.01,2048),"scale_y":(.01,2048),
           "angle":(-1000,1000),"width":(.01,1),"balance":(0,1),"contrast":(-1,1),
           "offset_x":(-1000,1000),"offset_y":(-1000,1000)}
@@ -38,8 +38,11 @@ def number(value,lo=0,hi=1):
 
 
 def recipe(d):
-    check(type(d) is dict and set(d)=={"kind","seed","invert_source",*RANGES})
+    check(type(d) is dict and set(d)-{"tri_blend"}=={"kind","seed","invert_source",*RANGES})
     check(type(d["kind"]) is str and d["kind"] in GENERATORS)
+    if "tri_blend" in d:
+        check(d["kind"] in smart_fields.WRAP)
+        number(d["tri_blend"])
     check(type(d["invert_source"]) is bool)
     check(type(d["seed"]) is int and 0<=d["seed"]<=2147483647)
     for key,bounds in RANGES.items():

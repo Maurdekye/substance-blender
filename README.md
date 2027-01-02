@@ -2,13 +2,13 @@
 
 Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avatar, add masked material layers and project decals. Save the result as an editable `.blend`. Everything runs locally in Blender. Painter, a separate Python installation and a network connection are unnecessary.
 
-**Experimental v0.26.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
+**Experimental v0.27.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.** The starting material uses Painter’s saved channel images. You can rebuild the original stack as editable Blender layers or paint directly above the saved maps. Rebuilding is approximate.
 
-**New in 0.26** · [Link fill colors](docs/shared-colors.md) to recolor a group of trims or patches in one edit. Click a swatch in **Shared** to see where it’s used. Its layers keep their own masks and material settings.
+**New in 0.27** · [Import smart masks](docs/smart-masks.md) from local `.spmsk` files or use 32 built-in masks. Search for an effect, drag it onto a layer, adjust individual steps and paint corrections directly on the garment. Imported generators are approximations.
 
 **Project export** · [Save an experimental .spp copy](docs/project-copy.md) from an imported project. Keep your original file and save an editable `.blend`. The new project files have passed local round-trip checks. Opening them in the Painter application remains unverified.
 
-[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.26.0/substance-blender-0.26.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
+[Download the add-on ZIP](https://github.com/Maurdekye/substance-blender/releases/download/v0.27.0/substance-blender-0.27.0.zip) · [Workspace and shortcuts](docs/workspace.md) · [Avatar walkthrough](docs/avatars.md) · [Format and test notes](docs/format.md)
 
 **Upgrading from 0.18 or earlier?** Save any current edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original project into a new scene to pick up the corrected opacity and folder data. Previously saved scenes retain their packed images.
 
@@ -30,6 +30,8 @@ Open a Substance 3D Painter `.spp` project directly in Blender, paint on an avat
 **Paint fur or weathering.** Select a paint layer or mask, click **Particle brushes** on the left and choose **Fur strands** or **Drips**. Hold the mouse down to see a preview and release to apply. Right-click to adjust the effect. Press **Esc** to close it.
 
 **Curve lettering across a jacket.** Choose the third tool on the left, **Paint along path**, and choose **Text** on the shelf. Click three points on the model. Right-click to change the word. Drag a point to adjust the curve, then press **Enter**. Select the new layer and use **Edit path** to revise it.
+
+**Recolor the trim.** [Link fill colors](docs/shared-colors.md) across details using the **Shared** swatches. Each layer keeps its own mask and material settings.
 
 **Stitch a seam.** Add a fill with the bucket beside **Layers**, choose a thread color, then click **Masks → Topstitch**. Drag another preset onto a layer to merge its steps. Hold Ctrl to replace the mask. Right-click a mask thumbnail to [save it for other avatars](docs/workspace.md#reuse-a-smart-mask).
 

@@ -14,7 +14,7 @@ MASK_EXTRA = [("OVERLAY", "Overlay", ""), ("SOFT_LIGHT", "Soft Light", ""),
 
 # Observations, not an official enumeration. Mask records are interpreted
 # separately from layer records. See docs/format.md for the comparison.
-LAYER = {2: "HARD_LIGHT", 4: "MULTIPLY", 5: "BURN", 9: "COLOR", 10: "LINEAR_BURN",
+LAYER = {2: "HARD_LIGHT", 4: "MULTIPLY", 5: "BURN", 9: "COLOR", 10: "MULTIPLY",
          11: "SOFT_LIGHT", 15: "SOFT_LIGHT", 25: "MIX", 29: "SUBTRACT"}
 MASK = {2: "MULTIPLY", 4: "MULTIPLY", 29: "MULTIPLY"}
 
