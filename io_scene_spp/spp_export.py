@@ -33,7 +33,8 @@ def next_path(path):
     return result
 
 
-def export(context,mat,source,output,all_sets,combined,size,bake_edits=False,mesh_mode="ORIGINAL"):
+def export(context,mat,source,output,all_sets,combined,size,bake_edits=False,mesh_mode="ORIGINAL",
+           keep_vectors=False,vector_counts=None):
     if not available(mat):
         raise ValueError("Import the original .spp with this add-on version before exporting")
     if output.exists() or output.resolve()==source.resolve():
@@ -49,6 +50,7 @@ def export(context,mat,source,output,all_sets,combined,size,bake_edits=False,mes
     try:
         with open_project(source) as archive:
             copy = ProjectCopy(archive,source_id)
+            copy.keep_vectors = keep_vectors
             if mesh_mode!="ORIGINAL":
                 model_write.update(context,copy,mat.spp_report,mesh_mode)
             totals = [0,0,0,0,0]
@@ -66,6 +68,8 @@ def export(context,mat,source,output,all_sets,combined,size,bake_edits=False,mes
                 totals = [x+y for x,y in zip(totals,stats)]
             wm.progress_update(len(materials)+1)
             changed = copy.save(source,output)
+            if vector_counts is not None:
+                vector_counts[:] = copy.vector_counts
     finally:
         wm.progress_end()
     return changed,totals
@@ -90,6 +94,8 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
         ("SURFACE","Shape, UVs and colors","Also include edits to the original UV maps and vertex colors"),
         ("ACTIVE","Use active UV map","Also replace the first stored map with the current working UVs")],
         default="ORIGINAL",options={"SKIP_SAVE"})
+    keep_vectors: BoolProperty(name="Vector fills",options={"SKIP_SAVE"},default=False,
+        description="Try editable SVG paths for untouched color artwork. Other fills use bitmap pixels")
     all_sets: BoolProperty(name="All imported texture sets",default=True,
         description="Include edits on other materials linked to this import, including separate objects")
     size: EnumProperty(name="Bake size",items=[
@@ -127,6 +133,10 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
                 box.label(text="Check baked maps and projection")
         box.prop(self,"all_sets")
         box.prop(self,"size")
+        if self.mode in {"LAYERS","EDITED"}:
+            box.prop(self,"keep_vectors")
+            if self.keep_vectors:
+                box.label(text="Experimental • colors and paths only",icon="INFO")
         plans = getattr(self,"_plans",None)
         if plans:
             spp_plan.draw(box,plans[int(self.all_sets)],self.mode)
@@ -143,8 +153,11 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
         path = Path(bpy.path.ensure_ext(bpy.path.abspath(self.filepath),".spp"))
         source = Path(bpy.path.abspath(self.source or mat.spp_report["spp_file"]))
         try:
+            from . import vector_write
+            vectors = []
             changed,stats = export(context,mat,source,path,self.all_sets,
-                                   self.mode=="COMBINED",self.size,self.mode=="EDITED",self.mesh_mode)
+                                   self.mode=="COMBINED",self.size,self.mode=="EDITED",self.mesh_mode,
+                                   self.keep_vectors,vectors)
             added,modified,maps,held,baked = stats
         except (ValueError,KeyError,TypeError,RuntimeError,OverflowError,struct.error,
                 IndexError,MemoryError,OSError) as exc:
@@ -160,7 +173,7 @@ class SPP_OT_save_project(bpy.types.Operator,ExportHelper):
             note += " • 1 hidden original" if held==1 else f" • {held} hidden originals"
         if baked:
             note += " • 1 baked blend" if baked==1 else f" • {baked} baked blends"
-        self.report({"INFO"},f"{path.name} • {note}")
+        self.report({"INFO"},f"{path.name} • {note}"+vector_write.report(vectors))
         return {"FINISHED"}
 
 

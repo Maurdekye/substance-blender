@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.34.0
+
+- Optionally write [vector color fills](docs/vector-art.md#save-an-editable-vector-fill) as editable paths in an .spp project. Use **Vector fills** for supported layer exports. Keep the default bitmap setting for a pixel copy.
+- Reuse a named page of an existing Illustrator input, or write a self-contained SVG of the selected paths. Reopen to edit the artwork again.
+- Check paint pixels against the source render. Preserve hand-painted changes and unsupported cases as bitmap fills. Report how many fills used paths and pixels.
+
 ## 0.33.0
 
 - Use [SVG and PDF-compatible Illustrator artwork](docs/vector-art.md) as a fill, mask, decal, brush or stencil. Preview an artboard, crop or choose individual paths. Reopen the packed artwork without needing the source file.

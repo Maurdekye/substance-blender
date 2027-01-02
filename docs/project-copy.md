@@ -29,7 +29,7 @@ The **Bake size** controls saved previews, generated layer inputs and the combin
 
 ## What stays editable
 
-[Vector fills](vector-art.md) keep the original paths in the .blend. An untouched .spp keeps its original embedded artwork. A new vector layer in a project copy uses the rendered bitmap. Select **Edit vector artwork** in Blender to create a revised layer and keep the earlier one hidden.
+[Vector fills](vector-art.md#save-an-editable-vector-fill) keep the original paths in the .blend. An unchanged .spp retains its embedded artwork. Enable **Vector fills** to try exporting new UV color fills as paths in revisions 82 and 91. Fill pixels that no longer match their source artwork are saved as images. Keep the option off for normal bitmap output.
 
 - Simple [shared colors](shared-colors.md) can use anchors and references. Keep the solid source below its linked fills. A new source with a color adjustment stores the resulting color. A supported original perceptive filter can keep its own slider values. Complex links and masks may need baked inputs.
 - The original mesh stays in the file by default. You can include the current pose and same-topology geometry edits. The rig, shape key controls and live modifiers stay in the .blend.

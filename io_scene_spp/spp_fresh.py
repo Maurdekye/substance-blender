@@ -59,7 +59,8 @@ def material(context,copy,mat,scene,size,mode):
     return added+int(not combined),maps
 
 
-def export(context,output,selected=True,mode="LAYERS",size="AUTO",template=None):
+def export(context,output,selected=True,mode="LAYERS",size="AUTO",template=None,keep_vectors=False,
+           vector_counts=None):
     if output.suffix.lower()!=".spp" or output.exists():
         raise ValueError("Choose a new .spp filename. Existing projects are never overwritten")
     if template and (template.suffix.lower()!=".spt" or not template.is_file()):
@@ -75,6 +76,7 @@ def export(context,output,selected=True,mode="LAYERS",size="AUTO",template=None)
         rows = maps = 0
         with (open_project(template) if template else nullcontext()) as archive:
             copy = NewProject(model.parts,model.materials,sizes,archive)
+            copy.keep_vectors = keep_vectors
             for i,(mat,scene,n) in enumerate(zip(model.inputs,model.materials,sizes)):
                 wm.progress_update(10+80*i/len(model.inputs))
                 count,previews = material(context,copy,mat,scene,n,mode)
@@ -82,6 +84,8 @@ def export(context,output,selected=True,mode="LAYERS",size="AUTO",template=None)
                 maps += previews
             wm.progress_update(90)
             copy.save(template,output)
+            if vector_counts is not None:
+                vector_counts[:] = copy.vector_counts
         return len(model.parts),len(model.materials),rows,maps
     finally:
         wm.progress_end()
@@ -94,6 +98,8 @@ class SPP_OT_new_project(bpy.types.Operator,ExportHelper):
     filename_ext = ".spp"
     filter_glob: StringProperty(default="*.spp",options={"HIDDEN"})
     check_existing: BoolProperty(default=False,options={"HIDDEN"})
+    keep_vectors: BoolProperty(name="Vector fills",options={"SKIP_SAVE"},default=False,
+        description="Try editable SVG paths for untouched color artwork. Other fills use bitmap pixels")
     selected: BoolProperty(name="Include other selected meshes",default=True,
         description="Include all selected meshes with viewport modifiers and the current pose")
     mode: EnumProperty(name="Contents",items=[
@@ -135,6 +141,10 @@ class SPP_OT_new_project(bpy.types.Operator,ExportHelper):
         box.prop(self,"mode",text="")
         box.prop(self,"selected")
         box.prop(self,"size")
+        if self.mode=="LAYERS":
+            box.prop(self,"keep_vectors")
+            if self.keep_vectors:
+                box.label(text="Experimental • colors and paths only",icon="INFO")
         info = box.box()
         count = len(objects(context,self.selected))
         info.label(text="1 mesh" if count==1 else f"{count} meshes",icon="OBJECT_DATA")
@@ -156,12 +166,16 @@ class SPP_OT_new_project(bpy.types.Operator,ExportHelper):
         path = Path(bpy.path.ensure_ext(bpy.path.abspath(self.filepath),".spp"))
         template = Path(bpy.path.abspath(self.template)) if self.template else None
         try:
-            parts,sets,rows,maps = export(context,path,self.selected,self.mode,self.size,template)
+            from . import vector_write
+            vectors = []
+            parts,sets,rows,maps = export(context,path,self.selected,self.mode,self.size,template,
+                                          self.keep_vectors,vectors)
         except (ValueError,KeyError,TypeError,RuntimeError,OverflowError,struct.error,
                 IndexError,MemoryError,OSError) as exc:
             if not isinstance(exc,(ValueError,OSError)):
                 traceback.print_exc()
             self.report({"ERROR"},str(exc)[:300] or "Export failed. Try a smaller resolution")
             return {"CANCELLED"}
-        self.report({"INFO"},f"{path.name} • {parts} parts • {sets} sets • {rows} layers • {maps} maps")
+        self.report({"INFO"},f"{path.name} • {parts} parts • {sets} sets • {rows} layers • {maps} maps"+
+                    vector_write.report(vectors))
         return {"FINISHED"}

@@ -1,4 +1,5 @@
-"""Exercise a fixed vector crop and a masked fill on every project, then reimport."""
+"""Exercise fixed vector crops, masked fills and eligible source artwork on every project."""
+import struct
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -46,6 +47,46 @@ def changes(ctx,mat):
     return expected
 
 
+def check_artboards(path,folder):
+    """Where one isolated AI fill has named pages, exercise the real page references."""
+    obj = read(path)
+    mat = obj.active_material
+    if len(mat.spp_source)!=1 or len(mat.spp_source[0].inputs)!=1:
+        return 0
+    image = mat.spp_source[0].inputs[0].image
+    if not art.vector(image):
+        return 0
+    artwork,options = art.packed(image)
+    names = artwork[3]
+    if (artwork[1]!="ai" or options["board"]!=1 or not 2<=len(names)<=8
+            or len(set(names))!=len(names) or not all(names)):
+        return 0
+    mat.spp_size = mat.spp_rebuild_size = "256"
+    assert bpy.ops.spp.rebuild_stack()=={"FINISHED"}
+    for board in range(2,len(names)+1):
+        mat.spp_index = 1
+        assert bpy.ops.spp.vector_art(edit=True,use="FILL",board=board)=={"FINISHED"}
+        graph.selected(mat).name = f"Board {board}"
+    out = folder/"Pages.spp"
+    assert bpy.ops.export_scene.painter_spp(filepath=str(out),size="256",keep_vectors=True)=={"FINISHED"}
+    with project.open_project(out) as archive:
+        doc = project.load(archive)
+        items = doc.sets[int(mat.spp_uid)]["stacks"][0]["stack"]["items"]
+        refs = [r["actions"]["items"][0]["sources"][0] for r in items]
+        assert [r["artBoardId"] for r in refs[1:]]==list(names[1:])
+        assert len({r["urlToVectorialRes"] for r in refs})==1
+    obj = read(out)
+    mat = obj.active_material
+    mat.spp_rebuild_size = "256"
+    assert bpy.ops.spp.rebuild_stack()=={"FINISHED"}
+    for i in range(1,len(names)+1):
+        layer = mat.spp_layers[len(names)+1-i]
+        assert art.packed(layer.fill_image)[1]["board"]==i
+        expected = art.render(artwork,dict(options,board=i),256)
+        assert np.allclose(projection.rgba(layer.paint),expected,atol=.0041)
+    return len(names)
+
+
 def check_file(path,folder,source):
     obj = read(path)
     copy = folder/"Unchanged.spp"
@@ -70,9 +111,14 @@ def check_file(path,folder,source):
         expected[mat.spp_uid] = changes(bpy.context,mat)
     assert len(expected)==len(obj.data.materials)
     out = folder/"Edited.spp"
-    assert bpy.ops.export_scene.painter_spp(filepath=str(out),size="256",all_sets=True)=={"FINISHED"}
+    assert bpy.ops.export_scene.painter_spp(filepath=str(out),size="256",all_sets=True,
+                                            keep_vectors=True)=={"FINISHED"}
     with project.open_project(path) as a,project.open_project(out) as b:
         old,new = project.load(a),project.load(b)
+        paint = a.group(a.group(a.root)["paint"])
+        revision = struct.unpack_from("<I",a.dataset(paint["document.bin"]),8)[0]
+        preserve = revision in (82,91)
+        print("REVISION",revision,"vectors",preserve,flush=True)
         assert old.model_hash==new.model_hash
         for m in old.materials:
             uid = m.uid
@@ -80,6 +126,9 @@ def check_file(path,folder,source):
             after = new.sets[uid]["stacks"][0]["stack"]["items"]
             assert after[:-2]==before
             assert after[-1]["label"]=="Vector patch" and not after[-2]["enabled"]
+            for added in after[-2:]:
+                item = next(iter(project.direct_actions(added)))["sources"][0]
+                assert item["_class"]==("DataSourceVectorial" if preserve else "DataSourceBitmap")
     obj = read(out)
     worst = 0.
     count = len(expected)
@@ -90,6 +139,7 @@ def check_file(path,folder,source):
         assert bpy.ops.spp.rebuild_stack()=={"FINISHED"}
         layer = mat.spp_layers[1]
         assert layer.name=="Vector patch" and layer.use_mask and layer.mask and layer.paint
+        assert art.vector(layer.fill_image)==preserve
         assert abs(layer.opacity_color-.72)<.0001
         delta = float(np.abs(mask-projection.rgba(layer.mask)[:,:,0]).max())
         colors = projection.rgba(layer.paint)
@@ -98,14 +148,15 @@ def check_file(path,folder,source):
         assert delta<.0081,(j,delta)
         worst = max(worst,delta)
     assert not expected
-    return count,worst,inputs
+    pages = check_artboards(path,folder) if inputs and preserve else 0
+    return count,worst,inputs,count if preserve else 0,pages
 
 
 addon.register()
 args = sys.argv[sys.argv.index("--")+1:]
 folders = [root/arg for arg in args] or [root/"samples"]
 seen = set()
-checked = worst = inputs = 0
+checked = worst = inputs = native = pages = 0
 for folder in folders:
     for path in sorted(folder.glob("*.spp")):
         old = digest(path)
@@ -114,13 +165,16 @@ for folder in folders:
         print("Checking project",len(seen)+1,flush=True)
         seen.add(old)
         with TemporaryDirectory(dir=root/"work") as temp:
-            count,error,found = check_file(path,Path(temp),old)
+            count,error,found,kept,n = check_file(path,Path(temp),old)
         checked += count
         inputs += found
+        native += kept
+        pages += n
         worst = max(worst,error)
         print("SETS",count,"maximum loss",error,flush=True)
         assert digest(path)==old
 assert checked
 addon.unregister()
 print("PASS cropped vector fills and masks on",checked,"sets in",len(seen),
-      "distinct projects. Maximum absolute error",worst,"embedded vector inputs",inputs)
+      "distinct projects. Maximum absolute error",worst,"embedded vector inputs",inputs,
+      "vector sets",native,"raster sets",checked-native,"artboards",pages)

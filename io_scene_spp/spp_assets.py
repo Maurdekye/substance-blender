@@ -160,7 +160,7 @@ def cache(values,fmt):
     return data
 
 
-def add_image_urls(toc,urls):
+def add_image_urls(toc,urls,category="Alg::ResourceImage"):
     """Preserve unrelated resource categories and append project-local URLs."""
     pos = 0
 
@@ -180,7 +180,6 @@ def add_image_urls(toc,urls):
             raise ValueError("Invalid Painter resource URL")
         return toc[pos-size:pos].decode("utf-16-be")
 
-    category = "Alg::ResourceImage"
     count = number()
     span = None
     for _ in range(count):
@@ -208,29 +207,36 @@ class Assets:
         self.tree = tree
         self.version = version
         self.urls = {}
+        self.vectors = {}
         self.size = 0
 
     def add(self,values,high=False):
         data = image(values,high)
         # The 40 hex digits provide a project-local version identifier.
         # Painter's own version-generation process has not been established.
+        return self._add(data,".image",self.urls)
+
+    def add_vector(self,data):
+        return self._add(data,".svg",self.vectors)
+
+    def _add(self,data,ext,urls):
         token = sha1(data,usedforsecurity=False).hexdigest()
-        key = token+".image"
-        if key in self.urls:
-            return self.urls[key]
+        key = token+ext
+        if key in urls:
+            return urls[key]
         resources = self.tree.setdefault("resources",{})
         meta = resources.setdefault(".alg_meta",{})
         if key in resources or key in meta:
             existing = resources.get(key)
             if not isinstance(existing,Source) or self.archive.dataset(existing.addr)!=data:
-                raise ValueError("Bitmap version conflict")
+                raise ValueError("Resource version conflict")
             # Reuse a matching project resource which was exported earlier.
             return "/Blender "+token[:12]+"?version="+key
         self.size += len(data)
         if self.size>1024**3:
-            raise ValueError("More than 1 GiB of new bitmaps. Save one set or reduce resolution")
+            raise ValueError("More than 1 GiB of new resources. Save one set or reduce resolution")
         url = "/Blender "+token[:12]+"?version="+key
-        self.urls[key] = url
+        urls[key] = url
         resources[key] = New(data,True)
         props = properties([("local_unversioned_keys",11,()),("originUrl",10,""),
             ("relative_shelf_path",10,"/"),("resource_usage",5,16),
@@ -243,10 +249,13 @@ class Assets:
         return url
 
     def finish(self):
-        if self.urls:
+        if self.urls or self.vectors:
             source = self.tree.get("resources.toc")
             if isinstance(source,New):
                 data = source.data
             else:
                 data = self.archive.dataset(source.addr,32*1024*1024) if source else bytes(4)
-            self.tree["resources.toc"] = New(add_image_urls(data,list(self.urls.values())))
+            for urls,category in ((self.urls,"Alg::ResourceImage"),(self.vectors,"Alg::ResourceVectorial")):
+                if urls:
+                    data = add_image_urls(data,list(urls.values()),category)
+            self.tree["resources.toc"] = New(data)

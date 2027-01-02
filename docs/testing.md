@@ -31,6 +31,7 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/id_select_test.py
 .\test.ps1 -Script tests/uv_tiles_test.py
 .\test.ps1 -Script tests/vector_test.py
+.\test.ps1 -Script tests/vector_write_test.py
 .\test.ps1 -Script tests/effect_ui_test.py
 .\test.ps1 -Script tests/region_test.py
 .\test.ps1 -Script tests/region_paint_test.py
@@ -245,7 +246,9 @@ Run `tests/id_select_import_test.py` with the folders of private project copies.
 
 `tests/vector_test.py` builds a vector badge and two simple PDF-compatible path pages. It checks shape coverage, holes, curves, opacity, a fixed crop, page order and invalid data. It saves a .blend, removes the temporary inputs and edits again after opening it. The graphical test `tests/vector_gui.py` uses `--vector-test` to check the artwork preview, cancellation, right-click, undo, brushes and stencil activation.
 
-`tests/vector_import_test.py` takes folders of .spp copies. It checks that a no-edit copy matches byte for byte, then creates a cropped version with one path hidden and a known mask. On reimport it compares source records, color multiplied by alpha, alpha, mask and opacity on every set.
+`tests/vector_import_test.py` takes folders of .spp copies. It checks that a no-edit copy matches byte for byte, then creates a cropped version with one path hidden and a known mask. On reimport it compares source records, color multiplied by alpha, alpha, mask and opacity on every set. The vector option is enabled here. Revisions 82 and 91 are checked for actual vector sources and the other revisions for bitmap fallback. A project with one compatible named Illustrator fill also exercises its pages.
+
+`tests/vector_write_test.py` creates original SVG and PDF-path artwork, applies a crop and a separate brush change, reopens a .blend and exports a model with and without vector sources. It checks that new SVGs contain only drawing data, that the brushed fill is an image and that a second layer edit still writes a vector. Pass `--cases=work/vector-examples` to retain the generated files in a new folder. Run `python -B tests/verify_new.py work/vector-examples` with h5py to independently open the containers, read all datasets and check bitmap and vector links.
 
 ## Mirror check
 

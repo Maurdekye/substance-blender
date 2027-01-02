@@ -49,6 +49,13 @@ def schemas(version):
         desc["DataLayerColor"]["explicitPersistentCachePin"] = 10
         desc["DataActionFill"]["uvTransferChannel"] = 11
     desc["DataChannel"] = dict(format=9,type=21,uid=12,userIsColorManaged=10,userName=16)
+    if version in (82,91):
+        # The automatic resolution layout is observed in revision 82.
+        # Revision 91 uses the expanded channel mask type on all sources.
+        desc["DataResolutionOverride"] = dict(log2Offset=5,manualValue=6,mode=9)
+        desc["DataSourceVectorial"] = dict(artBoardId=16,channelTypes=flags,colorSpaceOverride=20,
+            fitToSquare=10,manualViewRectOverride=4,opacity=1,resolutionOverride=20,
+            subsetId=16,uid=12,urlToVectorialRes=16,viewRectOverride=9)
     if version==91:
         desc["DataChannel"] = dict(backgroundColor=4,backgroundColorIsOverriden=10,
             colorProfileOverride=9,format=9,shaderModelOverride=9,type=9,uid=12,
@@ -131,6 +138,23 @@ class Layers:
         bitmap = self.make("Bitmap",alphaType=0,urlToBitmapRes=url,
                            colorSpace=0,colorSpaceACE="",colorSpaceOCIO="",colorSpaceOverride=override)
         return self.make("SourceBitmap",bitmap=bitmap,channelTypes=flag,opacity=1.)
+
+    def vector_available(self):
+        for key in ("DataSourceVectorial","DataColorSpaceOverride","DataResolutionOverride"):
+            if key not in self.schemas:
+                return False
+            if key in self.reader.types and dict(self.reader.types[key])!=self.schemas[key]:
+                return False
+        return True
+
+    def vector(self,url,square=False,board=""):
+        if not self.vector_available():
+            raise ValueError("Unsupported vector source layout")
+        color = self.make("ColorSpaceOverride",main=0,workflowACE="",workflowOCIO="",workflowLegacy=0)
+        resolution = self.make("ResolutionOverride",log2Offset=0,manualValue=(1024,1024),mode=0)
+        return self.make("SourceVectorial",artBoardId=board,channelTypes=1,colorSpaceOverride=color,
+                         fitToSquare=square,manualViewRectOverride=(0.,0.,0.,0.),opacity=1.,
+                         resolutionOverride=resolution,subsetId="",urlToVectorialRes=url,viewRectOverride=0)
 
     def channel(self,flag):
         number = flag.bit_length()-1 if self.version==91 else flag

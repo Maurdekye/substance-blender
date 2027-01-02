@@ -122,6 +122,8 @@ class ProjectCopy:
         self.prepare()
 
     def prepare(self):
+        self.keep_vectors = False
+        self.vector_counts = [0,0]
         self.layers = Layers(self.reader,self.doc)
         self.assets = Assets(self.archive,self.tree,self.layers.version)
         self.indexed = self.reader.indexed_channels()
@@ -167,7 +169,8 @@ class ProjectCopy:
         doc = self.reader.write(self.doc)
         changed = (isinstance(self.tree["paint"]["document.bin"],New) or
                    isinstance(self.tree["paint"].get("scene.assbin"),New) or
-                   doc!=self.reader.data or self.assets.urls or self.views.entries is not None)
+                   doc!=self.reader.data or self.assets.urls or self.assets.vectors or
+                   self.views.entries is not None)
         if changed:
             if len(doc)>128*1024*1024:
                 raise ValueError("New Painter document is too large")

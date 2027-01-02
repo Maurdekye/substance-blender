@@ -33,7 +33,20 @@ For a fill, choose **Edit vector artwork** in the layer properties. Apply the ed
 
 - A supported embedded vector input in a .spp can be used from the shelf. **Rebuild** gives a compatible UV color fill a paint canvas and editing controls. The saved composite stays available for comparison.
 - The .blend keeps source data, path visibility, crop, selected page, paint, and any hidden earlier versions. Editing is local to the packed copy. Import a changed disk file again to create another asset.
-- An untouched project copy preserves existing vector data. Newly created layers are written with bitmap fills and masks in an [experimental .spp copy](project-copy.md). Keep the .blend to adjust the vector settings later. Opening a saved copy in Painter itself still needs verification.
+- An untouched project copy preserves existing vector data. New vector layers use bitmap fills and masks by default in an [experimental .spp copy](project-copy.md). Keep the .blend to retain all settings. Opening and rendering a saved copy in Painter itself still need verification.
+
+## Save an editable vector fill
+
+1. Apply artwork as **Fill** with **Auto** resolution. Choose the paths to include and adjust the crop if needed.
+2. Make brush edits on a separate paint layer. A stroke directly on the vector fill turns that copy into an image at export.
+3. Save the .blend. **Ctrl-click Save**, choose **Editable layers** and enable **Vector fills**. You can also use it on a [new project from a Blender model](new-project.md).
+4. Save under a new name. The status message counts new eligible fills saved as paths and as pixels. Open the copy in a clean scene and choose **Rebuild**. On a vector color fill you can edit the crop and select paths again.
+
+The option targets project revisions 82 and 91. It checks layer pixels against the source raster before choosing paths. Plain UV color fills with default mapping and no paint, material generator or color adjustment are eligible. Masks, transformed mappings, individual stamps and other revisions use rendered images. Combined appearance always bakes an image.
+
+When a project contains the same Illustrator resource with named pages, a new layer can point to a different page of that resource. Otherwise the writer builds a self-contained SVG from the selected paths, colors, simple clips and gradients. The generated file stores fine line segments for curves. It omits names, external references, unselected shapes and document metadata. Geometry outside the crop can remain in included paths. A project copy also retains the original resources and any hidden earlier layers.
+
+The vector record layout was observed in revision 82 and adapted to the wider channel flags of revision 91. Vector export is experimental and off by default. Use bitmap output if exact results matter more than editing the paths.
 
 ## Format limits
 

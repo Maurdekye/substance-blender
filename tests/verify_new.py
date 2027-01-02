@@ -40,7 +40,7 @@ def check(folder):
             toc = bytes(h["resources.toc"][:])
             def references(obj):
                 if isinstance(obj,dict):
-                    url = obj.get("urlToBitmapRes","")
+                    url = obj.get("urlToBitmapRes","") or obj.get("urlToVectorialRes","")
                     if url:
                         assert url.encode("utf-16-be") in toc
                         key = url.split("?version=")[-1]

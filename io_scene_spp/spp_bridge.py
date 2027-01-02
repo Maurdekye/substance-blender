@@ -432,8 +432,18 @@ class Stack:
                 pixels = bitmap_values(layer,key,self.dx,paint,generated,
                                        strength if default else None,strokes)
                 if pixels is not None:
-                    url = self.copy.assets.add(pixels,high=key in ("normal","height"))
-                    sources.append(self.factory.bitmap(flag,url))
+                    vector = None
+                    if (key=="color" and layer.fill_image and getattr(self.copy,"keep_vectors",False)
+                            and "spp_vector_settings" in layer.fill_image):
+                        from . import vector_write
+                        if generated is None and strokes is None:
+                            vector = vector_write.candidate(self.copy,layer,paint)
+                        self.copy.vector_counts[int(vector is None)] += 1
+                    if vector is not None:
+                        sources.append(vector)
+                    else:
+                        url = self.copy.assets.add(pixels,high=key in ("normal","height"))
+                        sources.append(self.factory.bitmap(flag,url))
                 else:
                     value = color_links.color(layer) if adjusted_fill else plain(getattr(layer,key))
                     if key=="normal" and self.dx:
