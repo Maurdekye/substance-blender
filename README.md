@@ -2,9 +2,9 @@
 
 Open a Substance 3D Painter `.spp` in Blender and paint directly on your avatar. Edit masks, layer materials and place decals in a dedicated workspace. Save your work in a `.blend`. No Painter installation or network connection is required.
 
-[**Portable ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.45.0/substance-blender-0.45.0.zip) · [**Windows x64 ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.45.0/substance-blender-0.45.0-windows-x64.zip) · [Avatar walkthrough](docs/avatars.md) · [Shortcuts](docs/workspace.md)
+[**Portable ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.48.0/substance-blender-0.48.0.zip) · [**Windows x64 ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.48.0/substance-blender-0.48.0-windows-x64.zip) · [Avatar walkthrough](docs/avatars.md) · [Shortcuts](docs/workspace.md)
 
-**Experimental v0.45.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.**
+**Experimental v0.48.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.**
 
 Choose one ZIP. The portable build uses Python. The [faster Windows x64 build](docs/fast-import.md) includes an unsigned library compiled from the C source in this repository.
 
@@ -18,7 +18,7 @@ Choose one ZIP. The portable build uses Python. The [faster Windows x64 build](d
 > [!IMPORTANT]
 > Keep your original project and editable `.blend`. Rebuilt layers can differ from saved maps. **Export ▾ → Painter project (.spp)** creates an [experimental copy](docs/project-copy.md). Local round trips have passed. Opening and rendering the copy in Painter still needs verification.
 
-**New in 0.45** · [Original masks](docs/original-layers.md#paint-groups) now respect paint group opacity and common mask blends. Erasing a group can reveal the texture underneath it.
+**New in 0.48** · Press **Ctrl F** to [find a brush or decal](docs/asset-search.md). Star your favorites, pin searches and reopen recent tools. Painting an original mask keeps its [earlier actions](docs/original-layers.md#recover-an-earlier-mask) underneath the edit.
 
 **Upgrading from 0.18 or earlier?** Save your edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original in a new scene to pick up corrected opacity and folder data. Existing scenes retain their packed images.
 
@@ -35,6 +35,10 @@ Choose one ZIP. The portable build uses Python. The [faster Windows x64 build](d
 **Test a brush.** Choose **Brushes → Stitch**. Right-click the model and sketch in the test pad. Adjust spacing and size, then click **Save brush**. Choose **Stencils → Paw**. Click the paw name on the canvas, open **Position** and drag the center. Click **Done** and paint through it. Hold **N** to bypass the stencil for a stroke. [Brush and stencil controls](docs/workspace.md#brush-stencil-or-decal)
 
 **Fill a sleeve.** Select a mask, press **4** and choose **Island**. Click the sleeve in 3D or 2D. Press **X** to hide instead of reveal. Try **Loop** for a stripe around a cuff and **Patch** for a shorter section. Each fill has its own undo step. **1** returns to the brush.
+
+**[Find an asset](docs/asset-search.md).** Press **Ctrl F**, type `stitch` and pick a result. Arrow down, then press Enter to use a brush without leaving the model. Save frequent searches in the .blend.
+
+**[Keep your tools handy](docs/workspace.md#pin-a-favorite).** Hover over a shelf card and click the star. Pinned cards move to the front. The shelf star shows favorites and the clock shows recent choices.
 
 **Refine the mask.** Click its thumbnail to reveal the [effect stack](docs/workspace.md#edit-mask-effects). Add a transparent paint step, drag a Levels handle or reorder the rows. Drop a brush on a step to paint it. The original base stays separate.
 

@@ -9,16 +9,29 @@ from . import (finishes, studio, graph, shapes, tools, brush_assets, tips, targe
 from .drawkit import raw_chip
 
 
-def entries(context, state, tab):
+def entries(context,state,tab):
+    return browse(context,state,tab)[0]
+
+
+def browse(context,state,tab):
+    if state.get("finder"):
+        from . import asset_search
+        return asset_search.results(context,state["finder"])
+    from . import favorites
+    cards = items(context,tab,physics=bool(favorites.view(state,tab)))
+    return favorites.arrange(context.scene,state,tab,cards)
+
+
+def items(context,tab,broad=False,physics=False):
     wm = context.window_manager
     mat = studio.material(context)
     layer = graph.selected(mat) if mat else None
     if tab=="MASK":
         from . import smart_ui
-        return smart_ui.entries(context,layer)
+        return smart_ui.entries(context,layer,broad)
     if tab == "SURFACE":
-        query = wm.spp_finish_search.strip().casefold()
-        category = wm.spp_finish_category
+        query = "" if broad else wm.spp_finish_search.strip().casefold()
+        category = "ALL" if broad else wm.spp_finish_category
         verb = {"FILL":"Add","PAINT":"Paint","REPLACE":"Replace with"}[wm.spp_finish_mode]
         from . import material_preset, mat_ui
         smart = mat_ui.entries(query,category,wm.spp_finish_mode,mat_ui.current(mat))
@@ -32,18 +45,19 @@ def entries(context, state, tab):
     stock = current.get("_spp_patch","") if current else ""
     if tab=="BRUSH":
         from . import particle_styles, particle_tool
+        include_physics = broad or physics
         physics = particle_tool.active(context)
         if tip_stack.screen(brush):
             brush = tip_stack.plain(brush)
             selected = brush.get("_spp_asset","") if brush else ""
-        tokens = wm.spp_brush_search.casefold().split()
-        source = wm.spp_brush_category
+        tokens = [] if broad else wm.spp_brush_search.casefold().split()
+        source = "ALL" if broad else wm.spp_brush_category
         result = []
         if source in {"ALL","STARTER"}:
             result = [(label,("tip",k),("ASSET","BRUSH",k),selected==k,label+" brush")
                       for k,(label,*_) in shapes.TIPS.items()
                       if all(t in (label+" "+k+" "+shapes.keywords(k)).casefold() for t in tokens)]
-        if source=="PHYSICS" or (source=="ALL" and tokens):
+        if source=="PHYSICS" or (source=="ALL" and (tokens or include_physics)):
             result.extend((label,("physics",k),("PHYSICS","PICK",k),
                            bool(physics and not physics.brush and wm.spp_particles.kind==k),
                            label+" • surface particles")

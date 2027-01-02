@@ -322,14 +322,9 @@ class SPP_OT_brush_save(bpy.types.Operator):
         try:
             b = tip_stack.save(ctx,self.name)
             palette.select_brush(ctx,ctx.active_object.active_material,"LOCAL",b.name)
-            state = interaction.state(ctx)
-            state["tab"] = "BRUSH"
             ctx.window_manager.spp_brush_search = ""
             ctx.window_manager.spp_brush_category = "ALL"
-            entries = palette.entries(ctx,state,"BRUSH")
-            state["shelf_BRUSH"] = next((i for i,row in enumerate(entries)
-                if row[2]==("ASSET","LOCAL",b.name)),0)
-            deck.refresh(ctx)
+            interaction.show_asset(ctx,"BRUSH",("ASSET","LOCAL",b.name))
             return {"FINISHED"}
         except KNOWN as exc:
             return fail(self,exc)

@@ -968,20 +968,110 @@ def brush_header(p,context,x):
 
 
 def shelf(p, context, state):
-    from . import palette
+    from . import asset_search, favorites, palette
     w,h = p.w,p.h
     p.hit((0,0,w,h))
     p.rect(0,0,w,h,BG)
-    wm = context.window_manager
     tab = state.get("tab","SURFACE")
     if w < 228 or h < 75:
         p.button((8,8,w-16,28),("POP","ASSETS"),"Open the asset shelf","grid","Assets",bg=PANEL)
         return
     p.rect(0,0,w,41,PANEL)
-    x = 15
-    if w >= 480:
-        p.icon("grid",24,20,ACCENT,17)
-        x = 46
+    find = state.get("finder")
+    entries,pinned = palette.browse(context,state,tab)
+    if find:
+        asset_search.header(p,find,len(entries))
+        if not entries:
+            asset_search.empty(p,find)
+            return
+    else:
+        shelf_header(p,context,state,tab)
+        if not entries:
+            empty_shelf(p,context,state,tab)
+            return
+    available = h-41
+    min_w = max(82,min(110,available*.76))
+    can_scroll = len(entries)*min_w > w-26
+    side = 37 if can_scroll else 12
+    n = max(1,int((w-side*2)/min_w))
+    n = min(len(entries),n)
+    spacing = min(150,(w-side*2)/n)
+    key = asset_search.KEY if find else "shelf_"+tab
+    selected = min(find["index"],len(entries)-1) if find and find.get("focus") else None
+    start,items = window(state,key,entries,n,selected,selected)
+    p.scroll((0,39,w,h-39),key,start,len(entries),n)
+    yy = 41+available*.5
+    if can_scroll:
+        for x,d,name,on in ((6,-1,"left",start>0),(w-33,1,"right",start+n<len(entries))):
+            p.button((x,yy-16,27,32),("PAGE",key,d*n,len(entries)-n),"Page through assets",name,
+                     fg=INK if on else SUBTLE)
+    card = min(152,available-18)
+    show_name = card >= 64
+    y = yy-card*.5
+    size = min(spacing-18,card-(25 if show_name else 6))
+    for i,(name,preview,action,active,tip) in enumerate(items):
+        x = side+i*spacing
+        center = x+spacing*.5
+        box = (x+3,y,spacing-6,card)
+        if find:
+            tab = favorites.shelf(action)
+        instruction = "Drag onto model or UVs" if tab=="IMAGE" else "Drag onto model, set or layer"
+        if tab=="SURFACE":
+            instruction = ("Drag to add a folder   •   Ctrl to paint its mask" if preview and preview[0]=="layers"
+                           else "Drag to apply   •   Ctrl for a masked fill")
+        elif tab=="MASK":
+            instruction = "Drag to merge   •   Ctrl to replace   •   Right-click for options"
+        hover = p.hit(box,action,tip+"    •    "+instruction)
+        star = ("FAVORITE",*action)
+        over_star = p.hover and p.hover.action==star
+        hover = hover or over_star
+        choice = i+start==selected
+        if choice or active or hover:
+            p.rect(*box,ACCENT if active or choice else LINE,7)
+        p.rect(x+4,y+1,spacing-8,card-2,ACTIVE if active else HOVER if hover else PANEL,6)
+        if size>=10:
+            bottom = y+(.5*(card-size-(18 if show_name else 0)))
+            if preview:
+                p.image(preview,center-size*.5,bottom,size,size)
+            else:
+                p.icon("image",center,bottom+size*.5,MUTED,25)
+        if find and find["group"]=="ALL" and size>35:
+            p.rect(x+7,y+5,20,18,PANEL,5)
+            p.icon(asset_search.ICONS[tab],x+17,y+14,ACCENT if active or choice else INK,14)
+        elif preview and preview[0]=="layers" and size>35:
+            p.rect(x+7,y+5,20,18,PANEL,5)
+            p.icon("layers",x+17,y+14,ACCENT if active else INK,14)
+        saved = action in pinned
+        if card>=28 and (saved or hover):
+            sx = x+spacing-28
+            over = p.hit((sx,y+1,25,24),star,"Remove from favorites" if saved else "Add to favorites")
+            p.rect(sx+2,y+3,21,20,HOVER if over else PANEL,5)
+            p.icon("favorite",sx+12.5,y+13,INK if over else rgb("ffd488") if saved else MUTED,15)
+        if show_name:
+            p.text(center,y+card-13,name,INK if hover else ACCENT if active else MUTED,12,spacing-11,"CENTER")
+
+
+def shelf_header(p,context,state,tab):
+    from . import favorites
+    w = p.w
+    wm = context.window_manager
+    focus = favorites.view(state,tab)
+    p.button((6,6,29,29),("FIND","EDIT"),"Search all assets    •    Ctrl F    •    Right-click for saved searches","search",size=16)
+    x = 37
+    compact = w<455
+    for mode,icon,title in (("FAVORITES","favorite","Favorites"),("RECENT","recent","Recently used")):
+        if compact and mode=="RECENT":
+            continue
+        if compact and focus=="RECENT":
+            icon = "recent"
+            mode = "RECENT"
+        tip = "Show all assets" if focus==mode else "Show "+title.lower()
+        if compact:
+            tip += "    •    Right-click for recently used"
+        p.button((x,6,29,29),("SHELF_VIEW",mode),tip,icon,active=focus==mode,size=16)
+        x += 31
+    p.rect(x+3,11,1,19,LINE)
+    x += 8
     x0 = x
     for key,title in SHELVES:
         tw = min(91,(w-x0-6)/len(SHELVES))
@@ -989,7 +1079,11 @@ def shelf(p, context, state):
         hover = p.hit((x,1,tw,40),("TAB",key),title)
         if active:
             p.rect(x+8,39,tw-16,2,ACCENT,1)
-        p.text(x+tw*.5,20,title,ACCENT if active else INK if hover else MUTED,13,tw-5,"CENTER")
+        if tw<56:
+            symbol = {"SURFACE":"fill","BRUSH":"brush","MASK":"mask","STENCIL":"stencil","IMAGE":"image"}[key]
+            p.icon(symbol,x+tw*.5,20,ACCENT if active else INK if hover else MUTED,17)
+        else:
+            p.text(x+tw*.5,20,title,ACCENT if active else INK if hover else MUTED,13 if tw>73 else 11,tw-5,"CENTER")
         x += tw
     mode = wm.spp_finish_mode
     if tab == "SURFACE":
@@ -1025,68 +1119,35 @@ def shelf(p, context, state):
     if tab not in {"SURFACE","MASK","BRUSH"} and w-x > 250:
         p.button((w-245,6,111,29),("POP","STAMPS" if tab!="BRUSH" else "BRUSH"),
                  "More asset controls","adjust","Settings",bg=RAISED)
-    entries = palette.entries(context,state,tab)
-    if not entries:
-        if tab=="MASK":
-            p.text(21,66,"No matching masks",MUTED,13,w-36)
-            p.button((18,84,min(w*.45,128),26),("MASK_CLEAR",),"Show all masks",label="All masks",bg=RAISED)
-            p.button((min(w*.45,128)+28,84,min(w*.4,132),26),("SMART_IMPORT",),"Import .spmsk or .sbmask",
-                     "open","Import",bg=RAISED)
-            return
-        if tab=="BRUSH":
-            p.text(21,66,"No matching brushes",MUTED,13,w-36)
-            p.button((18,84,min(w*.45,128),26),("BRUSH_CLEAR",),"Show all brushes",label="All brushes",bg=RAISED)
-            p.button((min(w*.45,128)+28,84,min(w*.4,132),26),("PRESET_IMPORT",),"Import Painter brushes",
-                     "open","Import",bg=RAISED)
-            return
-        p.text(21,77,"No matching assets",MUTED,13,w-36)
-        p.button((18,93,min(w-36,180),26),("POP","FILTER") if tab=="SURFACE" else ("LOAD",tab),
-                 "Asset options",label="Filter" if tab=="SURFACE" else "Import image",bg=RAISED)
+
+
+def empty_shelf(p,context,state,tab):
+    from . import favorites
+    w = p.w
+    h = p.h
+    focus = favorites.view(state,tab)
+    if focus:
+        label = "No favorites here" if focus=="FAVORITES" else "Nothing used here yet"
+        p.text(19,41+(h-41)/2,label,MUTED,12,w-140)
+        p.button((w-110,41+(h-41)/2-13,94,26),("SHELF_VIEW",focus),
+                 "Return to the shelf","grid","Show all",bg=RAISED)
         return
-    available = h-41
-    min_w = max(82,min(110,available*.76))
-    can_scroll = len(entries)*min_w > w-26
-    side = 37 if can_scroll else 12
-    n = max(1,int((w-side*2)/min_w))
-    n = min(len(entries),n)
-    spacing = min(150,(w-side*2)/n)
-    key = "shelf_"+tab
-    start, items = window(state,key,entries,n)
-    p.scroll((0,39,w,h-39),key,start,len(entries),n)
-    yy = 41+available*.5
-    if can_scroll:
-        for x,d,name,on in ((6,-1,"left",start>0),(w-33,1,"right",start+n<len(entries))):
-            p.button((x,yy-16,27,32),("PAGE",key,d*n,len(entries)-n),"Page through assets",name,
-                     fg=INK if on else SUBTLE)
-    card = min(152,available-18)
-    show_name = card >= 64
-    y = yy-card*.5
-    size = min(spacing-18,card-(25 if show_name else 6))
-    for i,(name,preview,action,active,tip) in enumerate(items):
-        x = side+i*spacing
-        center = x+spacing*.5
-        box = (x+3,y,spacing-6,card)
-        instruction = "Drag onto model or UVs" if tab=="IMAGE" else "Drag onto model, set or layer"
-        if tab=="SURFACE":
-            instruction = ("Drag to add a folder   •   Ctrl to paint its mask" if preview and preview[0]=="layers"
-                           else "Drag to apply   •   Ctrl for a masked fill")
-        elif tab=="MASK":
-            instruction = "Drag to merge   •   Ctrl to replace   •   Right-click for options"
-        hover = p.hit(box,action,tip+"    •    "+instruction)
-        if active or hover:
-            p.rect(*box,ACCENT if active else LINE,7)
-        p.rect(x+4,y+1,spacing-8,card-2,ACTIVE if active else HOVER if hover else PANEL,6)
-        if size>=10:
-            bottom = y+(.5*(card-size-(18 if show_name else 0)))
-            if preview:
-                p.image(preview,center-size*.5,bottom,size,size)
-            else:
-                p.icon("image",center,bottom+size*.5,MUTED,25)
-        if preview and preview[0]=="layers" and size>35:
-            p.rect(x+7,y+5,20,18,PANEL,5)
-            p.icon("layers",x+17,y+14,ACCENT if active else INK,14)
-        if show_name:
-            p.text(center,y+card-13,name,INK if hover else ACCENT if active else MUTED,12,spacing-11,"CENTER")
+    if tab=="MASK":
+        p.text(21,66,"No matching masks",MUTED,13,w-36)
+        p.button((18,84,min(w*.45,128),26),("MASK_CLEAR",),"Show all masks",label="All masks",bg=RAISED)
+        p.button((min(w*.45,128)+28,84,min(w*.4,132),26),("SMART_IMPORT",),"Import .spmsk or .sbmask",
+                 "open","Import",bg=RAISED)
+        return
+    if tab=="BRUSH":
+        p.text(21,66,"No matching brushes",MUTED,13,w-36)
+        p.button((18,84,min(w*.45,128),26),("BRUSH_CLEAR",),"Show all brushes",label="All brushes",bg=RAISED)
+        p.button((min(w*.45,128)+28,84,min(w*.4,132),26),("PRESET_IMPORT",),"Import Painter brushes",
+                 "open","Import",bg=RAISED)
+        return
+    p.text(21,77,"No matching assets",MUTED,13,w-36)
+    p.button((18,93,min(w-36,180),26),("POP","FILTER") if tab=="SURFACE" else ("LOAD",tab),
+             "Asset options",label="Filter" if tab=="SURFACE" else "Import image",bg=RAISED)
+    return
 
 
 def swatch(tag,data):

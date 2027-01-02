@@ -116,11 +116,14 @@ class Carry:
         self.finish(ctx)
         if dest and area:
             with workspace.override(ctx,area):
-                bpy.ops.spp.drop("EXEC_DEFAULT",True,tab=self.tab,key=self.key,part=dest.part,
+                result = bpy.ops.spp.drop("EXEC_DEFAULT",True,tab=self.tab,key=self.key,part=dest.part,
                     xy=dest.xy if dest.xy is not None else (-1,-1),slot=dest.slot,row=dest.row,
                     masked=dest.mode in {"MASKED","MASK_REPLACE"},effect=dest.effect,
                     uid=str(dest.mat.session_uid),width=self.width*self.factor,
                     depth=self.depth,angle=self.angle)
+                if result=={"FINISHED"}:
+                    from . import favorites
+                    favorites.remember(self.state,self.button.action)
         deck.refresh(ctx)
 
     def modal(self,ctx,event):

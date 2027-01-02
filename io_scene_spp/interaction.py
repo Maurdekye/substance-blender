@@ -1,9 +1,10 @@
 """Input and rendering limited to the Painter studio's own window regions."""
+import json
 import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import geometry_ui, particle_tool, particle_ui, material_picker
+from . import asset_search, favorites, geometry_ui, particle_tool, particle_ui, material_picker
 from . import path_tool, region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform, brush_panel
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
@@ -20,6 +21,22 @@ _errors = set()
 
 def state(context):
     return _state.setdefault((context.window.as_pointer(),context.screen.session_uid), {})
+
+
+def show_asset(context,tab,action=None):
+    """Newly imported cards must stay reachable even with Favorites open."""
+    if not context.window or not context.screen:
+        return
+    data = state(context)
+    data["tab"] = tab
+    data.pop("finder",None)
+    data.pop(("view",tab),None)
+    index = 0
+    if action:
+        entries = palette.entries(context,data,tab)
+        index = next((i for i,row in enumerate(entries) if row[2]==action),0)
+    data["shelf_"+tab] = index
+    deck.refresh(context)
 
 
 def region(context):
@@ -334,8 +351,21 @@ def command(context, action, event, hit):
                      action in {("MENU","mask"),("ADD","BLACK")}):
         from . import id_ui
         return id_ui.command(args if cmd=="ID" else ("ADD",))
+    if cmd=="FIND":
+        return asset_search.command(context,data,args,event)
+    if cmd=="SHELF_VIEW":
+        key = "RECENT" if event.type=="RIGHTMOUSE" else args[0]
+        return favorites.switch(data,data.get("tab","SURFACE"),key)
+    if cmd=="FAVORITE":
+        return bpy.ops.spp.favorite("EXEC_DEFAULT",True,item=json.dumps(args))
+    on_shelf = deck.kind(context.area)==deck.SHELF and favorites.card(action)
+    if on_shelf and event.type=="RIGHTMOUSE" and not event.shift:
+        return favorites.popup(context,mat,action)
     if cmd=="PHYSICS":
-        return particle_ui.command(context,args,event,hit)
+        result = particle_ui.command(context,args,event,hit)
+        if on_shelf:
+            favorites.remember(data,action)
+        return result
     if cmd=="SLIDE" and args[0] in {"size","strength","spacing"} and brush_panel.eligible(context):
         return brush_panel.action(context,"BR_VALUE",args,event,hit)
     if cmd=="BR_INK":
@@ -405,6 +435,7 @@ def command(context, action, event, hit):
     elif cmd in {"FILL_KIND","FILL_SHAPE"}:
         region_ui.command(context,(cmd[5:],args[0]))
     elif cmd == "TAB":
+        data.pop("finder",None)
         data["tab"] = args[0]
     elif cmd=="LETTERING":
         bpy.ops.spp.lettering("INVOKE_DEFAULT",True,use=args[0])
@@ -432,6 +463,7 @@ def command(context, action, event, hit):
         wm.spp_finish_category = "ALL" if wm.spp_finish_category=="SMART" else "SMART"
         if wm.spp_finish_mode=="REPLACE":
             wm.spp_finish_mode = "FILL"
+        data.pop(("view","SURFACE"),None)
         data["shelf_SURFACE"] = 0
     elif cmd == "MODE":
         wm.spp_finish_mode = args[0]
@@ -513,6 +545,8 @@ def command(context, action, event, hit):
             raise ValueError("Open a model or image view first")
         with workspace.override(context,area):
             act(context, cmd, args, event, mat, data)
+        if on_shelf and mat:
+            favorites.remember(data,action)
 
 
 def act(context, cmd, args, event, mat, data):
@@ -794,6 +828,7 @@ def register_inputs():
     for name,st in (("Node Editor","NODE_EDITOR"),("Image","IMAGE_EDITOR"),("3D View","VIEW_3D"),
                     ("Image Paint","EMPTY"),("Object Mode","EMPTY")):
         km = cfg.keymaps.new(name=name,space_type=st,region_type="WINDOW")
+        _items.append((km,km.keymap_items.new("spp.find_asset","F","PRESS",ctrl=True,head=True)))
         _items.append((km,km.keymap_items.new("spp.close_symmetry","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.end_geometry","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.particle_exit","ESC","PRESS",head=True)))
@@ -812,4 +847,4 @@ def register_inputs():
 
 from . import source_view
 
-CLASSES = (source_view.SPP_OT_open_original,source_view.SPP_OT_saved_detail,*mirror_guide.CLASSES,stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,material_picker.SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (*asset_search.CLASSES,favorites.SPP_OT_favorite,source_view.SPP_OT_open_original,source_view.SPP_OT_saved_detail,*mirror_guide.CLASSES,stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,material_picker.SPP_OT_sample,SPP_OT_pointer)

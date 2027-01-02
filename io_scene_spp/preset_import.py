@@ -209,13 +209,7 @@ def show(context,first):
     wm.spp_brush_search = ""
     wm.spp_brush_category = "IMPORTED"
     if context.window and context.screen:
-        from . import palette
-        state = interaction.state(context)
-        state["tab"] = "BRUSH"
-        refresh(None,context)
-        entries = palette.entries(context,state,"BRUSH")
-        state["shelf_BRUSH"] = next((i for i,row in enumerate(entries)
-            if row[2]==("ASSET","LOCAL",first.name)),0)
+        interaction.show_asset(context,"BRUSH",("ASSET","LOCAL",first.name))
 
 
 class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
@@ -282,10 +276,10 @@ class SPP_OT_preset_import(bpy.types.Operator,ImportHelper):
             if n and context.window_manager.spp_finish_mode=="REPLACE":
                 context.window_manager.spp_finish_mode = "FILL"
             if context.screen and context.window:
-                state = interaction.state(context)
-                state["tab"] = "SURFACE"
-                state["shelf_SURFACE"] = 0
-                deck.refresh(context)
+                from . import mat_ui,material_preset
+                first = materials[0]
+                key = mat_ui.key(first) if "spp_material_recipe" in first else material_preset.key(first)
+                interaction.show_asset(context,"SURFACE",("FINISH",key))
         mat = studio.material(context)
         if self.activate and count==1 and items and mat and context.mode in {"OBJECT","PAINT_TEXTURE"}:
             try:

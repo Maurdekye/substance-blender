@@ -11,6 +11,14 @@ Open a Painter project and look below the live layers in **Layers**. **Original*
 
 You can also click an eye to change visibility or click a name to select the layer. A paintable thumbnail selects its canvas. Fill layers expose their material properties. Select the original folder’s resolution control before the first edit to choose a different working size. Large stacks may open at a smaller size to limit memory use. The reconstruction limit is 500 rows per stack.
 
+## Recover an earlier mask
+
+Open the newly exported project, select the same mask and choose **Unpack Original Mask**. Turn off the last visible image step, just above the hidden backup in processing order. The earlier mask shows through. Turn it back on to restore the edit. **Before unpacking** holds a separate backup of the whole mask as it looked when you opened this copy.
+
+**Editable layers** writes the current coverage of an edited original mask as one full bitmap fill named **Blender mask**. It keeps the original stack identifier, initial value and earlier actions below that fill. Earlier operations stay covered everywhere until you hide the new fill. Reopening the copy, painting again and exporting adds another fill. Repeatedly exporting from the same .blend starts from the same source.
+
+An unchanged mask needs no extra image. Removing a mask removes the mask stack on export. A newly added mask has no earlier stack to preserve. Use the .blend to edit the individual strokes, generators and filters you added in Blender. A reconstructed earlier mask can still differ from Painter, especially with procedural inputs.
+
 ## Paint groups
 
 Reimport the .spp to read group settings that older imports skipped. Select a mask and use **Unpack mask** to reveal the paint effects. A group with its own opacity or blend stays together so overlapping strokes only receive that blend once. When you separate ordinary strokes, erasers carry an image of the underlying mask at that point. You can disable each step, or enable **Before unpacking** to restore the previous base.

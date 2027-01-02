@@ -90,6 +90,26 @@ On new imported meshes, the add-on checks sets with no UV area for usable coordi
 
 If a set still shows **Fix UVs**, click it. You can also choose **Prepare paint UVs** on a mesh without a UV map. The dialog offers a saved layout if available. Otherwise, **Generate UVs** runs Blender's Smart UV Project on a temporary copy of that set. This produces a fresh layout for new paint. It cannot restore missing original coordinates or align existing artwork automatically. The other sets keep their active coordinates. Shared mesh data gets a separate copy for the active object. **Ctrl+Z** reverses the operation.
 
+## Search all shelf cards
+
+Press **Ctrl F** or click the magnifier at the far left of the shelf. Type a word, click a tab to narrow the results and drag a card as usual. **Tab** changes the asset type. **Up** and **Down** move the selection. **Enter** uses it, **Shift Enter** keeps the list open without applying, and **Esc** cancels typing. Click the × at the right to return to your ordinary shelf. The bookmark saves this search in the .blend. The [search guide](asset-search.md) covers favorites, filters and keyboard examples.
+
+## Pin a favorite
+
+Hover over the card and click its star, or right-click and choose **Add to favorites**. Click the gold star again to unpin. For example, pin a twin stitch brush, a thread material and a sleeve patch. Each stays at the front of its own tab and in matching search results.
+
+| Shelf control | What it shows |
+| --- | --- |
+| Star at far left | Only favorite cards matching your current tab and filters |
+| Clock beside the star | Your 24 most recent distinct shelf picks and drops for that tab, most recent first |
+| Highlighted star or clock | Click again to return to the ordinary list |
+
+On narrow shelves, right-click the top left star for recent cards. If a favorite is missing, clear the search and check the source filter. Image stencils and decals have separate stars even when they use the same image. Saved materials, images and brushes keep their stars if renamed. Save the .blend to keep your favorites. Recent picks reset on reopening.
+
+Right-click a material to paint it or add it as a fill. **Shift-right-click** still paints it directly. Right-click a text or vector card for its editing options, or **Shift-right-click** to open the editor directly. The mask menu keeps its existing import, export and layer commands where applicable.
+
+The star and search order follow Adobe's [favorite resource controls](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/release-notes/old-versions/version-8-2). Favorites here belong to your Blender file. There is no link to a Painter installation or external library.
+
 ## Drag an asset from the shelf
 
 **Ctrl-drag a material** to create a new masked fill and start painting its black mask. This works even in Replace mode or over another layer. The existing layer stays intact. Ctrl-click does the same on the active set.
@@ -248,6 +268,7 @@ Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled
 
 | Keys or gesture | Action |
 | --- | --- |
+| Ctrl F | Search shelf assets in the dedicated workspace |
 | 1 / 2 / 3 / 4 / 5 / 6 | Paint, erase, project a decal, polygon fill, smudge, clone |
 | X | Swap brush colors or invert grayscale |
 | P / Shift P | Pick the selected channels / pick all material channels |

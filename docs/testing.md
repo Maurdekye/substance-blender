@@ -6,6 +6,7 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/native_batch_test.py
 .\test.ps1 -Script tests/source_open_test.py
 .\test.ps1 -Script tests/source_open_import_test.py -Inputs samples
+.\test.ps1 -Script tests/original_mask_import_test.py -Inputs samples
 .\test.ps1 -Script tests/fast_cache_test.py
 .\test.ps1 -Script tests/fast_strokes_test.py
 .\test.ps1 -Script tests/fill_raster_test.py
@@ -87,6 +88,8 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/tool_test.py
 .\test.ps1 -Script tests/detail_test.py
 .\test.ps1 -Script tests/adaptive_test.py
+.\test.ps1 -Script tests/favorites_test.py
+.\test.ps1 -Script tests/asset_search_test.py
 .\test.ps1 -Script tests/paint_group_test.py
 .\test.ps1 -Script tests/ink_test.py
 .\test.ps1 -Script tests/modes_test.py
@@ -310,3 +313,22 @@ Run `tests/adaptive_gui.py` with `--adaptive-test` for a half-erased mask, 2D pi
 
 
 `tests/cache_view_test.py` compares packed Blender images to an independent calculation for sRGB color, emission and tangent normals. `tests/cache_view_import_test.py` samples the original blocks used by every distinct input, checks the image buffers at the 256-pixel preview cap and checks the original file digests again. These checks exercise the shading calculations documented in [Saved color and normal coverage](format.md#saved-color-and-normal-coverage).
+
+
+## Mask edit history
+
+`tests/source_open_test.py` creates a project, edits the same mask twice in successive .spp copies and hides the first edit after unpacking to check that the prior mask survives.
+
+`tests/original_mask_import_test.py` accepts folders of .spp copies. It deduplicates by content and edits one original row in each project, preferring an existing mask on a single tile. The test paints the same white patch, black inset and gray stripe in every project. It saves and reopens a .blend, exports and reimports a .spp, checks source file digests, layer identifiers, hierarchy, color actions, the earlier mask actions in order and every edited mask pixel. It then hides the new fill on existing masks and measures the restored coverage. These checks use the add-on's own reader. For comparison with a native save see the [separate application test](project-copy.md).
+
+
+## Favorites and recent assets
+
+`tests/favorites_test.py` checks matching order in all five tabs, narrow layouts, corner hit targets, recent ordering, brush filters, independent stars for the same image and restoring favorites after renaming, saving and reopening. Run `tests/favorites_gui.py` in the standalone Blender window harness with `--favorites-test` to exercise pin, undo, redo, choose, open a context menu, remove and save a new brush while the view is filtered.
+
+
+## Search and saved queries
+
+`tests/asset_search_test.py` checks words, quoted phrases, alternatives, exclusions, bounded character patterns, favorites, input editing, sidebar filters, 80 width and category combinations, malformed bookmarks and .blend persistence. Pass an optional folder of your own .sppr, .spsm and .spmsk copies with `-Inputs` to check project results and time repeated searches in that library.
+
+Use `tests/asset_search_gui.py` with `--asset_search-test` in the standalone window harness. It sends Blender events to the shelf and viewport. It checks keyboard entry, switching types, picking a brush without painting, cancel, save, clicking a filter while typing and recalling a search.

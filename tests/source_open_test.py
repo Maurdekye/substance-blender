@@ -9,7 +9,7 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import io_scene_spp as addon
-from io_scene_spp import detail, graph, projection, source_view as source, spp_plan
+from io_scene_spp import detail, graph, mask_tools, project, projection, source_view as source, spp_plan
 
 addon.register()
 assert source.working_size(4096,1)==4096
@@ -99,6 +99,27 @@ def open_mask(path):
     return mat
 
 
+def patch(path,uid):
+    with project.open_project(path) as archive:
+        source = project.load(archive)
+        for material in source.sets.values():
+            for stack in material["stacks"]:
+                for _,row in project.walk(stack["stack"]["items"]):
+                    if str(row["uid"])==uid:
+                        return row
+    raise AssertionError("Original layer missing")
+
+
+def previous_inputs(prev,updated):
+    old = prev["maskActions"]
+    current = updated["maskActions"]
+    assert prev["maskInitial"]==updated["maskInitial"]
+    assert current["uid"]==old["uid"] and current["items"][:-1]==old["items"]
+    last = current["items"][-1]
+    assert last["label"]=="Blender mask" and last["_class"]=="DataActionFill"
+    assert prev.get("actions")==updated.get("actions")
+
+
 # Construct an actual project without an external fixture. Reload the .blend
 # before editing to exercise packed baselines and the source association.
 with TemporaryDirectory() as directory:
@@ -140,8 +161,28 @@ with TemporaryDirectory() as directory:
     assert graph.selected(mat)["spp_origin"]==uid
     data = projection.rgba(graph.selected(mat).mask)
     assert np.max(np.abs(mask-data))<.004
+    before = patch(src,uid)
+    edited = patch(dest,uid)
+    previous_inputs(before,edited)
+    assert bpy.ops.spp.unpack_mask()=={"FINISHED"}
+    layer = graph.selected(mat)
+    assert len(layer.masks)>=3 and not layer.masks[-1].visible
+    assert np.max(np.abs(mask_tools.coverage(layer)-mask[:,:,0]))<.004
+    layer.masks[-2].visible = False
+    assert mask_tools.coverage(layer).min()>.99
+    layer.masks[-2].visible = True
+    mat = open_mask(dest)
+    pixels = graph.selected(mat).mask
+    data[142:207,16:32,:3] = 133/255
+    pixels.pixels.foreach_set(data.ravel())
+    pixels.update()
+    final = base/"Second.spp"
+    assert bpy.ops.export_scene.painter_spp(filepath=str(final),size="256")=={"FINISHED"}
+    previous_inputs(edited,patch(final,uid))
+    mat = open_mask(final)
+    assert np.max(np.abs(data-projection.rgba(graph.selected(mat).mask)))<.004
     assert src.read_bytes()==original
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 addon.unregister()
-print("PASS source preview, hierarchy, visibility, mask selection, original indices, reload and a mask edit through .blend and .spp")
+print("PASS source preview, hierarchy, visibility, mask selection, original indices, reload and two mask edits through .blend and .spp with prior inputs intact")

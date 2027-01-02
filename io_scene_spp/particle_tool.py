@@ -147,6 +147,8 @@ class Session:
         from . import interaction
         data = interaction.state(ctx)
         data["tab"] = "BRUSH"
+        data.pop(("view","BRUSH"),None)
+        data.pop("finder",None)
         if ctx.window_manager.spp_brush_category!="PHYSICS":
             self.filter = ctx.window_manager.spp_brush_category,ctx.window_manager.spp_brush_search
         ctx.window_manager.spp_brush_search = ""

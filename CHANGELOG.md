@@ -1,5 +1,22 @@
 # Release notes
 
+## 0.48.0
+
+- Search materials, brushes, masks, stencils and decals together. Press **Ctrl F** in the dedicated workspace. Use **Tab** to narrow results and **Enter** to apply a card.
+- Save a search in the .blend. Reopen it from the folder next to the field or right-click the main magnifier. Search all favorites together, even when ordinary tabs have separate filters.
+- Match names, usage, library and logical shelf paths. See the [search examples and differences from Painter](docs/asset-search.md).
+
+### Favorites and recent tools
+
+- Pin brushes, materials, masks, stencils and decals in a .blend. Click a card's star or right-click it and choose **Add to favorites**. Pinned cards stay first in matching searches.
+- Use the star at the left of the shelf to show only favorites. Click the clock for recently used cards. Each tab remembers its own view.
+- Right-click a material for **Paint material** or **Add material**. Shift-right-click keeps the direct paint action. A newly saved brush opens on the shelf even when a filtered view had hidden it.
+
+### Paint an original mask
+
+- Export an edited original mask in **Editable layers** and keep the previous inputs underneath it. The last **Blender mask** fill holds the edited image. [Hide it to recover the earlier mask](docs/original-layers.md#recover-an-earlier-mask).
+- Keep the original mask stack identifier, initial value and color inputs across edits. Each new edit after reimport adds one bitmap. New brush strokes and effects still live separately in the .blend.
+
 ## 0.45.0
 
 - Apply mask paint group opacity once to the complete group. Keep neighboring groups separate. Erasing within a paint effect now reveals the layer below.

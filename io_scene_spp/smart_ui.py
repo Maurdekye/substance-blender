@@ -36,10 +36,10 @@ def refresh(self,ctx):
         deck.refresh(ctx)
 
 
-def entries(ctx,layer):
+def entries(ctx,layer,broad=False):
     wm = ctx.window_manager
-    terms = wm.spp_mask_search.casefold().split()
-    category = wm.spp_mask_category
+    terms = [] if broad else wm.spp_mask_search.casefold().split()
+    category = "ALL" if broad else wm.spp_mask_category
     active = layer.get("_spp_smart","") if layer and layer.mask else ""
     cards = []
 
@@ -108,11 +108,11 @@ def clear(ctx,source="ALL"):
     ctx.window_manager.spp_mask_category = source
 
 
-def reveal(ctx,source="ALL"):
+def reveal(ctx,source="ALL",key=None):
     from . import interaction
     clear(ctx,source)
     if ctx.window and ctx.screen:
-        interaction.state(ctx).update(tab="MASK",shelf_MASK=0)
+        interaction.show_asset(ctx,"MASK",("ASSET","MASK",key) if key else None)
     deck.refresh(ctx)
 
 
@@ -178,7 +178,7 @@ class SPP_OT_smart_save(bpy.types.Operator):
         try:
             key = smart_masks.save(ctx.active_object,layer,ctx.scene,self.name or layer.name,self.adapt)
             layer["_spp_smart"] = key
-            reveal(ctx)
+            reveal(ctx,key=key)
             self.report({"INFO"},"Saved to Masks • "+smart_masks.find(ctx.scene,key).name)
             return {"FINISHED"}
         except ERRORS as exc:
@@ -398,7 +398,9 @@ class SPP_OT_smart_options(bpy.types.Operator):
         preset = mask_presets.STOCK.get(self.key)
         if not item and not preset:
             return
+        from . import favorites
         layout.label(text=item.name if item else preset["name"],icon="MOD_MASK")
+        favorites.option(layout,ctx,("ASSET","MASK",self.key))
         layout.separator()
         if item and item.get("spp_token"):
             layout.label(text="Translated Painter generator",icon="INFO")

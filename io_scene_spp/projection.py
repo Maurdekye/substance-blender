@@ -276,6 +276,9 @@ class SPP_OT_image(bpy.types.Operator,ImportHelper):
                 thumbs.record(image,pixels)
                 thumbs.record_asset(image,pixels)
             mat.spp_stamp=image
+            from . import deck,interaction
+            if deck.active(context):
+                interaction.show_asset(context,self.use,("ASSET",self.use+"_FILE",str(image.session_uid)))
             return {"FINISHED"}
         except Exception as exc:
             if image:

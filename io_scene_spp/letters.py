@@ -242,19 +242,14 @@ class SPP_OT_lettering(bpy.types.Operator):
         except (ValueError,RuntimeError,TypeError,OSError) as exc:
             self.report({"WARNING"},str(exc)[:160])
             return {"CANCELLED"}
-        if context.window and context.screen:
-            state = interaction.state(context)
-            state["tab"] = self.use
-            state["shelf_"+self.use] = 0
+        if self.use!="BRUSH":
+            interaction.show_asset(context,self.use,("ASSET",self.use+"_FILE",str(image.session_uid)))
         try:
             if self.use=="BRUSH":
                 wm = context.window_manager
                 wm.spp_brush_category = "ALL"
                 wm.spp_brush_search = ""
-                cards = palette.entries(context,{},"BRUSH")
-                if context.window and context.screen:
-                    state["shelf_BRUSH"] = next((i for i,c in enumerate(cards)
-                        if c[2]==("ASSET","LOCAL",brush.name)),0)
+                interaction.show_asset(context,"BRUSH",("ASSET","LOCAL",brush.name))
                 palette.select_brush(context,mat,"LOCAL",brush.name)
             elif self.use=="STENCIL":
                 palette.select_brush(context,mat,"STENCIL_FILE",str(image.session_uid))

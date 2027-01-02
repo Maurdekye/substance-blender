@@ -73,21 +73,15 @@ def _use(ctx,mat,op,image,brush):
         _fill(ctx,mat,op,image)
         deck.refresh(ctx)
         return
-    if ctx.window and ctx.screen:
-        state = interaction.state(ctx)
-        state["tab"] = op.use
-        state["shelf_"+op.use] = 0
     if op.use!="BRUSH":
         mat.spp_stamp = image
+        interaction.show_asset(ctx,op.use,("ASSET",op.use+"_FILE",str(image.session_uid)))
     try:
         if op.use=="BRUSH":
             wm = ctx.window_manager
             wm.spp_brush_category = "ALL"
             wm.spp_brush_search = ""
-            if ctx.window and ctx.screen:
-                items = palette.entries(ctx,{},"BRUSH")
-                state["shelf_BRUSH"] = next((i for i,row in enumerate(items)
-                                            if row[2]==("ASSET","LOCAL",brush.name)),0)
+            interaction.show_asset(ctx,"BRUSH",("ASSET","LOCAL",brush.name))
             if not bpy.app.background:
                 palette.select_brush(ctx,mat,"LOCAL",brush.name)
         elif not bpy.app.background:

@@ -272,6 +272,20 @@ class Stack:
             return None
         return self.factory.mask(self.copy.assets.add(values))
 
+    def edited_mask(self,result,layer):
+        """Keep previous mask inputs and anchors below an opaque bitmap edit."""
+        old = result.get("maskActions")
+        replacement = self.mask(layer)
+        if not old or replacement is None:
+            result["maskActions"] = replacement
+            result["maskInitial"] = 0 if replacement else 1
+            return
+        # An action stack is stored bottom first. Preserve the stack UID and
+        # avoid mutating the shallow copy of the parsed source layer.
+        last, = replacement["items"]
+        last["label"] = "Blender mask"
+        result["maskActions"] = dict(old,items=[*old["items"],last])
+
     def existing(self,layer,children):
         uid = layer.get("spp_origin")
         if not uid or uid not in self.rows or not layer.get("spp_initial"):
@@ -317,8 +331,7 @@ class Stack:
                 raise CombinedRequired("Edited procedural material or color filter")
             self.dirty.add(1)
         if any(baseline[k]!=now[k] for k in ("mask","invert","steps","coverage","stroke")):
-            result["maskActions"] = self.mask(layer)
-            result["maskInitial"] = 0 if result["maskActions"] else 1
+            self.edited_mask(result,layer)
             self.mark_all()
         if baseline["mask_on"]!=now["mask_on"] or result.get("maskActions") and not baseline["mask"]:
             result["maskEnabled"] = layer.use_mask
