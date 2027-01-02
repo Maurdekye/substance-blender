@@ -24,6 +24,10 @@ def canvas(context):
     mat = ob.active_material if ob and ob.type == "MESH" else None
     if not mat or not mat.spp_ready:
         return None, False
+    from . import id_ui
+    picker = id_ui.active(context)
+    if picker and picker.mat==mat:
+        return picker.image,False
     layer = graph.selected(mat)
     settings = context.tool_settings.image_paint
     if context.scene.spp_paint.quick and mat.spp_quick_mask:

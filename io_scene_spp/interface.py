@@ -475,8 +475,8 @@ def stack_header(p,ctx,mat,layer,y):
     p.text(15,y+21,"Layers",INK,15,62)
     buttons = [(("ADD","PAINT"),"New paint layer","brush"), (("ADD","FILL"),"New fill layer","fill"),
                (("ADD","FOLDER"),"New folder","folder"),
-               (("MENU","mask") if layer and layer.mask else ("ADD","BLACK"),"Mask options" if layer and layer.mask
-                else "Add black mask   •   Shift for white   •   Right-click for options","mask"),
+               (("MENU","mask") if layer and layer.mask else ("ADD","BLACK"),"Mask options   •   Ctrl for color selection" if layer and layer.mask
+                else "Black mask   •   Shift for white   •   Ctrl to pick IDs   •   Right-click for options","mask"),
                (("STACK","DUPLICATE"),"Duplicate selection    Ctrl D","duplicate"),
                (("STACK","DELETE"),"Remove selected layers","trash"),
                (("MENU","layer"),"More layer actions","more")]

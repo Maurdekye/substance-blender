@@ -45,6 +45,10 @@ A pinned image and quick mask editing use the native target view. Pinning stops 
 
 Select a fill above another solid color. Click the chain next to **Base color** and choose the source. Click a swatch in **Shared** to change all linked fills, or right-click a swatch to link the selected fill. Shift-click selects the source. To give just one fill a new color, right-click the linked name under **Fill** to detach it. [See the shared color guide](shared-colors.md).
 
+## Mask a trim color
+
+Ctrl-click the **mask** button beside Layers. Click the trim on the model or in the UV view. To include several colors, Shift-click each and press Enter. The previous channel returns with the new [Color selection](color-selection.md) effect selected. Scrub **Tolerance** to include near matches or click a swatch to drop it.
+
 ## Restrict a layer to mesh parts
 
 Click the cube at the right of a layer or folder. Click a part on the model, on its UVs or in the list. Shift-click selects one part. Ctrl-click excludes one. Choose **Done** to return to the brush. During Texture Paint use **Hide excluded parts** in the view header to reach surfaces underneath. The [geometry mask guide](geometry-masks.md) covers copy, paste, bypass and folder inheritance.

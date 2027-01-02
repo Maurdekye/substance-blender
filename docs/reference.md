@@ -30,6 +30,7 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 
 ## Layers, masks and objects
 
+- [Color selection](color-selection.md) picks one or more IDs on the model or UV map. Ctrl-click the mask icon beside Layers or open the mask menu. Use the color picker in the effect to revise the selection.
 - [Geometry masks](geometry-masks.md) restrict a whole layer or folder to chosen mesh names. Use the cube in the layer row. You can change the names without erasing the paint mask.
 
 - **Paint layer** creates a transparent base-color image. **Fill layer** starts with constant values. Enable any of the eight channels. Click the brush beside a channel to paint it. A constant becomes an image filled with that value. The **X** beside a channel returns it to its constant. On a paint layer the base-color image’s alpha controls coverage for every channel, even if its color contribution is off.
@@ -136,8 +137,8 @@ The new brush inherits the active Draw brush’s falloff and paint settings. Rec
 
 ## Work with mesh maps
 
-1. To load baked maps from a project, choose a **Mesh map cap** during import or open **Mesh Maps → Read Mesh Maps From .spp** later for the active texture set. The default skips these extra images for speed. The loader recognizes project-embedded color ID, ambient occlusion, curvature, object normals, position, thickness and tangent normals. It leaves previously loaded entries in place.
-2. To make new maps on an existing avatar, choose **Bake Mesh Maps**. Select the maps and resolution. Object normals and position use Painter’s Y-up axes, relative to the object. Curvature is an estimate from neighboring vertices. Occlusion uses hemisphere rays. Thickness measures distance to the next surface along the inward normal. The last two use faces on the evaluated object across its material slots, up to 1024 px. Large meshes can take time. Use separate UV islands with no overlap for unambiguous results.
+1. **Mesh maps** defaults to **Color ID only** during project import. Choose a pixel cap to load all supported maps, **Skip mesh maps** to omit them, or **Mesh Maps → Read Mesh Maps From .spp** later for the active texture set. The loader recognizes project-embedded color ID, ambient occlusion, curvature, object normals, position, thickness and tangent normals. It leaves previously loaded entries in place.
+2. To make new maps on an existing avatar, choose **Bake Mesh Maps**. Select the maps and resolution. **Color ID** can use vertex colors, the material's viewport color, connected pieces, named parts or UV islands. Object normals and position use Painter’s Y-up axes, relative to the object. Curvature is an estimate from neighboring vertices. Occlusion uses hemisphere rays. Thickness measures distance to the next surface along the inward normal. The last two use faces on the evaluated object across its material slots, up to 1024 px. Large meshes can take time. Use separate UV islands with no overlap for unambiguous results.
 3. Select an entry and choose **As mask**. Try Green for vertical position, Convex edges or Concave edges for curvature, or Match color ID for a color region. Adjust threshold, contrast or blur. Existing masks receive another paintable image. With no layer selected, the operator creates a new fill.
 4. **New layer** makes an independent copy. Tangent normals and ambient occlusion go to their respective material channels. Other inputs become color images for inspection and editing. Enable **Multiply AO in preview** to see the AO contribution.
 

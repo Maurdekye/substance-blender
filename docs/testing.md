@@ -27,6 +27,7 @@ Build the release ZIP with `python -B package.py`. The builder includes only the
 .\test.ps1 -Script tests/mask_geometry_test.py
 .\test.ps1 -Script tests/smart_mask_test.py
 .\test.ps1 -Script tests/mask_stack_test.py
+.\test.ps1 -Script tests/id_select_test.py
 .\test.ps1 -Script tests/effect_ui_test.py
 .\test.ps1 -Script tests/region_test.py
 .\test.ps1 -Script tests/region_paint_test.py
@@ -225,6 +226,13 @@ Use `tests/fresh_gui.py` with `--fresh-test` in the isolated window setup descri
 Run `tests/model_test.py` to exercise shape keys, original placement, working UV maps, rejected topology and saving a changed pose and layer name after reopening the .blend. Use `tests/model_gui.py` with `--model-test` in the disposable graphical setup. The test uses a synthetic model, Ctrl-clicks Save from Texture Paint, chooses a surface update and submits Blender’s file selector.
 
 `tests/model_import_test.py` takes private folders of .spp copies. It checks an untouched save, applies the same deformation, UV and point color edits to each model, compares all retained dataset checksums, then reopens in separate parts with polygon recovery and performs a second unchanged save. Both unchanged copies must be byte-identical to their inputs.
+
+
+## Color ID tests
+
+Use `tests/id_select_test.py` for point and corner colors, baked maps, color matching, swatch editing, copy and paste, making a selection paintable and reopening a packed .blend. The [window command](format.md) for `id_select_gui.py` uses the mask icon in Texture Paint, picks through the two views, cancels, removes a swatch, adjusts output, undoes and paints on the converted result.
+
+Run `tests/id_select_import_test.py` with the folders of private project copies. It takes up to two common ID colors in each set, adjusts four selection controls and effect opacity, saves and reopens the .blend and exports all sets to a new .spp. It verifies the reopened layer, mask and source digest and reports the largest absolute mask difference. The swatches remain editable in Blender. The .spp check covers the resulting pixels.
 
 ## Mirror check
 

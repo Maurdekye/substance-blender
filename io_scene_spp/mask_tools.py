@@ -401,6 +401,7 @@ class SPP_PT_masks(bpy.types.Panel):
         row=layout.row(align=True)
         row.operator("spp.make_mask",text="Add mask",icon="ADD")
         row.menu("SPP_MT_smart",text="Smart masks",icon="MOD_MASK")
+        layout.operator("spp.pick_id",text="Add color selection",icon="EYEDROPPER")
         anchors.draw(layout,layer)
         if not layer.mask:
             return
@@ -423,7 +424,11 @@ class SPP_PT_masks(bpy.types.Panel):
                 row.prop(item,"blend",text="")
                 row.prop(item,"invert")
                 layout.prop(item,"opacity",slider=True)
-                if item.live:
+                if item.id_image:
+                    from . import id_ui
+                    id_ui.properties(layout,item)
+                    layout.operator("spp.effect",text="Make paintable").action="FREEZE"
+                elif item.live:
                     for name in ("black","white","gamma","floor","ceiling"):
                         layout.prop(item,name,slider=True)
                     layout.operator("spp.mask_item",text="Make Levels paintable").action="FREEZE"

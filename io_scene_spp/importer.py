@@ -246,9 +246,12 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                     # Preserve names and UVs even when the active object is only one part.
                     mat.spp_recording=geometry_data("Recorded • "+name,parts,[],report)[0]
                 if maps and "resources" in archive.group(archive.root):
-                    if map_pixels+len(mesh_maps.NAMES)*maps*maps<=128_000_000:
+                    map_size=min(cap or 4096,4096) if maps==-1 else maps
+                    slots_needed = 1 if maps==-1 else len(mesh_maps.NAMES)
+                    if map_pixels+slots_needed*map_size*map_size<=128_000_000:
                         resources=archive.group(archive.group(archive.root)["resources"])
-                        map_pixels+=maps*maps*mesh_maps.unpack(archive,resources,data,mat,maps,directx)
+                        map_count=mesh_maps.unpack(archive,resources,data,mat,map_size,directx,only_ids=maps==-1)
+                        map_pixels+=map_size*map_size*map_count
                     else:
                         report.write(f"\nMesh map memory limit on {name}. Use Read Mesh Maps on that set.")
                 caches = project.cache.get(source.uid,{})

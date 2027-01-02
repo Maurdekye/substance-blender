@@ -61,7 +61,7 @@ def current(mat):
         j = layer.mask_index
         if j < len(layer.masks):
             step = layer.masks[j]
-            if not (step.live or step.solid or step.anchor):
+            if not (step.live or step.solid or step.anchor or step.id_image):
                 return step.image, f"item {j} image", True
         return None, "", True
     if target == "MASK":

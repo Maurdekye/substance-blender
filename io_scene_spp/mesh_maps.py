@@ -8,7 +8,7 @@ from bpy.props import (BoolProperty, EnumProperty, FloatProperty, FloatVectorPro
 from bpy_extras.io_utils import ImportHelper
 import numpy as np
 
-from . import graph, images, mask_tools, mesh_bake, patterns, projection
+from . import graph, id_maps, images, mask_tools, mesh_bake, patterns, projection
 from .project import load, open_project
 
 
@@ -41,13 +41,15 @@ def add(mat,k,rgba,origin):
     return im
 
 
-def unpack(archive,resources,data,mat,cap,directx):
+def unpack(archive,resources,data,mat,cap,directx,*,only_ids=False):
     records=list(data.get("additionalMaps") or [])
     if data.get("normalMapBitmap"):
         records.append(dict(data["normalMapBitmap"],usage=-1))
     count=0
     for record in records:
         k=record.get("usage")
+        if only_ids and k!=0:
+            continue
         if k not in NAMES or any(e.usage==k and e.origin=="Painter" and e.image for e in mat.spp_mesh_maps):
             continue
         key=re.search(r"[?&]version=([a-f0-9]{40}(?:\.image)?)(?:&|$)",record.get("urlToBitmapRes",""))
@@ -138,6 +140,9 @@ class SPP_OT_bake(bpy.types.Operator):
     curvature: BoolProperty(name="Curvature",default=True)
     normal: BoolProperty(name="Object normals",default=True)
     position: BoolProperty(name="Position",default=True)
+    color_id: BoolProperty(name="Color ID",default=False)
+    id_source: EnumProperty(name="Color source",items=id_maps.SOURCES,default="AUTO")
+    id_palette: EnumProperty(name="Color generator",items=id_maps.PALETTES,default="HUE")
 
     @classmethod
     def poll(cls,context):
@@ -149,6 +154,11 @@ class SPP_OT_bake(bpy.types.Operator):
     def draw(self,context):
         for k in ("size","curvature","normal","position","ao","thickness"):
             self.layout.prop(self,k)
+        self.layout.prop(self,"color_id")
+        if self.color_id:
+            self.layout.prop(self,"id_source")
+            if self.id_source not in {"VERTEX","MATERIAL"}:
+                self.layout.prop(self,"id_palette")
         if self.ao or self.thickness:
             self.layout.prop(self,"reach")
             self.layout.label(text="Ray maps up to 1024 px")
@@ -163,10 +173,15 @@ class SPP_OT_bake(bpy.types.Operator):
         wm=context.window_manager
         wm.progress_begin(0,1)
         try:
+            if not (wanted or self.color_id):
+                raise ValueError("Choose at least one map to bake")
             maps=mesh_bake.bake(evaluated.data,ob.active_material_index,int(self.size),
-                                wanted,self.samples,self.reach,wm.progress_update)
+                                wanted,self.samples,self.reach,wm.progress_update) if wanted else {}
+            if self.color_id:
+                maps[0],name = id_maps.bake(evaluated,ob.active_material_index,int(self.size),
+                                             self.id_source,self.id_palette)
             for k,px in maps.items():
-                add(mat,k,px,"Blender")
+                add(mat,k,px,name if k==0 else "Blender")
             self.report({"INFO"},f"Baked {len(maps)} maps for "+mat.spp_set)
             return {"FINISHED"}
         except (RuntimeError,ValueError) as exc:

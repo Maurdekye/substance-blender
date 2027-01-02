@@ -12,7 +12,7 @@ from .drawkit import (ACCENT, ACTIVE, ALERT, BG, FIELD, HOVER, INK, LINE, MUTED,
                       RAISED, SUBTLE, fade, raw_chip, rgb)
 
 
-ICONS = {"Levels":"levels", "Fill":"fill", "Paint":"brush", "Pattern":"magic", "Link":"link"}
+ICONS = {"Color ID":"sample", "Levels":"levels", "Fill":"fill", "Paint":"brush", "Pattern":"magic", "Link":"link"}
 SHADOW = rgb("08090c")
 GRADIENT = tuple((i/47,)*3+(1.,) for i in range(48))
 
@@ -66,8 +66,11 @@ def strip(p,layer,y,step):
              (("FX","FILL"),"Add a live grayscale fill","fill"),
              (("FX","LEVELS"),"Add Levels to the mask","levels"),
              (("PATTERN","BORDER"),"Add a generator or texture filter","magic"),
+             (("ID","ADD"),"Add color selection","sample"),
              (("POP","FX_ADD"),"Mask effects, filters and links","more")]
-    if p.w<260:
+    if p.w<293:
+        icons.pop(3)
+    if p.w<248:
         icons.pop(3)
     cell = min(32.,(p.w-94)/len(icons))
     start = p.w-15-cell*len(icons)
@@ -271,6 +274,10 @@ def controls(p,ctx,mat,layer,item,top):
     if h<112:
         return
     y += 36
+    if item.id_image:
+        from . import id_ui
+        id_ui.controls(p,item,y,top+h)
+        return
     if item.recipe and pattern_panel.controls(p,ctx,mat,layer,item,y,top+h):
         return
     if item.live and h>=201:
@@ -327,6 +334,7 @@ def add(layout,layer):
         op = row.operator("spp.make_mask",text=label,icon=icon)
         op.kind = kind
         op.select_result = True
+    layout.operator("spp.pick_id",text="Color selection",icon="EYEDROPPER")
     layout.operator("spp.effect",text="Invert base below effects",icon="ARROW_LEFTRIGHT").action = "BACKGROUND"
     source = mask_history.find_source(layer)
     if source:
@@ -386,7 +394,10 @@ def popup(layout,ctx,section,layer):
         layout.prop(item,"value",slider=True)
     elif item.anchor:
         layout.operator("spp.effect",text="Go to source",icon="LINKED").action = "GO"
-    if not item.image:
+    if item.id_image:
+        from . import id_ui
+        id_ui.properties(layout,item)
+    if not item.image or item.id_image:
         layout.operator("spp.effect",text="Make paintable",icon="BRUSH_DATA").action = "FREEZE"
     else:
         if item.image.depth in {32,64,128}:

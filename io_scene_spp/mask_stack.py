@@ -42,6 +42,8 @@ def active(layer, index=-1):
 
 
 def kind(item):
+    if item.id_image:
+        return "Color ID"
     if item.live:
         return "Levels"
     if item.solid:
@@ -59,7 +61,7 @@ def select(ctx, layer, index, paint=True):
         item = active(layer,index)
         if not item:
             raise ValueError("Choose a mask effect")
-        if not item.image:
+        if not item.image or item.id_image:
             paint = False
             region_tool.stop(ctx)
     targets.select(ctx,mat,mat.spp_index,"EFFECT" if index >= 0 else "MASK",
@@ -116,6 +118,12 @@ def paint_step(layer):
 def freeze(layer,index):
     item = layer.masks[index]
     w,h = dimensions(layer)
+    if item.id_image:
+        with editing(layer):
+            item.id_image = None
+            item.id_colors = ""
+            layer.mask_index = index
+        return
     if item.solid:
         value = np.full((h,w),item.value,np.float32)
     elif item.live:
@@ -144,6 +152,8 @@ def capture(layer,item,snapshot=True):
 
 def materialize(layer,data):
     data = data.copy()
+    if data.get("id_image"):
+        data["id_image"] = data["id_image"].image()
     pixels = data.get("image")
     if pixels:
         w,h = dimensions(layer)

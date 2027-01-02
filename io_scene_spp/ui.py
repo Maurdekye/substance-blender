@@ -9,7 +9,7 @@ from bpy.app.handlers import persistent
 
 from . import graph, mask_stack, smart_ui, smart_masks, importer, projection, replay, library, folders, rebuild, mask_tools, channels, exporter, mesh_maps, projectors, stencils, pick, anchors, brush_assets, mask_history, fills, paint_history, slot_tools, snapshot, targets, workspace, thumbs, sets, studio, tools, shortcuts, quick, stack_tools, gestures, detail, inks, lighting, surface, deck, interaction
 from .graph import selected
-from . import uv_repair, bl_info
+from . import uv_repair, bl_info, id_ui
 
 RELEASE = bl_info["version"]
 
@@ -103,8 +103,9 @@ class SPP_OT_import(bpy.types.Operator,ImportHelper):
                          description="Keep embedded bitmaps, masks and brush images alongside saved maps")
     unassigned: BoolProperty(name="Read unassigned sets",default=True,
         description="List source stacks without matching material IDs separately. No slots are assigned")
-    maps: EnumProperty(name="Mesh map cap",items=[("0","Skip mesh maps","Load later in the Mesh Maps panel")]+mesh_maps.SIZES,
-                       default="0")
+    maps: EnumProperty(name="Mesh maps",items=[
+        ("-1","Color ID only","Pack the saved ID map at the import resolution, up to 4096 px"),
+        ("0","Skip mesh maps","Load later in the Mesh Maps panel")]+mesh_maps.SIZES,default="-1")
     normals: EnumProperty(name="Normal format",items=[
         ("AUTO","Infer from project","Interpret normalMapSyscoord 0 as DirectX and 1 as OpenGL"),
         ("DX","DirectX","Invert green for Blender"),("GL","OpenGL","Use green as stored")])
@@ -757,7 +758,7 @@ def menu(self,context):
     self.layout.operator("spp.smart_import",text="Smart Masks (.spmsk, .sbmask)")
 
 
-CLASSES=(color_links.SPP_OT_color_link,*geometry_ui.CLASSES,*output_ui.CLASSES,path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,mat_ui.SPP_OT_smart_material,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
+CLASSES=(*id_ui.CLASSES,color_links.SPP_OT_color_link,*geometry_ui.CLASSES,*output_ui.CLASSES,path_layers.SPP_PathOptions,*particle_ui.CLASSES,*path_tool.CLASSES,smart_masks.SPP_SmartMask,*smart_ui.CLASSES,mask_stack.SPP_OT_effect,uv_repair.SPP_OT_generate_uv,*deck.CLASSES,*interaction.CLASSES,gestures.SPP_OT_brush_drag,stack_tools.SPP_OT_stack,quick.SPP_OT_quick_mask,sets.SPP_OT_set, sets.SPP_UL_sets, targets.SPP_PaintSession, workspace.SPP_OT_workspace, targets.SPP_OT_target, graph.SPP_Mask,graph.SPP_Layer,library.SPP_Input,SPP_Swatch,SPP_Source,SPP_Unassigned,SPP_UL_unassigned,rebuild.SPP_OT_all_sets,rebuild.SPP_OT_unassigned,SPP_OT_swatch,library.SPP_OT_bitmap,rebuild.SPP_OT_rebuild,rebuild.SPP_OT_match,detail.SPP_OT_match_channels,lighting.SPP_OT_folder_light,rebuild.SPP_OT_discard,SPP_OT_import,SPP_FH_project,*preset_import.CLASSES,mat_ui.SPP_OT_smart_material,letters.SPP_OT_lettering,SPP_OT_edit,SPP_UL_layers,SPP_UL_source,
          snapshot.SPP_OT_snapshot,slot_tools.SPP_SlotBinding,slot_tools.SPP_OT_bind_set,slot_tools.SPP_OT_set_compare,
          paint_history.SPP_OT_material_strokes,paint_history.SPP_OT_unpack_paint,
          fills.SPP_OT_fill_image,mask_history.SPP_OT_unpack_mask,brush_assets.SPP_OT_tip,anchors.SPP_OT_anchor,pick.SPP_OT_pick,pick.SPP_OT_transfer,stencils.SPP_Clip,stencils.SPP_OT_clip,projectors.SPP_OT_projector,projection.SPP_OT_image,projection.SPP_OT_project,projection.SPP_OT_selection,

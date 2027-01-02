@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.31.0
+
+- Ctrl-click the mask icon to [pick colors in the 3D and UV views](docs/color-selection.md). Shift adds swatches and Ctrl removes them. Adjust the selection, background, tolerance, hardness and output inside the effect stack.
+- Load embedded color IDs by default, or bake them from vertex colors, materials, parts, connected components or UV islands.
+- Save editable selections in the .blend. Export the combined mask to .spp as pixels. Test the same edit across every texture set in each distinct project.
+
 ## 0.30.0
 
 - Fix **L** and the X mirror button for 3D Texture Paint in Blender 5.1 and 5.3. The mirror controls now switch the mesh axes used by the native brush.

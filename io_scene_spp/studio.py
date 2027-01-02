@@ -157,6 +157,8 @@ class SPP_MT_mask(bpy.types.Menu):
         if not layer:
             layout.label(text="Select a layer or folder")
             return
+        layout.operator("spp.pick_id", text="Add mask with color selection" if not layer.mask else
+                        "Add color selection", icon="EYEDROPPER")
         stack_tools.menu(layout, mask=True)
         layout.separator()
         if layer.mask:

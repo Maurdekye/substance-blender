@@ -72,7 +72,22 @@ def rewire(item,context):
             targets.connect(context,mat)
 
 
+def update_selection(item,context):
+    from .id_select import update
+    update(item,context)
+
+
 class SPP_Mask(bpy.types.PropertyGroup):
+    id_image: PointerProperty(type=bpy.types.Image)
+    id_colors: StringProperty(name="Colors",options={"HIDDEN"},update=update_selection)
+    id_tolerance: FloatProperty(name="Tolerance",min=0,max=1,default=.01,subtype="FACTOR",update=update_selection)
+    id_hardness: FloatProperty(name="Hardness",min=0,max=1,default=.85,subtype="FACTOR",update=update_selection)
+    id_value: FloatProperty(name="Output value",min=0,max=1,default=1.,subtype="FACTOR",update=update_selection)
+    id_background: EnumProperty(name="Background",items=[
+        ("BLACK","Black","Unselected pixels are black"), ("GRAY","Gray","Unselected pixels are 50% gray"),
+        ("WHITE","White","Unselected pixels are white"),
+        ("TRANSPARENT","Transparent","Keep the mask underneath where no ID matches")],
+        default="BLACK",update=update_selection)
     path_recipe: StringProperty(options={"HIDDEN"})
     path_input: PointerProperty(type=bpy.types.Image)
     solid: BoolProperty(name="Grayscale fill",update=rewire)
@@ -636,7 +651,10 @@ def mask_preview(mat,context):
             src=node(tree,"TexImage","SPP mesh preview",-310,440)
             src["spp_mixer"]=True
             src.select=False
-            src.image=mat.spp_mesh_maps[mat.spp_mesh_index].image
+            entry=mat.spp_mesh_maps[mat.spp_mesh_index]
+            src.image=entry.image
+            if entry.usage==0:
+                src.interpolation="Closest"
         elif key=="STROKES":
             prefix=f"SPP {mat.spp_index} "
             src=(tree.nodes.get(prefix+"cover "+mat.spp_layer_channel)

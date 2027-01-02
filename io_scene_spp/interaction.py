@@ -68,6 +68,11 @@ def draw():
             geometry_ui.overlay(context)
         shelf_drag.uv(context,item)
         interface.render(page, context, state(context), area)
+        if area in brush_panel.CANVAS:
+            from . import id_ui
+            picker = id_ui.active(context)
+            if picker:
+                id_ui.overlay(page,picker)
         page.paint(cache, r.as_pointer())
         if editor and area in {deck.DOCK,deck.SHELF}:
             editor.maps[r.as_pointer()] = (page.hits,page.s)
@@ -90,6 +95,8 @@ def draw():
 
 @persistent
 def reset(*_):
+    from . import id_ui
+    id_ui.reset()
     path_tool.reveal_all()
     stencil_view.reset()
     for fn in _hints.values():
@@ -169,7 +176,7 @@ def over(context,event):
 
 
 def owner_for(context, prop, index=-1):
-    if prop in {"fx_opacity","fx_value"}:
+    if prop.startswith("fx_"):
         mat = studio.material(context)
         return mask_stack.active(graph.selected(mat),index) if mat else None
     if prop in {"region_opacity","region_value"}:
@@ -198,7 +205,8 @@ class SPP_OT_scrub(bpy.types.Operator):
         return deck.active(context) and studio.material(context) is not None
 
     def invoke(self, context, event):
-        if self.prop not in {"fx_opacity","fx_value","opacity","rough","metal","size","strength","spacing","finish_density","region_opacity","region_value"} | {
+        if self.prop not in {"fx_id_hardness","fx_id_tolerance","fx_id_value",
+                             "fx_opacity","fx_value","opacity","rough","metal","size","strength","spacing","finish_density","region_opacity","region_value"} | {
                 "opacity_"+k for k in interface.CHANNELS}:
             return {"CANCELLED"}
         self.subject = interface.subject(context)
@@ -346,6 +354,10 @@ def command(context, action, event, hit):
         return geometry_ui.command(context,args,event)
     if data.get("geometry"):
         geometry_ui.stop(context)
+    if cmd=="ID" or (event.type=="LEFTMOUSE" and event.ctrl and
+                     action in {("MENU","mask"),("ADD","BLACK")}):
+        from . import id_ui
+        return id_ui.command(args if cmd=="ID" else ("ADD",))
     if cmd=="PHYSICS":
         return particle_ui.command(context,args,event,hit)
     if cmd=="SLIDE" and args[0] in {"size","strength","spacing"} and brush_panel.eligible(context):
