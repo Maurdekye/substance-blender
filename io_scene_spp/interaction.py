@@ -3,7 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import geometry_ui, particle_tool, particle_ui
+from . import geometry_ui, particle_tool, particle_ui, material_picker
 from . import path_tool, region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform, brush_panel
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
@@ -57,7 +57,7 @@ def draw():
         page = drawkit.Page(r.width, r.height, context.preferences.system.ui_scale, data.get("hover"))
         item = state(context).get("carry")
         cache = _gpu.setdefault(context.window.as_pointer(), drawkit.Cache())
-        if not editor and area in brush_panel.CANVAS and brush_panel.eligible(context):
+        if not editor and area in brush_panel.CANVAS and not material_picker.active(context) and brush_panel.eligible(context):
             forced = bool(stencil_move.active(context))
             host = state(context).get("stencil_host")
             if forced or not host or host==context.area.as_pointer() or not any(
@@ -73,6 +73,9 @@ def draw():
             picker = id_ui.active(context)
             if picker:
                 id_ui.overlay(page,picker)
+            eyedropper = material_picker.active(context)
+            if eyedropper:
+                material_picker.overlay(page,context,eyedropper)
         page.paint(cache, r.as_pointer())
         if editor and area in {deck.DOCK,deck.SHELF}:
             editor.maps[r.as_pointer()] = (page.hits,page.s)
@@ -81,7 +84,7 @@ def draw():
             stencil_move.draw(page,context,cache)
         if item:
             shelf_drag.badge(context,item,cache)
-        elif not editor:
+        elif not editor and not material_picker.active(context):
             hint(context,data,page,cache)
         data.update(hits=page.hits, scrolls=page.scrolls, scale=page.s, height=page.pixels,
                     subject=interface.subject(context))
@@ -97,6 +100,7 @@ def draw():
 def reset(*_):
     from . import id_ui
     id_ui.reset()
+    material_picker.reset()
     path_tool.reveal_all()
     stencil_view.reset()
     for fn in _hints.values():
@@ -294,47 +298,6 @@ class SPP_OT_switch(bpy.types.Operator):
             return {"CANCELLED"}
         deck.refresh(context)
         return {"FINISHED"}
-
-
-class SPP_OT_sample(bpy.types.Operator):
-    bl_idname = "spp.pick_color"
-    bl_label = "Pick Brush Color"
-    bl_options = {"INTERNAL","BLOCKING"}
-
-    def invoke(self, context, event):
-        mat = studio.material(context)
-        if not mat:
-            return {"CANCELLED"}
-        tools.ensure_canvas(context,mat)
-        self.subject = interface.subject(context)
-        context.window.cursor_modal_set("EYEDROPPER")
-        context.window_manager.modal_handler_add(self)
-        return {"RUNNING_MODAL"}
-
-    def cancel(self, context):
-        context.window.cursor_modal_restore()
-
-    def modal(self, context, event):
-        if (event.type in {"ESC","RIGHTMOUSE","WINDOW_DEACTIVATE"} or
-                interface.subject(context)!=self.subject or not deck.active(context)):
-            self.cancel(context)
-            return {"CANCELLED"}
-        if event.type=="LEFTMOUSE" and event.value=="PRESS":
-            self.cancel(context)
-            for area in context.screen.areas:
-                if area.type not in {"VIEW_3D","IMAGE_EDITOR"}:
-                    continue
-                with workspace.override(context,area):
-                    r = context.region
-                    x, y = event.mouse_x-r.x, event.mouse_y-r.y
-                    if not (0 <= x < r.width and 0 <= y < r.height):
-                        continue
-                    if bpy.ops.paint.sample_color.poll():
-                        bpy.ops.paint.sample_color(location=(x,y),merged=True)
-                        deck.refresh(context)
-                        return {"FINISHED"}
-            return {"CANCELLED"}
-        return {"RUNNING_MODAL"}
 
 
 def command(context, action, event, hit):
@@ -555,7 +518,8 @@ def act(context, cmd, args, event, mat, data):
     elif cmd == "TOOL":
         bpy.ops.spp.tool(action=args[0])
     elif cmd == "PICK":
-        bpy.ops.spp.pick_color("INVOKE_DEFAULT")
+        if bpy.ops.spp.pick_color.poll():
+            bpy.ops.spp.pick_color("INVOKE_DEFAULT",True,all_channels=bool(event.shift))
     elif cmd == "QUICK":
         tools.ensure_canvas(context,mat)
         bpy.ops.spp.quick_mask("EXEC_DEFAULT",True,action="EDIT")
@@ -824,4 +788,4 @@ def register_inputs():
             _items.append((km,item))
 
 
-CLASSES = (stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,SPP_OT_sample,SPP_OT_pointer)
+CLASSES = (stencil_move.SPP_OT_move_stencil,*brush_panel.CLASSES,*pattern_transform.CLASSES,*pattern_edit.CLASSES,*effect_ui.CLASSES,*region_tool.CLASSES,*popups.CLASSES,order.SPP_OT_reorder,order.SPP_OT_copy_mask_to,palette.SPP_OT_asset,drop.SPP_OT_drop,uv_stamps.SPP_OT_uv_stamp,SPP_OT_isolate,SPP_OT_switch,SPP_OT_scrub,material_picker.SPP_OT_sample,SPP_OT_pointer)

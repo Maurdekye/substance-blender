@@ -9,7 +9,8 @@ KEYS = [
     ("ONE", "PAINT", ""), ("TWO", "ERASE", ""), ("THREE", "PROJECT", ""),
     ("FOUR", "POLYGON", ""), ("FIVE", "SMEAR", ""), ("SIX", "CLONE", ""),
     ("L", "MIRROR", ""), ("D", "LAZY", ""), ("X", "INVERT", ""),
-    ("P", "SAMPLE", ""), ("C", "CHANNEL", ""), ("C", "PREVIOUS", "SHIFT"), ("M", "MATERIAL", ""),
+    ("P", "SAMPLE", ""), ("P", "SAMPLE_ALL", "SHIFT"),
+    ("C", "CHANNEL", ""), ("C", "PREVIOUS", "SHIFT"), ("M", "MATERIAL", ""),
     ("B", "MESH", ""), ("B", "MESH_BACK", "SHIFT"), ("N", "STENCIL", ""),
     ("LEFT_BRACKET", "SMALLER", ""), ("RIGHT_BRACKET", "LARGER", ""),
     ("F1", "SPLIT", ""), ("F2", "MODEL", ""), ("F3", "IMAGE", ""), ("F4", "SWAP", ""),
@@ -90,17 +91,19 @@ def dispatch(context, action, event):
         return {"PASS_THROUGH"}
     elif action in {"QUICK", "CLEAR_QUICK", "INVERT_QUICK"}:
         bpy.ops.spp.quick_mask("EXEC_DEFAULT",True,action={"QUICK": "EDIT", "CLEAR_QUICK": "CLEAR", "INVERT_QUICK": "INVERT"}[action])
-    elif action in {"SIZE", "FLOW", "POINT", "LINE", "SNAP", "SAMPLE"}:
+    elif action in {"SAMPLE","SAMPLE_ALL"}:
+        if not bpy.ops.spp.pick_color.poll():
+            return {"PASS_THROUGH"}
+        if not event.is_repeat:
+            bpy.ops.spp.pick_color("INVOKE_DEFAULT",True,all_channels=action=="SAMPLE_ALL")
+    elif action in {"SIZE", "FLOW", "POINT", "LINE", "SNAP"}:
         if context.mode != "PAINT_TEXTURE" or not context.tool_settings.image_paint.canvas:
             return {"PASS_THROUGH"}
         xy = (event.mouse_region_x, event.mouse_region_y)
         if action == "POINT":
             gestures.record(context, xy)
             return {"PASS_THROUGH"}
-        if action == "SAMPLE":
-            if bpy.ops.paint.sample_color.poll():
-                bpy.ops.paint.sample_color(location=xy, merged=True)
-        elif action in {"LINE", "SNAP"}:
+        if action in {"LINE", "SNAP"}:
             gestures.line_click(context, xy, action == "SNAP")
         else:
             bpy.ops.spp.brush_drag("INVOKE_DEFAULT", mode=action)

@@ -272,13 +272,14 @@ def canvas(p, context, state):
                 brush_panel.status(p,context,mat)
             return
     enabled = context.window_manager.spp_keys
-    active = tools.mode(context)
+    from . import material_picker
+    active = "PICK" if material_picker.active(context) else tools.mode(context)
     all_tools = [(("TOOL",k), name + ("    " + KEYS[k] if enabled and k in KEYS else ""),
                   ICONS[k],k==active) for k,name,_,_ in tools.TOOLS]
     all_tools.insert(2,(("PATH",),"Paint along path  •  Right-click for settings","path",False))
     all_tools.insert(3,(("PHYSICS","TOGGLE"),"Particle brushes  •  Right-click for settings",
                         "particles",bool(particles)))
-    all_tools += [(("PICK",),"Pick color    P","sample",False),
+    all_tools += [(("PICK",),"Pick material    P   •   Shift P for all channels","sample",active=="PICK"),
                   (("QUICK",),"Edit quick mask    U","mask",context.scene.spp_paint.quick),
                   (("TAB","STENCIL"),"Choose a stencil","stencil",state.get("tab")=="STENCIL")]
     size = min(36, max(25,(p.h-144)/len(all_tools)))

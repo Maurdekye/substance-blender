@@ -41,6 +41,10 @@ Use **F1** or **Split** to see the model and the flat UV layout together. Paint 
 
 A pinned image and quick mask editing use the native target view. Pinning stops automatic image changes. Large stacks, unsupported images or an unavailable graphics shader may also fall back to the native image. The combined preview covers the main UV tile. Its resolution follows the visible area up to 2048 px per axis and may drop for deep stacks. It does not resample the stored images or change the export size. Use **New Painter workspace** if you customized the editors and want the original layout back.
 
+## Pick a material
+
+Press **P** and point at the mesh or UV view. Check the swatches, click any channels you want to include, then click the surface. Use **Shift P** for all channels. A mask picks gray. [See which canvas receives the stroke](material-picker.md).
+
 ## Recolor matching fills
 
 Select a fill above another solid color. Click the chain next to **Base color** and choose the source. Click a swatch in **Shared** to change all linked fills, or right-click a swatch to link the selected fill. Shift-click selects the source. To give just one fill a new color, right-click the linked name under **Fill** to detach it. [See the shared color guide](shared-colors.md).
@@ -241,7 +245,9 @@ Use **Painter → Painter shortcuts** to toggle the bindings. They start enabled
 | Keys or gesture | Action |
 | --- | --- |
 | 1 / 2 / 3 / 4 / 5 / 6 | Paint, erase, project a decal, polygon fill, smudge, clone |
-| X / P | Swap brush colors or invert grayscale / sample visible color while painting |
+| X | Swap brush colors or invert grayscale |
+| P / Shift P | Pick the selected channels / pick all material channels |
+| 1–8 / A in the picker | Toggle a channel / switch between all and the initial channels |
 | [ or ] | Decrease or increase size |
 | Right-click | Brush settings while painting, fill options in Polygon Fill |
 | Ctrl + right drag | Horizontal size, vertical hardness |

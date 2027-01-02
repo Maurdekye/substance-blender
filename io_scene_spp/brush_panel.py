@@ -147,7 +147,7 @@ def tip(p,ctx,b,x,y,w):
     else:
         interface.swatch_button(p,(x,y,w-137,27),("POP","COLOR"),interface.paint_color(ctx),"Brush color")
         p.button((x+w-132,y,29,27),("TOOL","INVERT"),"Swap colors    X","swap",size=15)
-        p.button((x+w-98,y,29,27),("PICK",),"Sample a color    P","sample",size=15)
+        p.button((x+w-98,y,29,27),("PICK",),"Pick material    P","sample",size=15)
         p.button((x+w-64,y,64,27),("TOOL","MIRROR"),"Mirror X    L","mirror","X",bg=RAISED,
                  active=prefs.use_symmetry_x,size=15)
 

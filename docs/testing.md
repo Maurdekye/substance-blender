@@ -3,6 +3,7 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/material_sample_test.py
 .\test.ps1 -Script tests/mat_layers_test.py
 .\test.ps1 -Script tests/smart_recipe_test.py
 .\test.ps1 -Script tests/color_link_test.py
@@ -249,6 +250,14 @@ Run `tests/id_select_import_test.py` with the folders of private project copies.
 `tests/vector_import_test.py` takes folders of .spp copies. It checks that a no-edit copy matches byte for byte, then creates a cropped version with one path hidden and a known mask. On reimport it compares source records, color multiplied by alpha, alpha, mask and opacity on every set. The vector option is enabled here. Revisions 82 and 91 are checked for actual vector sources and the other revisions for bitmap fallback. A project with one compatible named Illustrator fill also exercises its pages.
 
 `tests/vector_write_test.py` creates original SVG and PDF-path artwork, applies a crop and a separate brush change, reopens a .blend and exports a model with and without vector sources. It checks that new SVGs contain only drawing data, that the brushed fill is an image and that a second layer edit still writes a vector. Pass `--cases=work/vector-examples` to retain the generated files in a new folder. Run `python -B tests/verify_new.py work/vector-examples` with h5py to independently open the containers, read all datasets and check bitmap and vector links.
+
+## Material picker
+
+`tests/material_sample_test.py` paints Blender strokes on a color image, a mask and a coverage image. It checks the color transfer, all eight material fields and the effect of switching materials before and after a stroke, including repacking.
+
+The graphical test `tests/material_picker_gui.py` uses `--material_picker-test` in a disposable factory-startup window with simulated events. It checks the foremost of two overlapping faces, an independent UV sample, selected channels, cancel, the shortcut and toolbar, painting, undo and mask ink.
+
+`tests/material_sample_import_test.py` takes folders of .spp copies. It reads fixed texels of saved maps and uses defaults for missing channels. On every set it applies the material to a fixed feathered disk, saves and reopens the result and checks each value, coverage, previous stack and mesh. It also compares an unchanged export byte for byte. This background test exercises the data path separately from the graphical picker.
 
 ## Mirror check
 

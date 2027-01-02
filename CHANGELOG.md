@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.35.0
+
+- [Pick a material](docs/material-picker.md) from a 3D surface or a point in the UV view. Press **P** for the selected channels or **Shift P** for all eight. Preview values and switch channels before confirming.
+- Sample the unlit surface, including masks and layer blending. On a color canvas the sample changes the brush color. On a mask the sample changes the mask ink.
+- Paint several properties with one dab. Trying another sample before painting can reuse a blank canvas. After a stroke, changing the material preserves the previous marks on a separate layer.
+
 ## 0.34.0
 
 - Optionally write [vector color fills](docs/vector-art.md#save-an-editable-vector-fill) as editable paths in an .spp project. Use **Vector fills** for supported layer exports. Keep the default bitmap setting for a pixel copy.

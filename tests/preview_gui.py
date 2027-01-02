@@ -13,7 +13,7 @@ if bpy.app.background or bpy.data.filepath or not required.issubset(sys.argv):
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import io_scene_spp as addon
-from io_scene_spp import graph, sheet, sheet_render, exporter, workspace
+from io_scene_spp import graph, sheet, sheet_render, exporter, workspace, material_sample as sample
 
 addon.register()
 ctx = bpy.context
@@ -44,11 +44,36 @@ def compose(view,mat,key):
     return image
 
 
+def probe_pixels(mat,keys):
+    probe = sample.Probe()
+    points = [(12,24),(54,119),(82,75),(105,11)]
+    fields = [k for k in keys if k!="MASK"]
+    for x,y in points:
+        uv = ((x+.5)/size,(y+.5)/size)
+        results = probe.sample(mat,uv,fields) if fields else {}
+        if "MASK" in keys:
+            results.update(probe.sample(mat,uv,gray=sheet.Stack(mat).build("MASK")))
+        yield x,y,results
+
+
 def check(view,mat,keys,label,tolerance=.003):
+    # Procedural tiling uses a resolution-dependent mip. The picker samples
+    # a point, so compare only stacks without those footprint-dependent tiles.
+    samples = [] if any(layer.finish for layer in mat.spp_layers) else list(probe_pixels(mat,keys))
     with exporter.baker(ctx,mat,size) as read:
         for key in keys:
             expected = read("mask" if key=="MASK" else key)
             actual = compose(view,mat,key)
+            for x,y,values in samples:
+                v = np.asarray(values[key])
+                if key in {"color","glow"}:
+                    v = np.where(v<=.0031308,12.92*v,1.055*v**(1/2.4)-.055)
+                reference = actual[y,x]
+                if key!="height":
+                    reference = np.clip(reference,0.,1.)
+                assert np.allclose(v,reference,atol=.001),(label,key,x,y,v,reference)
+                assert np.allclose(v,np.clip(expected[y,x],-1. if key=="height" else 0.,1.),
+                                   atol=.014),(label,key,x,y,v,expected[y,x])
             err = np.abs(actual-expected)
             print("Preview",label,key,"mean",float(err.mean()),"peak",float(err.max()),flush=True)
             assert np.isfinite(err).all() and err.mean()<tolerance, (label,key,err.mean())
