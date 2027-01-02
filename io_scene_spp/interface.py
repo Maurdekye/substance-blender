@@ -593,6 +593,9 @@ def layers(p,ctx,state,mat,top,limit):
         right = w-20
         if layer.source!="REBUILD" and (layer.geometry_rule or hover or selected) and right-x>51:
             right = geometry_ui.row_icon(p,ctx,layer,i,right,mid)
+        if layer.color_link and right-x>84:
+            p.icon("link",right-7,mid,ACCENT if selected else MUTED,14)
+            right -= 22
         if layer.marked:
             p.icon("check",right-6,mid,ACCENT,14)
             right -= 20
@@ -751,8 +754,20 @@ def controls(p, context, mat, layer, top):
                      "layers","Channels",bg=RAISED)
         return
     if layer.use_color and not layer.paint:
-        p.text(pad,y+13,"Base color",MUTED,12,col-12)
-        swatch_button(p,(pad+col+8,y,col,26),("POP","BASE"),srgb(layer.color),"Change fill color")
+        if layer.color_link:
+            from . import color_links
+            label = color_links.source(layer).name
+            p.button((pad,y,col,26),("LINK","GO"),"Select source   •   Right-click to make independent","link",label,fg=ACCENT,text_size=12)
+            tip = "Edit all fills linked to "+label
+        else:
+            from . import color_links
+            if color_links.choices(mat,layer):
+                p.button((pad,y,col,26),("LINK","LINK"),"Link to a solid fill below","link","Base color",fg=MUTED,text_size=12)
+                tip = "Change color or link to another fill"
+            else:
+                p.text(pad,y+13,"Base color",MUTED,12,col-12)
+                tip = "Change color"
+        swatch_button(p,(pad+col+8,y,col,26),("POP","BASE"),srgb(layer.color),tip)
     else:
         p.button((pad,y,w-30,27),("POP","LAYER"),"Enable or paint a channel","layers","Edit channels",bg=RAISED)
     y += 35
@@ -806,7 +821,8 @@ def dock(p, context, state):
                          "layers","Use existing set",bg=PANEL)
         return
     layer = graph.selected(mat)
-    top = stack_header(p,context,mat,layer,y)
+    from . import color_links
+    top = color_links.tray(p,state,mat,stack_header(p,context,mat,layer,y))
     footer = h-40
     maximum = 245 if (h>=716 and pattern_edit.config(pattern_edit.owner(mat)) and
                       not context.scene.spp_paint.quick and not region_tool.active(context)) else 209

@@ -8,13 +8,13 @@ EXTRA = [(k, v, "") for k, v in (
     ("PIN_LIGHT", "Pin Light"), ("ADD_SUB", "Signed Addition"),
     ("LINEAR_BURN", "Linear Burn"), ("REVERSE_SUB", "Inverse Subtract"),
     ("REVERSE_DIV", "Inverse Divide"))]
-CUSTOM = {k for k, *_ in EXTRA[2:]}
+CUSTOM = {k for k, *_ in EXTRA[2:]} | {"BURN"}
 MASK_EXTRA = [("OVERLAY", "Overlay", ""), ("SOFT_LIGHT", "Soft Light", ""),
               ("DIVIDE", "Divide", ""), *EXTRA]
 
 # Observations, not an official enumeration. Mask records are interpreted
 # separately from layer records. See docs/format.md for the comparison.
-LAYER = {2: "HARD_LIGHT", 4: "MULTIPLY", 9: "COLOR", 10: "LINEAR_BURN",
+LAYER = {2: "HARD_LIGHT", 4: "MULTIPLY", 5: "BURN", 9: "COLOR", 10: "LINEAR_BURN",
          11: "SOFT_LIGHT", 15: "SOFT_LIGHT", 25: "MIX", 29: "SUBTRACT"}
 MASK = {2: "MULTIPLY", 4: "MULTIPLY", 29: "MULTIPLY"}
 
@@ -34,6 +34,10 @@ def native(mode):
 
 def formula(mode, a, b, op):
     """Evaluate custom operations at full strength. The caller applies opacity."""
+    if mode == "BURN":
+        # Clamp the full-strength burn before mixing the painted coverage.
+        ratio = op("DIVIDE", op("SUBTRACT", 1., a), op("MAXIMUM", 1e-8, b))
+        return op("MINIMUM", 1., op("MAXIMUM", 0., op("SUBTRACT", 1., ratio)))
     if mode == "REVERSE_SUB":
         return op("SUBTRACT", b, a)
     if mode == "REVERSE_DIV":

@@ -17,6 +17,9 @@ from io_scene_spp import exporter, graph, projection, region_raster
 
 addon.register()
 args=sys.argv[sys.argv.index("--")+1:]
+use_saved="--saved-inputs" in args
+if use_saved:
+    args.remove("--saved-inputs")
 correct="--correct" in args
 if correct:
     args.remove("--correct")
@@ -60,7 +63,19 @@ for n,path in enumerate(files):
             continue
         obj.active_material_index=j
         mat.spp_rebuild_size=str(size)
+        if not use_saved:
+            # Measure actual reconstruction without counting a recovered
+            # stored input as evidence that a generator was reproduced.
+            for row in mat.spp_source:
+                if "saved_flags" in row:
+                    del row["saved_flags"]
         assert bpy.ops.spp.rebuild_stack()=={"FINISHED"}
+        if use_saved:
+            for layer in mat.spp_layers:
+                for key,_ in entries:
+                    image = layer.paint if key=="color" else getattr(layer,"map_"+key)
+                    if image and image.get("spp_saved_source"):
+                        print("RESTORED_INPUT",n,j,key,image["spp_saved_source"],flush=True)
         areas = region_raster.masks(projection.geometry(obj.data,j)[1],size)>0
         if not areas.any():
             continue

@@ -1,7 +1,7 @@
 """Translate common Painter inputs to editable values and local mask operations."""
 import json
 import numpy as np
-from . import replay, library, patterns, modes, mask_projection, projection
+from . import replay, library, patterns, modes, mask_projection, mask_fields, projection
 
 
 def settings(proc):
@@ -143,7 +143,7 @@ def projected_mask(row,act,src):
     if src.get("_class")=="DataSourceUniform":
         if proj or act.get("uvSamplingWrap")==0:
             return mask_projection.settings(act,"UNIFORM",value=src["color"][0])
-    if src.get("_class")=="DataSourceBitmap" and proj==1:
+    if src.get("_class")=="DataSourceBitmap" and proj in (1,4):
         for i,ref in enumerate(row.inputs):
             if ref.role=="Mask" and ref.action_uid==str(act.get("uid")):
                 return mask_projection.settings(act,"IMAGE",index=i,opacity=ref.opacity)
@@ -189,6 +189,8 @@ def record_mask(row,stack):
             placement=projected_mask(row,act,src)
             if placement:
                 kind,data="projection",placement
+            elif field:=mask_fields.recipe(row,act,src):
+                kind,data="field",field
             elif src.get("_class")=="DataSourceBitmap":
                 data=next((i for i,ref in enumerate(row.inputs) if ref.role=="Mask"
                           and ref.action_uid==str(act.get("uid")) and ref.projection in (0,4,7)),None)
@@ -215,6 +217,10 @@ def record_mask(row,stack):
             data=filter_settings(act)
             if data:
                 kind="filter"
+            else:
+                name,v=settings(act.get("procedural") or {})
+                if name=="bevel" and v.get("bevel_mode",0)==0:
+                    kind,data="bevel",[v.get("distance",0.),v.get("smoothing",0.)]
         elif cls=="DataActionFilterLevels":
             kind,data="levels",adjustment(act)
         elif cls=="DataActionAnchor":
@@ -270,6 +276,16 @@ def render_mask(row,target,size,notes,capture=None,instructions=None):
                 image=projection.rgba(row.inputs[data["index"]].image)
             value=mask_projection.projected(data,target,size,base,image=image)
             notes.append("Projected mask approximation")
+        elif kind=="bevel":
+            value=mask_fields.bevel(base,*data)
+            notes.append("Bevel approximation")
+        elif kind=="field":
+            try:
+                value=mask_fields.evaluate(row,target,size,data)
+            except ValueError:
+                notes.append("Generator map omitted")
+                continue
+            notes.append("Mesh generator approximation")
         elif kind=="levels":
             value=remap(base,data)
             notes.append("Levels approximation")

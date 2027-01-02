@@ -334,6 +334,14 @@ def command(context, action, event, hit):
     data = state(context)
     wm = context.window_manager
     mat = studio.material(context)
+    if cmd=="LINK":
+        if args[0]=="LINK":
+            return bpy.ops.spp.color_link("INVOKE_DEFAULT",True,action="LINK")
+        mode = "FREEZE" if event.type=="RIGHTMOUSE" else args[0]
+        return bpy.ops.spp.color_link("EXEC_DEFAULT",True,action=mode)
+    if cmd=="SWATCH":
+        from . import color_links
+        return color_links.command(context,args,event,data)
     if cmd=="GEOM":
         return geometry_ui.command(context,args,event)
     if data.get("geometry"):
@@ -690,7 +698,8 @@ class SPP_OT_pointer(bpy.types.Operator):
             elif hit.action and event.type in {"LEFTMOUSE","RIGHTMOUSE"}:
                 if drag.begin(self,context,event,hit) or shelf_drag.begin(self,context,event,hit):
                     return {"RUNNING_MODAL"}
-                if (hit.action[0] in {"MENU","PRESET_IMPORT","BRUSH_FILTER","LETTERING"} and
+                if ((hit.action[0] in {"MENU","PRESET_IMPORT","BRUSH_FILTER","LETTERING"} or
+                     hit.action==("LINK","LINK") or hit.action[:2]==("SWATCH","EDIT")) and
                         event.type=="LEFTMOUSE" and event.value=="PRESS"):
                     # Menus and dialogs at either edge may land under the pointer.
                     # Avoid triggering the first row or the confirm button on release.

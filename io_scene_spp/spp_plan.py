@@ -4,7 +4,7 @@ import json
 
 import bpy
 
-from . import folders, geometry_masks, graph, modes
+from . import color_write, folders, geometry_masks, graph, modes
 
 
 def materials(mat,all_sets):
@@ -27,6 +27,8 @@ def changed_controls(layer,tiled=False):
             return True
         initial = original["adjustments"]
         for key,value in initial.items():
+            if key in color_write.CONTROLS and layer.get("spp_color_filter") and not tiled:
+                continue
             prop = layer.bl_rna.properties.get(key)
             if prop and prop.type!="POINTER":
                 now = getattr(layer,key)
@@ -76,6 +78,14 @@ def check(selected):
                 continue
             if layer.source=="OTHER":
                 plan.combined = plan.combined or label
+            if layer.color_link:
+                src = next((s for s in layers[i+1:] if s.anchor_id==layer.color_link),None)
+                if (not src or src.adjust and src.get("spp_origin") and not src.get("spp_color_filter") or
+                        layer.adjust and not layer.get("spp_color_filter")):
+                    if tiled:
+                        plan.combined = plan.combined or label
+                    else:
+                        plan.edited = plan.edited or label
             if layer.geometry_rule:
                 try:
                     if not geometry_masks.matches_source(layer):

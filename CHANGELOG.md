@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.26.0
+
+- [Share a color](docs/shared-colors.md) between fill layers within a texture set. Click a swatch to recolor the group. Right-click a swatch to link a new fill. Right-click the linked source name to detach.
+- Recover supported solid color anchors and direct references. Preserve their relationship through experimental project copies, including edits to supported perceptive HSL filters. Duplicating a recovered layer makes a fresh fill or paint copy for export.
+- Account for cylindrical mask placement, bevels, partial opacity in Color Burn, position maps, curvature and ambient occlusion inputs. Adjust the diameter of recorded screen-space strokes on the model. Rebuilding remains approximate.
+- Recover editable image copies for certain isolated vector graphics, particle strokes and material graphs. The layer note identifies the saved pixels. The measurement tool keeps these separate by default.
+
 ## 0.25.0
 
 - [Choose mesh parts](docs/geometry-masks.md) on a layer or folder in the 3D view, UV canvas or a name list. Copy and paste the selection separately from painted masks. Bypass it with Shift-click, or temporarily hide excluded parts to brush on a surface underneath.

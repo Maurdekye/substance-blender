@@ -41,6 +41,10 @@ Use **F1** or **Split** to see the model and the flat UV layout together. Paint 
 
 A pinned image and quick mask editing use the native target view. Pinning stops automatic image changes. Large stacks, unsupported images or an unavailable graphics shader may also fall back to the native image. The combined preview covers the main UV tile. Its resolution follows the visible area up to 2048 px per axis and may drop for deep stacks. It does not resample the stored images or change the export size. Use **New Painter workspace** if you customized the editors and want the original layout back.
 
+## Recolor matching fills
+
+Select a fill above another solid color. Click the chain next to **Base color** and choose the source. Click a swatch in **Shared** to change all linked fills, or right-click a swatch to link the selected fill. Shift-click selects the source. To give just one fill a new color, right-click the linked name under **Fill** to detach it. [See the shared color guide](shared-colors.md).
+
 ## Restrict a layer to mesh parts
 
 Click the cube at the right of a layer or folder. Click a part on the model, on its UVs or in the list. Shift-click selects one part. Ctrl-click excludes one. Choose **Done** to return to the brush. During Texture Paint use **Hide excluded parts** in the view header to reach surfaces underneath. The [geometry mask guide](geometry-masks.md) covers copy, paste, bypass and folder inheritance.

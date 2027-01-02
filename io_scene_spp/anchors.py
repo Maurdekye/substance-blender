@@ -73,6 +73,8 @@ def release(layer):
     """Keep dependent masks as independent snapshots when removing a source."""
     if not layer.anchor_id:
         return
+    from . import color_links
+    color_links.release(layer)
     mat=layer.id_data
     mat.spp_ready=False
     try:

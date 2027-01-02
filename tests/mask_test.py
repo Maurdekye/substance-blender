@@ -62,7 +62,14 @@ assert nodes["SPP 1 color"].inputs[2].links[0].from_node==nodes["SPP 2 color"]
 assert nodes["SPP 1 opacity"].inputs[1].default_value==.5
 for key,_,_ in graph.MODES:
     outer.blend=key
-    assert nodes["SPP 1 color"].blend_type==key
+    mix=nodes["SPP 1 color"]
+    if key=="BURN":
+        assert mix.blend_type=="MIX"
+        limit=mix.inputs[2].links[0].from_node
+        assert limit.operation=="MINIMUM"
+        assert limit.inputs[1].links[0].from_node.operation=="MAXIMUM"
+    else:
+        assert mix.blend_type==key
 outer.blend="MIX"
 target=replay.Target(obj)
 for kind,_ in mask_tools.GENERATORS:

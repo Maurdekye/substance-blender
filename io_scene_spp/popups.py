@@ -82,8 +82,12 @@ def section(layout, ctx, name):
         from . import region_paint
         color(layout,region_paint.brush(ctx),"color")
         layout.operator("spp.tool", text="Swap colors    X", icon="ARROW_LEFTRIGHT").action="INVERT"
+    elif name.startswith("SWATCH_") and mat and name[7:].isdigit():
+        from . import color_links
+        color_links.pick(layout,mat,int(name[7:]),color)
     elif name == "BASE" and layer:
-        color(layout,layer,"color")
+        from . import color_links
+        color_links.draw(layout,layer,color)
     elif name == "BRUSH":
         tools.toolbar(layout,ctx)
         studio.brush_controls(layout,ctx,mat)
@@ -140,10 +144,11 @@ class SPP_OT_options(bpy.types.Operator):
 
     def invoke(self, context, event):
         small = self.section in {"FX_BLEND","FX_NAME","FX_LINK","COLOR","BASE","NAME","BLEND","FILTER","CHANNEL","DISPLAY","POLYGON"}
-        return context.window_manager.invoke_popup(self,width=236 if small else 343)
+        return context.window_manager.invoke_popup(self,width=236 if small else 263 if self.section.startswith("SWATCH_") else 343)
 
     def draw(self, context):
-        self.layout.label(text=NAMES.get(self.section,"Painter"))
+        if not self.section.startswith("SWATCH_"):
+            self.layout.label(text=NAMES.get(self.section,"Painter"))
         section(self.layout,context,self.section)
 
     def execute(self, context):

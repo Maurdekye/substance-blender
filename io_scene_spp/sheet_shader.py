@@ -143,7 +143,7 @@ vec3 blendValue(int mode,vec3 a,vec3 b,float f) {
         vec3 denom = 1.0-b*f;
         return mix(vec3(0.0),min(vec3(1.0),a/max(denom,vec3(1e-8))),greaterThan(a,vec3(0.0)));
     }
-    else if (mode==B_BURN) return clamp(1.0-(1.0-a)/max(1.0-f+f*b,vec3(1e-8)),0.0,1.0);
+    else if (mode==B_BURN) v = clamp(1.0-(1.0-a)/max(b,vec3(1e-8)),0.0,1.0);
     else if (mode==B_LINEAR_LIGHT) v = a+2.0*b-1.0;
     else if (mode==B_EXCLUSION) v = a+b-2.0*a*b;
     else if (mode==B_HARD_LIGHT) v = a*min(2.0*b,vec3(1.0))+(1.0-a)*max(2.0*b-1.0,vec3(0.0));

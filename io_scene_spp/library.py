@@ -46,6 +46,9 @@ class Library:
         seen=set()
         for stack in ("actions","maskActions"):
             for _,act in walk((source.get(stack) or {}).get("items",[])):
+                if stack=="maskActions" and act.get("enabled",True):
+                    from . import mask_fields
+                    mask_fields.collect(self,row,act)
                 for slot in ("sources","sourceColor","sourceStencil","sourceTransparent"):
                     for src in images.sources(act,slot):
                         key=images.resource(src)

@@ -32,12 +32,13 @@ Run each command in a dedicated test process from the repository root. Each open
 ```text
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/drop_gui.py -- --drop-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/colors_gui.py -- --colors-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/geometry_gui.py -- --geometry-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/region_gui.py -- --region-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.25.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.26.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
@@ -49,6 +50,18 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/stencil_gui.py -- --stencil-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Shared colors and isolated inputs
+
+A direct solid-color anchor is identified by a single uniform color fill and a following `DataActionAnchor`. The reader also handles a supported perceptive filter between the two. A color reference must point to the anchor’s unmodified channel through a `DataSourceReference` with neutral levels and no extra bindings. Recovered filters use an estimated HSL operation on display-encoded colors. Blender keeps the consumer’s RGB in sync for the shader, texture sheet and export paths.
+
+A new link in a project copy appends an anchor to a compatible source if necessary and replaces the consumer’s uniform input with a reference. An original compatible anchor keeps its ID. Some schema layouts are inferred from nearby versions. Structural checks and reimports in Blender do not validate the native rendering or establish file compatibility in Painter.
+
+The mask reader can use embedded position, curvature and ambient occlusion inputs. It estimates local contrast, multiscale curvature and bevel width. The cylindrical mapping uses longitude around the local Y axis, with positive X at the center. Screen-size 3D strokes now use half the former diameter estimate. UV strokes keep their own size. Blend code 5 is interpreted as Color Burn. The full-strength result is clamped before applying opacity. These decisions come from measured sample behavior and can differ on other data.
+
+For an isolated unsupported input, the workspace can copy its saved image to a separate paintable layer. The selector rejects multiple contributors to the same channel, geometry restrictions, layer masks, nontrivial blend records, multi-tile and multistack data. Recovered vector, material and particle pixels represent the resolved channel, including its background. Editing them cannot change the original curves, simulation or procedural graph. The original record survives an unchanged save. Try **Bake edited layers** for repainted pixels.
+
+The [reconstruction measurement](testing.md#separate-reconstruction-from-stored-pixels) disables that fallback by default. On 17 local projects, 122 stored maps were measurable at 256 pixels. Three projects had no saved maps to compare. Across 28 base colors on occupied UVs, mean absolute error dropped from 0.1145 in 0.25 to 0.1002 with the fallback disabled. A separate run with ten isolated inputs restored across three projects lowered the color error to 0.0436. These are per-map means with equal weight. One project’s height error increased from 0.084 to 0.123. Inspect the result before relying on the rebuilt stack.
 
 ## Mesh-name masks and projected mask fills
 

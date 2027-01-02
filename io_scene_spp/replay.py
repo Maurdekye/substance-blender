@@ -99,8 +99,13 @@ def commands(stack,mask,boundaries=None):
                         matrix=np.linalg.inv(proj@view).T.ravel().tolist()
                     except np.linalg.LinAlgError:
                         continue
+                width=brush["brushSize"]
+                if matrix is not None and brush.get("brushSizeSpace")==1:
+                    # Screen strokes on a normalized model store roughly twice
+                    # the surface diameter. UV-view brush sizes use a different basis.
+                    width*=.5
                 result.append([-1,color,matrix,mirror,
-                               points,brush["brushSize"],a.get("opacity",1)*brush["flow"],tips.pressure(stroke,tip)])
+                               points,width,a.get("opacity",1)*brush["flow"],tips.pressure(stroke,tip)])
         if values:
             for cmd in result[start:]:
                 cmd.append(values)

@@ -103,10 +103,22 @@ def step_changed(layer, context):
     changed(layer, context)
 
 
+def color_changed(layer,context):
+    from . import color_links
+    color_links.changed(layer,context)
+
+
+def filter_changed(layer,context):
+    from . import color_links
+    color_links.filter_changed(layer,context)
+
+
 class SPP_Layer(bpy.types.PropertyGroup):
     path_recipe: StringProperty(options={"HIDDEN"})
     path_input: PointerProperty(type=bpy.types.Image)
     anchor_id: StringProperty()
+    color_link: StringProperty(options={"HIDDEN"})
+    color_perceptive: BoolProperty(options={"HIDDEN"},update=filter_changed)
     marked: BoolProperty(name="Selected",options={"SKIP_SAVE"})
     original_index: IntProperty(default=-1)
     unpacked: BoolProperty(default=False)
@@ -174,9 +186,9 @@ class SPP_Layer(bpy.types.PropertyGroup):
     project_gain: FloatProperty(name="Image opacity",default=1,min=0,max=1)
     match: FloatProperty(name="Saved color correction",default=1,min=0,max=1,update=refresh)
     adjust: BoolProperty(name="Adjust color",default=False,update=rebuild)
-    hue: FloatProperty(name="Hue",default=.5,min=0,max=1,update=refresh)
-    saturation: FloatProperty(name="Saturation",default=1,min=0,max=2,update=refresh)
-    value: FloatProperty(name="Value",default=1,min=0,max=2,update=refresh)
+    hue: FloatProperty(name="Hue",default=.5,min=0,max=1,update=filter_changed)
+    saturation: FloatProperty(name="Saturation",default=1,min=0,max=2,update=filter_changed)
+    value: FloatProperty(name="Value",default=1,min=0,max=2,update=filter_changed)
     show_controls: BoolProperty(name="Channel strengths")
     for key, label, flag, default, socket in CHANNEL_INFO:
         if key!="color":
@@ -194,7 +206,8 @@ class SPP_Layer(bpy.types.PropertyGroup):
         __annotations__["use_"+key] = BoolProperty(name=label,default=key=="color",update=rebuild)
         if isinstance(default,tuple):
             __annotations__[key] = FloatVectorProperty(
-                name=label,subtype="COLOR",size=3,min=0,max=1,default=default,update=refresh)
+                name=label,subtype="COLOR",size=3,min=0,max=1,default=default,
+                update=color_changed if key=="color" else refresh)
         else:
             __annotations__[key] = FloatProperty(
                 name=label,min=-1 if key=="height" else 0,max=1,default=default,update=refresh)
@@ -398,7 +411,8 @@ def mode(layer,key):
 
 def build(mat):
     """Rebuild the owned mixer only. Source textures and output nodes persist."""
-    from . import detail, lighting, surface
+    from . import color_links, detail, lighting, surface
+    color_links.sync(mat)
     tree = mat.node_tree
     bsdf = tree.nodes.get("SPP Surface")
     if not bsdf:
@@ -697,10 +711,12 @@ def update(mat,index=None,include_steps=True):
             surface.update(nodes,p,layer)
         adjust=nodes.get(p+"adjust")
         if adjust:
-            adjust.inputs["Color"].default_value=as_rgba(layer.color)
-            adjust.inputs["Hue"].default_value=layer.hue
-            adjust.inputs["Saturation"].default_value=layer.saturation
-            adjust.inputs["Value"].default_value=layer.value
+            from . import color_links
+            use_hsl = color_links.perceptive(layer) and not adjust.inputs["Color"].is_linked
+            adjust.inputs["Color"].default_value=as_rgba(color_links.color(layer) if use_hsl else layer.color)
+            adjust.inputs["Hue"].default_value=.5 if use_hsl else layer.hue
+            adjust.inputs["Saturation"].default_value=1. if use_hsl else layer.saturation
+            adjust.inputs["Value"].default_value=1. if use_hsl else layer.value
         for key,*_ in CHANNEL_INFO:
             if layer.source=="REBUILD":
                 detail.set_correction(nodes, layer, p, key)

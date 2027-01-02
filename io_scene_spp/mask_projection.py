@@ -58,7 +58,8 @@ def projected(settings,target,size,base,*,image=None):
                 radius = np.hypot(x,z)
                 if settings["depth"]:
                     valid &= radius<=1
-                x = np.arctan2(x,z)/(2*math.pi)
+                # A zero cylindrical angle faces +X in the normalized space.
+                x = np.arctan2(-z,x)/(2*math.pi)
                 y = y*.5
             else:
                 if settings["depth"]:

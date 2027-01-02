@@ -47,6 +47,10 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 - Painting targets one material at a time. On a multi-material mesh the panel selects the active slot’s faces. Use **Exit painting** to restore the prior face selection. Linked mesh instances need single-user mesh data for this selection. Always check the canvas name above the brush controls before painting. Use the Mirror switches for symmetrical painting.
 - Masks and paint live in UV space. Overlapping UVs share paint. The current editor expects one 0–1 UV tile. Use the same UV map for display and painting.
 
+## Share a fill color
+
+The chain in **Fill** links a solid fill to another one below it. A single swatch in **Shared** can drive several layers without changing their masks, visibility, roughness or geometry selection. Choose **Detach** in the color popup to make one fill independent. [Read about color anchors and project export](shared-colors.md).
+
 ## Pick a color on the model
 
 In Object Mode, set **Pick region → Image color**. Use the saved Base Color, the selected layer’s paint image or a loaded Color ID mesh map. The picker samples the underlying image at the clicked UV, before scene lighting or layer adjustments. It cannot sample a solid swatch. To work from the current mixture of layers, bake a snapshot first.
@@ -134,6 +138,8 @@ The new brush inherits the active Draw brush’s falloff and paint settings. Rec
 4. **New layer** makes an independent copy. Tangent normals and ambient occlusion go to their respective material channels. Other inputs become color images for inspection and editing. Enable **Multiply AO in preview** to see the AO contribution.
 
 ## What survives from Painter
+
+A **Saved vector pixels**, **Saved particle pixels** or **Saved material pixels** note means that one layer owned the entire saved channel and Blender copied the resolved pixels to an independent image. You can paint on that copy. It includes the original background. The source effect’s procedural controls remain in the original file. Keep a separate paint layer above it to preserve the source during export.
 
 **Original Painter Stack** lists the source rows. To edit the stack, switch to Object Mode, choose the rebuild size, then click **Rebuild Original Layers** for the active material. The result appears in a folder below any edits. Hide the folder to compare with the saved maps. The reference list and source images stay separate from the editable copies.
 

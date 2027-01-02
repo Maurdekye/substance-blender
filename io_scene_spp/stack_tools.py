@@ -241,7 +241,7 @@ def release(kind):
 
 def restore(row, values, links, images):
     for key, value in values.items():
-        if key in {"anchor_id", "anchor"} and value:
+        if key in {"anchor_id", "anchor", "color_link"} and value:
             value = links.get(value, "")
         if isinstance(value, Pixels):
             if id(value) not in images:
@@ -295,6 +295,8 @@ def paste_data(mat,kind,source,rows,destination):
                 for values in steps:
                     restore(layer.masks.add(), values, links, created)
             if kind == "LAYER":
+                if layer.source == "RECOVERED":
+                    layer.source = ""
                 layer.depth = data["depth"] - rows[0][0]["depth"] + depth
                 if layer.depth == depth:
                     layer.name += " copy"

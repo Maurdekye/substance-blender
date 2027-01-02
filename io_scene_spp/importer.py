@@ -64,7 +64,7 @@ def new_mesh(context, title, parts, materials, report, polygons=False):
 
 
 def source_rows(mat, data, bitmaps, directx=False):
-    from . import geometry_masks
+    from . import color_links, geometry_masks
     for stack in data["stacks"]:
         for depth, source in walk(stack["stack"]["items"]):
             row = mat.spp_source.add()
@@ -74,6 +74,7 @@ def source_rows(mat, data, bitmaps, directx=False):
             row.folder = "subStack" in source
             row.enabled = source.get("enabled",True)
             geometry_masks.record(row,source)
+            color_links.capture(row,source)
             if (len(data.get("uvTiles",()))>1 and source.get("enabledGeometryMask")
                     and source.get("geometryMaskType")==0):
                 excluded = any(tuple(t["value"])==(0,0) for t in source.get("enabledUVTileList",()))
@@ -148,6 +149,10 @@ def source_rows(mat, data, bitmaps, directx=False):
                                 data_value[1] = 1.-data_value[1]
                             row[key] = data_value
                             row.fill = True
+    color_links.resolve_rows(mat.spp_source)
+    if isinstance(mat,bpy.types.Material):
+        from . import stored_channels
+        stored_channels.mark(mat.spp_source,data)
 
 
 def destinations(context, project, target):

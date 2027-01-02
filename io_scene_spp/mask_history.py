@@ -103,9 +103,13 @@ def unpack(obj,layer,individual=False):
     def collect(kind,data,value,opacity,mode):
         from .mask_tools import LABELS
         name={"uniform":"Fill","stroke":"Paint and fills","reference":"Anchor snapshot",
-              "image":"Image","levels":"Levels","projection":"Projected fill"}.get(kind)
+              "image":"Image","levels":"Levels","projection":"Projected fill",
+              "bevel":"Bevel"}.get(kind)
         if kind=="stroke":
             name=labels.get(data,name)
+        if kind=="field":
+            name={"WORLD":"3D linear gradient","OCCLUSION":"Ambient occlusion",
+                  "CURVATURE":"Curvature"}.get(data["kind"],"Generator")
         if name is None:
             name=LABELS.get(data.get("kind"),"Snapshot")
         blend=modes.MASK.get(mode,"MIX")

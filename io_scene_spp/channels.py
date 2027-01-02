@@ -42,6 +42,8 @@ def duplicate(mat,replace_projection=None,replace_images=None,refresh=True):
                 value=getattr(src,key)
                 if key=="anchor_id":
                     value=remap.get(value,"")
+                elif key=="color_link":
+                    value=remap.get(value,value)
                 if key in {"projector","marked"}:
                     continue
                 if replace_images and k==i and key in replace_images:
@@ -53,6 +55,9 @@ def duplicate(mat,replace_projection=None,replace_images=None,refresh=True):
                     value=duplicate_image(value)
                 setattr(dst,key,value)
             dst.name=src.name+(" copy" if k==i else "")
+            if dst.source=="RECOVERED":
+                # The duplicate is a fresh layer. Only the original owns its project record.
+                dst.source=""
             for item in src.masks:
                 new=dst.masks.add()
                 for prop in graph.SPP_Mask.bl_rna.properties:

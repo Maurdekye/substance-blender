@@ -78,6 +78,9 @@ def tile(layer, key):
 
 def adjust(layer, field):
     if layer.adjust:
+        from . import color_links
+        if color_links.perceptive(layer):
+            return color(color_links.color(layer))
         field = Pass("ADJUST",(field,),params=((layer.hue-.5,layer.saturation,layer.value,0.),))
     if layer.folder and layer.light_normals and layer.light_enable and layer.light_amount:
         yaw = layer.light_yaw-.85

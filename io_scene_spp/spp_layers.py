@@ -11,6 +11,12 @@ def schemas(version):
         "DataByteArrayBox":dict(value=16),
         "DataBlending":dict(blendingMode=9,channelTypes=flags,opacity=1),
         "DataSourceUniform":dict(channelTypes=flags,color=3,opacity=1,uid=12),
+        "DataActionAnchor":dict(channelTypes=flags,enabled=10,label=16,selection=15,tags=11,uid=12),
+        "DataLevels":dict(clamp=9,gamma=3,inputMaximum=3,inputMinimum=3,
+                          outputMaximum=3,outputMinimum=3,uid=12),
+        "DataReference":dict(bindings=17,source=15,sourceLabel=16,uid=12),
+        "DataSourceReference":dict(alphaMatte=9,channelTypes=flags,levels=18,mode=9,
+                                   opacity=1,reference=18,uid=12),
         "DataSourceBitmap":dict(bitmap=18,channelTypes=flags,opacity=1,uid=12),
         "DataBitmap":dict(alphaType=9,uid=12,urlToBitmapRes=16),
         "DataStackActions":dict(items=19,uid=12),
@@ -108,6 +114,14 @@ class Layers:
     def uniform(self,flag,value):
         values = tuple(value) if isinstance(value,(list,tuple)) else (float(value),)*3
         return self.make("SourceUniform",channelTypes=flag,color=values,opacity=1.)
+
+    def color_reference(self,uid):
+        ref = self.make("Reference",bindings=[],source=(uid,0),sourceLabel="")
+        zero,one = (0.,)*3,(1.,)*3
+        levels = self.make("Levels",clamp=0,gamma=one,inputMaximum=one,inputMinimum=zero,
+                           outputMaximum=one,outputMinimum=zero)
+        return self.make("SourceReference",alphaMatte=0,channelTypes=1,levels=levels,
+                         mode=2,opacity=1.,reference=ref)
 
     def bitmap(self,flag,url):
         override = None

@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 
-from . import folders, geometry_masks, graph, mask_tools, modes, project, projection, spp_bake
+from . import color_links, color_write, folders, geometry_masks, graph, mask_tools, modes, project, projection, spp_bake
 
 
 class CombinedRequired(ValueError):
@@ -44,6 +44,8 @@ def state(layer):
                            opacity=getattr(layer,"opacity_"+key),
                            image=image_id(layer.paint if key=="color" else getattr(layer,"map_"+key)),
                            coverage=image_id(getattr(layer,"cover_"+key,None)))
+    if layer.color_link:
+        result["color"]["link"] = layer.color_link
     return result
 
 
@@ -124,7 +126,7 @@ def blend_records(factory,records,flag,opacity,mode,implicit=False):
     return remaining
 
 
-def edit_uniform(record,factory,flag,value,on):
+def edit_uniform(record,factory,flag,value,on,detach=False):
     stack = record.get("actions")
     actions = project.direct_actions(record)
     choices = [(index,act) for index,act in enumerate(actions)
@@ -138,6 +140,9 @@ def edit_uniform(record,factory,flag,value,on):
     if on:
         if not matches:
             sources.append(factory.uniform(flag,value))
+        elif (detach and flag==1 and len(matches)==1 and sources[matches[0]]["_class"]=="DataSourceReference"
+              and sources[matches[0]].get("channelTypes")==1):
+            sources[matches[0]] = factory.uniform(flag,value)
         elif (len(matches)==1 and sources[matches[0]]["_class"]=="DataSourceUniform" and
               sources[matches[0]]["channelTypes"]==flag):
             rgb = tuple(value) if isinstance(value,list) else (value,)*3
@@ -246,6 +251,8 @@ class Stack:
         self.uid = int(mat.spp_uid)
         self.original = copy.stack(self.uid)["stack"]["items"]
         self.rows = {str(r["uid"]):r for _,r in project.walk(self.original)}
+        self.outputs = {}
+        self.shared = {l.color_link for l in mat.spp_layers if l.color_link}
         self.channels = copy.channels(self.uid)
         self.other_tiles = copy.other_tiles(self.uid)
         self.dirty = set()
@@ -276,6 +283,10 @@ class Stack:
         baseline.setdefault("geometry","")
         baseline.setdefault("geometry_on",True)
         now = state(layer)
+        previous_link = baseline["color"].get("link")
+        if previous_link and previous_link==layer.color_link:
+            # The consumer tracks the source. Its cached RGB is not an edit.
+            now["color"]["value"] = baseline["color"]["value"]
         if children is not None:
             result["subStack"] = dict(result["subStack"],items=children)
         if baseline==now:
@@ -299,7 +310,9 @@ class Stack:
             result["enabled"] = layer.visible
             self.mark_all()
         if baseline["adjustments"]!=now["adjustments"]:
-            raise CombinedRequired("Edited procedural material or color filter")
+            if not color_write.edit_filter(result,layer,baseline["adjustments"],now["adjustments"]):
+                raise CombinedRequired("Edited procedural material or color filter")
+            self.dirty.add(1)
         if any(baseline[k]!=now[k] for k in ("mask","invert","steps","coverage","stroke")):
             result["maskActions"] = self.mask(layer)
             result["maskInitial"] = 0 if result["maskActions"] else 1
@@ -326,11 +339,12 @@ class Stack:
                     raise CombinedRequired("Changed stroke channel")
                 replace_image(result,self.copy,flag,key,pixels)
                 self.dirty.add(flag)
-            elif changed or base["enabled"]!=cur["enabled"] or base["value"]!=cur["value"]:
+            elif (changed or base["enabled"]!=cur["enabled"] or base["value"]!=cur["value"] or
+                  base.get("link")!=cur.get("link")):
                 value = cur["value"]
                 if key=="normal" and self.dx:
                     value[1] = 1.-value[1]
-                edit_uniform(result,self.factory,flag,value,cur["enabled"])
+                edit_uniform(result,self.factory,flag,value,cur["enabled"],detach=bool(base.get("link")))
                 self.dirty.add(flag)
             if weight:
                 result["perChannelBlending"] = blend_records(self.factory,result["perChannelBlending"],
@@ -401,9 +415,15 @@ class Stack:
                     self.dirty.add(flag)
                     del pixels
             else:
+                adjusted_fill = (key=="color" and layer.adjust and color_links.solid(layer)
+                                 and layer.anchor_id in self.shared and strokes is None)
                 if self.bake_edits and not default and mode not in modes.LAYER.values():
                     generated = self.render.blend(layer,key)
                     mode = "MIX"
+                elif adjusted_fill:
+                    # A linked, constant fill stays editable when the local HSL
+                    # operation must be evaluated for this project version.
+                    generated = None
                 else:
                     generated = self.render.generated(layer,key)
                 pixels = bitmap_values(layer,key,self.dx,paint,generated,
@@ -412,7 +432,7 @@ class Stack:
                     url = self.copy.assets.add(pixels,high=key in ("normal","height"))
                     sources.append(self.factory.bitmap(flag,url))
                 else:
-                    value = plain(getattr(layer,key))
+                    value = color_links.color(layer) if adjusted_fill else plain(getattr(layer,key))
                     if key=="normal" and self.dx:
                         value[1] = 1.-value[1]
                     sources.append(self.factory.uniform(flag,value))
@@ -473,12 +493,14 @@ class Stack:
                 else:
                     rec = self.new(layer,children)
                 if rec is not None:
+                    self.outputs[i] = rec
                     items.append(rec)
             i = end
         return items[::-1]
 
     def translate(self):
         result = self.branch(0,len(self.mat.spp_layers),0)
+        color_write.write(self)
         if not self.rebuilt:
             result = self.original+result
         else:

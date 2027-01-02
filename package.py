@@ -8,6 +8,7 @@ package = root / "io_scene_spp"
 files = ["__init__.py", "activation.py", "unified.py", "archive.py", "archive_write.py",
          "spp_checksum.py", "document_write.py", "spp_layers.py", "spp_assets.py",
          "spp_save.py", "spp_bridge.py", "spp_export.py",
+         "color_links.py", "color_write.py",
          "geometry_masks.py", "geometry_ui.py",
          "output_template.py", "output_maps.py", "output_ui.py",
          "spp_bake.py", "document.py", "graph.py", "importer.py",
@@ -30,11 +31,11 @@ files = ["__init__.py", "activation.py", "unified.py", "archive.py", "archive_wr
          "path_preview.py",
          "path_editor.py", "path_ui.py", "path_tool.py",
          "path_render.py",
-         "particle_styles.py", "particle_sim.py", "mask_projection.py", "spp_plan.py", "particle_render.py", "particle_gpu.py",
+         "particle_styles.py", "particle_sim.py", "stored_channels.py", "mask_fields.py", "mask_projection.py", "spp_plan.py", "particle_render.py", "particle_gpu.py",
          "particle_tool.py", "particle_ui.py", "particle_shelf.py", "material_preset.py",
          "region_raster.py", "region_components.py", "region_mesh.py", "region_paint.py", "region_gpu.py", "region_tool.py", "region_ui.py", "uv_repair.py",
          "hits.py", "drop.py", "shelf_drag.py", "uv_stamps.py", "drag.py", "order.py", "sheet.py", "sheet_shader.py", "sheet_render.py", "CREDITS.txt"]
-out = root / "dist" / "substance-blender-0.25.0.zip"
+out = root / "dist" / "substance-blender-0.26.0.zip"
 out.parent.mkdir(exist_ok=True)
 assert set(files)=={p.name for p in package.glob('*.py')}|{'CREDITS.txt'}
 with ZipFile(out, "w") as z:

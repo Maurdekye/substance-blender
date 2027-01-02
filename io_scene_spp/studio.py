@@ -306,7 +306,11 @@ def layer_controls(layout, context, mat, layer):
         else:
             if key in {"color", "normal", "glow"}:
                 row.label(text=label)
-                row.prop(layer, key, text="")
+                if key=="color":
+                    from . import color_links
+                    color_links.field(row,layer)
+                else:
+                    row.prop(layer, key, text="")
             else:
                 row.prop(layer, key, text=label, slider=True)
             row.operator("spp.channel", text="", icon="BRUSH_DATA").channel = key

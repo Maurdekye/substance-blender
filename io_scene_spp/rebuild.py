@@ -127,6 +127,9 @@ def convert_row(mat,target,row,size):
         layer.use_mask=row.mask_enabled
     if row.has_effect and not row.height_pattern and "hsv" not in row and not layer.light_normals and not layer.finish_tile:
         notes.append("Material parameters only" if "material_hint" in row else "Color effects omitted")
+    if "saved_flags" in row:
+        from . import stored_channels
+        stored_channels.apply(mat,row,layer,size,notes)
     layer.note=" • ".join(dict.fromkeys(notes))
     return layer
 
@@ -304,13 +307,17 @@ def build_rows(self,context,rows,spare="",batch=False):
             wm.progress_update(i)
             layer=convert_row(mat,target,row,size)
             layer.original_index=i
-            if not spare and "source_uid" in row:
-                from . import spp_export
-                spp_export.remember(layer,row)
             if spare:
                 report=mat.spp_report
                 layer.original_uid=report.spp_unassigned[report.spp_unassigned_index].uid
             partial+=bool(layer.note)
+        from . import color_links, spp_export
+        added = mat.spp_layers[previous+1:]
+        color_links.bind(rows,added)
+        if not spare:
+            for row,layer in zip(rows,added):
+                if "source_uid" in row:
+                    spp_export.remember(layer,row)
         if spare:
             for i in range(1+len(rows)):
                 mat.spp_layers.move(previous+i,i)
