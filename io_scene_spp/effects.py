@@ -1,7 +1,7 @@
 """Translate common Painter inputs to editable values and local mask operations."""
 import json
 import numpy as np
-from . import replay, library, patterns, modes
+from . import replay, library, patterns, modes, mask_projection, projection
 
 
 def settings(proc):
@@ -97,6 +97,22 @@ def generator(act,src):
             "invert":bool(v.get("invert",v.get("global_invert",False)))}
 
 
+def height_generator(action,source):
+    """Use exposed values for scalar source outputs. No external graph runs."""
+    name,v = settings(source["procedural"])
+    if name not in {"white_noise_custom","concrete_smooth"}:
+        return generator(action,source)
+    uv = action.get("uvTransformation") or action.get("uvTransformation0") or {}
+    concrete = name=="concrete_smooth"
+    return dict(kind="CONCRETE" if concrete else "WHITE",
+                scale=uv.get("scaleFactors") or uv.get("scale") or (1.,1.),
+                offset=uv.get("translation",(0.,0.)),angle=uv.get("rotation",0.),
+                width=v.get("height_range" if concrete else "range",1.),
+                center=v.get("height_position" if concrete else "position",.5),
+                out_low=v.get("leveloutlow",0.),out_high=v.get("levelouthigh",1.),
+                seed=v.get("$randomseed",0),balance=.5,contrast=0.,invert=bool(v.get("invert",0)))
+
+
 def filter_settings(act):
     name,v=settings(act.get("procedural") or {})
     kind={"blur":"BLUR","invert":"INVERT","contrast_luminosity":"LEVELS",
@@ -106,6 +122,43 @@ def filter_settings(act):
     return {"kind":kind,"radius":(v.get("width",.01) if kind=="OUTLINE" else
                                   v.get("intensity",1)/256),
             "balance":.5+v.get("Luminosity",0),"contrast":v.get("Contrast",0)}
+
+
+def adjustment(source):
+    levels = source.get("levels") or {}
+    return [levels.get(name,[default])[0] for name,default in
+            (("inputMinimum",0),("inputMaximum",1),("gamma",1),("outputMinimum",0),("outputMaximum",1))]
+
+
+def remap(value,data):
+    lo,hi,gamma,low,high = data
+    normalized = np.clip((value-lo)/max(.00001,hi-lo),0,1)
+    return low+(high-low)*np.power(normalized,1/max(.01,gamma))
+
+
+def projected_mask(row,act,src):
+    proj = act.get("projection",0)
+    if proj not in {0,1,4}:
+        return
+    if src.get("_class")=="DataSourceUniform":
+        if proj or act.get("uvSamplingWrap")==0:
+            return mask_projection.settings(act,"UNIFORM",value=src["color"][0])
+    if src.get("_class")=="DataSourceBitmap" and proj==1:
+        for i,ref in enumerate(row.inputs):
+            if ref.role=="Mask" and ref.action_uid==str(act.get("uid")):
+                return mask_projection.settings(act,"IMAGE",index=i,opacity=ref.opacity)
+    if src.get("_class")!="DataSourceProcedural":
+        return
+    name,v = settings(src["procedural"])
+    if name=="shape":
+        return mask_projection.settings(act,"ROUND",hardness=v.get("hardness",.5),invert=v.get("invert",0))
+    if name=="tile_generator" and (proj or v.get("Pattern_Type")==9):
+        return mask_projection.settings(act,"TILE",tiles=(v.get("Number_X",8),v.get("Number_Y",8)),
+            width=v.get("Size",1)*v.get("Scale",1),style=v.get("Pattern_Type",0),
+            bevel=v.get("Pattern_Specific",0),variation=v.get("Scale_Variation",0),
+            seed=v.get("$randomseed",0),invert=v.get("invert",0))
+    if name=="gradient_linear_1" and proj==1:
+        return mask_projection.settings(act,"GRADIENT",invert=v.get("invert",0))
 
 
 def record_mask(row,stack):
@@ -133,7 +186,10 @@ def record_mask(row,stack):
             continue
         if cls=="DataActionFill":
             src=next(iter(act.get("sources") or []),{})
-            if src.get("_class")=="DataSourceBitmap":
+            placement=projected_mask(row,act,src)
+            if placement:
+                kind,data="projection",placement
+            elif src.get("_class")=="DataSourceBitmap":
                 data=next((i for i,ref in enumerate(row.inputs) if ref.role=="Mask"
                           and ref.action_uid==str(act.get("uid")) and ref.projection in (0,4,7)),None)
                 if data is not None:
@@ -150,6 +206,9 @@ def record_mask(row,stack):
                 ref=src.get("reference") or {}
                 if ref.get("source"):
                     kind,data="reference",str(ref["source"][0])
+                    levels=adjustment(src)
+                    if levels!=[0,1,1,0,1]:
+                        data={"source":data,"levels":levels}
             elif src.get("_class")=="DataSourceUniform":
                 kind,data="uniform",src["color"][0]
         elif cls=="DataActionFilterProcedural":
@@ -157,10 +216,7 @@ def record_mask(row,stack):
             if data:
                 kind="filter"
         elif cls=="DataActionFilterLevels":
-            levels=act.get("levels") or {}
-            kind="levels"
-            data=[levels.get(k,[v])[0] for k,v in (("inputMinimum",0),("inputMaximum",1),
-                   ("gamma",1),("outputMinimum",0),("outputMaximum",1))]
+            kind,data="levels",adjustment(act)
         elif cls=="DataActionAnchor":
             kind,data="anchor",str(act["uid"])
             row["has_anchor"]=True
@@ -196,13 +252,26 @@ def render_mask(row,target,size,notes,capture=None,instructions=None):
             if (len(target.anchors)+1)*size*size<=32_000_000:
                 target.anchors[data]=base.copy()
             continue
-        if kind=="reference" and data in target.anchors:
-            value=target.anchors[data]
+        if kind=="reference":
+            uid=data["source"] if isinstance(data,dict) else data
+            if uid not in target.anchors:
+                notes.append("Missing anchor")
+                continue
+            value=target.anchors[uid]
+            if isinstance(data,dict):
+                value=remap(value,data["levels"])
             notes.append("Anchor snapshot")
+        elif kind=="projection":
+            image=None
+            if data["kind"]=="IMAGE":
+                if data["index"]>=len(row.inputs) or not row.inputs[data["index"]].image:
+                    notes.append("Mask image omitted")
+                    continue
+                image=projection.rgba(row.inputs[data["index"]].image)
+            value=mask_projection.projected(data,target,size,base,image=image)
+            notes.append("Projected mask approximation")
         elif kind=="levels":
-            lo,hi,gamma,low,high=data
-            value=np.clip((base-lo)/max(.00001,hi-lo),0,1)
-            value=low+(high-low)*np.power(value,1/max(.01,gamma))
+            value=remap(base,data)
             notes.append("Levels approximation")
         elif kind=="stroke":
             px=replay.replay(target,commands[start:data],size,row.initial,

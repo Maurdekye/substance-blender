@@ -8,6 +8,7 @@ def schemas(version):
     flags = 22 if version==91 else 12
     desc = {
         "DataInt2Box":dict(value=6),
+        "DataByteArrayBox":dict(value=16),
         "DataBlending":dict(blendingMode=9,channelTypes=flags,opacity=1),
         "DataSourceUniform":dict(channelTypes=flags,color=3,opacity=1,uid=12),
         "DataSourceBitmap":dict(bitmap=18,channelTypes=flags,opacity=1,uid=12),

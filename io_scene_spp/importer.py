@@ -14,6 +14,7 @@ def geometry_data(title, parts, materials, report, polygons=False):
     if removed:
         report.write(f"\n{title}: omitted {removed} identical duplicate triangles for Blender.")
     mesh = bpy.data.meshes.new(title)
+    mesh["spp_part_names"] = json.dumps([p.name for p in parts],separators=(",",":"))
     for material in materials:
         mesh.materials.append(material)
     coords = np.concatenate([part.vertices for part in parts])
@@ -63,6 +64,7 @@ def new_mesh(context, title, parts, materials, report, polygons=False):
 
 
 def source_rows(mat, data, bitmaps, directx=False):
+    from . import geometry_masks
     for stack in data["stacks"]:
         for depth, source in walk(stack["stack"]["items"]):
             row = mat.spp_source.add()
@@ -71,6 +73,7 @@ def source_rows(mat, data, bitmaps, directx=False):
             row.depth = depth
             row.folder = "subStack" in source
             row.enabled = source.get("enabled",True)
+            geometry_masks.record(row,source)
             if (len(data.get("uvTiles",()))>1 and source.get("enabledGeometryMask")
                     and source.get("geometryMaskType")==0):
                 excluded = any(tuple(t["value"])==(0,0) for t in source.get("enabledUVTileList",()))
@@ -133,7 +136,7 @@ def source_rows(mat, data, bitmaps, directx=False):
                         name,values=effects.settings(value["procedural"])
                         surface.record(row,action,value,name,values)
                         if value["channelTypes"] & action["channelTypes"] & 2:
-                            generator=effects.generator(action,value)
+                            generator=effects.height_generator(action,value)
                             if generator:
                                 row.height_pattern=json.dumps(generator)
                     if value["_class"]!="DataSourceUniform":
@@ -231,13 +234,11 @@ def apply(context, path, cap, target, normals, inputs=True, maps=0, unassigned=T
                 mat["spp_tile_count"] = len(data.get("uvTiles",()))
                 source_rows(mat,data,bitmaps,directx)
                 mat["spp_dx"]=directx
-                if target in {"MATCH","PARTS"} or polygons:
-                    # Keep the original set's UV faces for project-space ray casts.
-                    # This data block has no scene object or material references.
-                    parts=[p for p in project.surfaces if p.material==index]
-                    if parts and any(row.paint_ops or row.masked or row.height_pattern or
-                                     any(r.projection in (4,7) for r in row.inputs) for row in mat.spp_source):
-                        mat.spp_recording=geometry_data("Recorded • "+name,parts,[],report)[0]
+                parts=[p for p in project.surfaces if p.material==index]
+                mat["spp_part_names"] = json.dumps(list(dict.fromkeys(p.name for p in parts)),separators=(",",":"))
+                if parts and (target in {"MATCH","PARTS"} or polygons):
+                    # Preserve names and UVs even when the active object is only one part.
+                    mat.spp_recording=geometry_data("Recorded • "+name,parts,[],report)[0]
                 if maps and "resources" in archive.group(archive.root):
                     if map_pixels+len(mesh_maps.NAMES)*maps*maps<=128_000_000:
                         resources=archive.group(archive.group(archive.root)["resources"])

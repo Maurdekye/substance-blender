@@ -191,6 +191,9 @@ class Stack:
                     mode = layer.blend_normal
             mask = self.mask(i) if layer.mask and layer.use_mask else WHITE
             coverage = layer.coverage if layer.coverage and layer.use_coverage else WHITE
+            if layer.geometry and layer.use_geometry:
+                coverage = (layer.geometry if coverage is WHITE else
+                            Pass("MASK",(coverage,layer.geometry),"MULTIPLY",1.))
             channel_cover = getattr(layer,"cover_"+key,None) if not layer.folder else None
             gate = channel_cover or layer.paint or WHITE
             if (amount >= 1 and mode=="MIX" and mask is WHITE and

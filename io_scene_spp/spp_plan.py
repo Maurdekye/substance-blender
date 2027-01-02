@@ -4,7 +4,7 @@ import json
 
 import bpy
 
-from . import folders, graph, modes
+from . import folders, geometry_masks, graph, modes
 
 
 def materials(mat,all_sets):
@@ -15,13 +15,17 @@ def materials(mat,all_sets):
     return selected
 
 
-def changed_controls(layer):
+def changed_controls(layer,tiled=False):
     """Catch edits to generated surfaces without hashing potentially large images."""
     raw = layer.get("spp_initial")
     if not isinstance(raw,str) or len(raw)>65536:
         return False
     try:
-        initial = json.loads(raw)["adjustments"]
+        original = json.loads(raw)
+        if tiled and (original.get("geometry","")!=layer.geometry_rule or
+                      original.get("geometry_on",True)!=layer.use_geometry):
+            return True
+        initial = original["adjustments"]
         for key,value in initial.items():
             prop = layer.bl_rna.properties.get(key)
             if prop and prop.type!="POINTER":
@@ -65,21 +69,33 @@ def check(selected):
             if layer.source=="REBUILD":
                 if not layer.visible:
                     skip = folders.end(layers,i)
-                elif (layer.mask or layer.opacity!=1. or layer.adjust or
+                elif (layer.mask or layer.geometry or layer.opacity!=1. or layer.adjust or
                       layer.retain_detail and (layer.reference or any(getattr(layer,"reference_"+k,None)
                                                 for k,*_ in graph.CHANNEL_INFO))):
                     plan.combined = plan.combined or label
                 continue
             if layer.source=="OTHER":
                 plan.combined = plan.combined or label
+            if layer.geometry_rule:
+                try:
+                    if not geometry_masks.matches_source(layer):
+                        raw = layer.get("spp_initial","")
+                        initial = json.loads(raw) if raw and len(raw)<=65536 else {}
+                        if (initial.get("geometry","")!=layer.geometry_rule or
+                                initial.get("geometry_on",True)!=layer.use_geometry):
+                            plan.combined = plan.combined or label
+                except (AttributeError,ValueError,TypeError,KeyError,RecursionError):
+                    plan.combined = plan.combined or label
             if uid:
-                if uid in seen or changed_controls(layer):
+                if uid in seen or changed_controls(layer,tiled):
                     if tiled or layer.folder:
                         plan.combined = plan.combined or label
                     else:
                         plan.edited = plan.edited or label
                 seen.add(uid)
             else:
+                if tiled and layer.geometry_rule:
+                    plan.combined = plan.combined or label
                 plan.layers += 1
                 if not layer.folder and (layer.adjust or layer.finish_tile and layer.finish_detail):
                     plan.materials += 1

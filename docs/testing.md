@@ -3,6 +3,8 @@
 Build the release ZIP with `python -B package.py`. The builder includes only the listed Python modules and credits. For background tests on Windows, set `BLENDER_BIN` to the Blender executable if you use a custom installation.
 
 ```powershell
+.\test.ps1 -Script tests/geometry_test.py
+.\test.ps1 -Script tests/projected_mask_test.py
 .\test.ps1 -Script tests/path_geometry_test.py
 .\test.ps1 -Script tests/path_layer_test.py
 .\test.ps1 -Script tests/preset_test.py
@@ -76,6 +78,17 @@ To check a folder of .spp copies, run `.\test.ps1 -Script tests/compat_test.py -
 To exercise native import and save/reload, put copies of your own projects in the ignored `samples/` directory and run `.\test.ps1 -Script tests/sample_test.py`. Run `tests/stack_test.py`, `tests/bitmap_test.py` or `tests/compare_test.py` in the same way to inspect reconstruction, bitmap copies and color differences. Use `tests/brush_import_test.py` to check stored tips and pressure, `tests/other_test.py` to verify unassigned sets, `tests/map_import_test.py` for embedded mesh maps, and `tests/retarget_test.py` with a project containing recorded marks and saved base color to compare shifted and original geometry. The optional standalone check `python -B tests/inspect_samples.py --full` requires NumPy. Check mask actions after reopening with `tests/mask_import_test.py`. Pass `-Inputs '--individual'` to split recorded paint actions. Use `tests/spare_levels_test.py` to check saved Levels in unassigned stacks and `tests/mapping_import_test.py` for recorded UV and projector mapping. Use `tests/paint_import_test.py` to split recorded colors and compare a Cycles bake before and after. Use `tests/binding_import_test.py` for manual slot matching and color picking on a shifted copy, and `tests/snapshot_import_test.py` to compare eight baked channels across reloads. Use `tests/import_workspace_test.py` for import-time reconstruction and UV diagnostics, and `tests/parity_test.py` to compare saved and rebuilt channels on occupied UVs. Add `-Inputs '--correct'` to the latter to check saved-detail correction. Use `tests/surface_import_test.py` to check supported tiled materials and `tests/polygon_import_test.py` for restored faces, UVs and part IDs. Use `tests/pattern_import_test.py` to measure preview, regeneration and occupied UV changes on 1024 px masks. Use `tests/smart_import_test.py` to apply seam and fade presets and count visible pixels per set. Use `tests/region_import_test.py` to check region selection, quad connectivity, first-tile coverage and mask writes on each set. No project files are distributed.
 
 For interactive studio and preview checks, see [Blender window tests](format.md#blender-window-tests).
+
+## Test geometry masks and the saved maps
+
+```powershell
+.\test.ps1 -Script tests/geometry_import_test.py -Inputs 'samples'
+.\test.ps1 -Script tests/measure_rebuild.py -Inputs 'samples'
+```
+
+The first test deduplicates by file content, checks mesh labels and the independence of a new painted and geometry mask on all texture sets, then saves a .blend and one single-tile project copy per project. It checks the source records as well as the reconstructed selection. The separate [graphical test](format.md#blender-window-tests) paints on a second surface behind an excluded front piece. It checks that the brush hit only the back piece, then undoes the stroke.
+
+The second test logs one row per available saved channel on occupied UVs at 256 × 256. Each row contains the project and material indices, channel, mode, pixel count, mean and 95th percentile absolute differences, then the saved and rebuilt means and standard deviations. The summary weights each map equally. A project without a saved image for a channel cannot supply a comparison for it. These numbers measure reconstruction before editing. They do not measure whether Painter renders an exported project correctly.
 
 ## Test paths and ribbons
 

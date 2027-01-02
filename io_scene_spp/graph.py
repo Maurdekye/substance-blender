@@ -124,6 +124,11 @@ class SPP_Layer(bpy.types.PropertyGroup):
     mask: PointerProperty(type=bpy.types.Image,update=rebuild)
     invert: BoolProperty(name="Invert mask",update=refresh)
     use_mask: BoolProperty(name="Use mask",default=True,update=refresh)
+    geometry_rule: StringProperty(options={"HIDDEN"})
+    geometry_count: IntProperty(min=0,options={"HIDDEN"})
+    geometry_total: IntProperty(min=0,options={"HIDDEN"})
+    geometry: PointerProperty(type=bpy.types.Image,update=rebuild)
+    use_geometry: BoolProperty(name="Use geometry mask",default=True,update=refresh)
     finish: StringProperty()
     finish_tile: PointerProperty(type=bpy.types.Image)
     finish_normal: PointerProperty(type=bpy.types.Image)
@@ -474,6 +479,17 @@ def build(mat):
             link(alpha,product.inputs[0])
             link(reveal.outputs[0],product.inputs[1])
             alpha=product.outputs[0]
+        if layer.geometry:
+            parts=add("TexImage",p+"geometry",x-60,2280,layer.name+" • Geometry")
+            parts.image=layer.geometry
+            gate=add("MixRGB",p+"use geometry",x+240,2270)
+            gate.inputs[1].default_value=(1,1,1,1)
+            link(parts.outputs[0],gate.inputs[2])
+            product=add("Math",p+"geometry product",x+450,2120)
+            product.operation="MULTIPLY"
+            link(alpha,product.inputs[0])
+            link(gate.outputs[0],product.inputs[1])
+            alpha=product.outputs[0]
         opacity = add("Math",p+"opacity",x+450,370)
         opacity.operation = 'MULTIPLY'
         link(alpha,opacity.inputs[0])
@@ -664,6 +680,8 @@ def update(mat,index=None,include_steps=True):
         if p+"opacity" not in nodes:
             continue
         nodes[p+"opacity"].inputs[1].default_value = layer.opacity if stack_tools.is_visible(layer,i,solo) else 0
+        if p+"use geometry" in nodes:
+            nodes[p+"use geometry"].inputs[0].default_value=float(layer.use_geometry)
         if p+"enable strokes" in nodes:
             nodes[p+"enable strokes"].inputs[0].default_value=float(layer.use_coverage)
         if p+"invert" in nodes:

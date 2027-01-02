@@ -175,7 +175,8 @@ def mesh_maps(target,size,axis):
     return out
 
 
-def pattern(kind,size,target=None,scale=(1,1),angle=0,offset=(0,0),width=.5,seed=0,thread=.6):
+def pattern(kind,size,target=None,scale=(1,1),angle=0,offset=(0,0),width=.5,seed=0,thread=.6,
+            center=.5,out_low=0.,out_high=1.):
     if kind=="STITCH":
         distance=mesh_maps(target,size,"BORDER")
         # Place dashes along the dominant boundary tangent.
@@ -193,6 +194,11 @@ def pattern(kind,size,target=None,scale=(1,1),angle=0,offset=(0,0),width=.5,seed
         return np.clip((width-distance)*size+.5,0,1)
     if kind in ("X","Y","Z","TILE_HEIGHT"):
         return mesh_maps(target,size,kind).copy()
+    if kind in ("WHITE","CONCRETE"):
+        # Average a subpixel grain field before reducing to the working size.
+        # This keeps the assigned height offset even at very small amplitudes.
+        noise_tile=np.random.default_rng(int(seed)&0xffffffff).random((256,256),dtype=np.float32)
+        footprint=max(1.,max(abs(s) for s in scale)*256./size)
     a=np.empty((size,size),np.float32)
     u=(np.arange(size,dtype=np.float32)+.5)/size-.5-offset[0]
     c,s=float(np.cos(angle)),float(np.sin(angle))
@@ -219,6 +225,13 @@ def pattern(kind,size,target=None,scale=(1,1),angle=0,offset=(0,0),width=.5,seed
             value=np.maximum(0,1-2*np.hypot(fx,fy))
         elif kind=="NOISE":
             value=noise(x,y,seed)
+        elif kind in ("WHITE","CONCRETE"):
+            ix,iy=((t%1*256).astype(np.int32)%256 for t in (x,y))
+            grain=(noise_tile[iy,ix]-.5)/footprint
+            if kind=="CONCRETE":
+                grain=.14*grain+.26*(noise(x*36,y*36,seed)-.5)+.1*(noise(x*8,y*8,seed)-.5)
+            raw=np.clip(center+grain*width,0.,1.)
+            value=out_low+(out_high-out_low)*raw
         elif kind=="FOLDS":
             value=np.exp(-abs(noise(x,y,seed)-.5)*20)
         elif kind=="WEAVE":

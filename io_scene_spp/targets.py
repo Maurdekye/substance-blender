@@ -26,6 +26,7 @@ class SPP_PaintSession(bpy.types.PropertyGroup):
     draw_brush: PointerProperty(type=bpy.types.Brush)
     muted_brush: PointerProperty(type=bpy.types.Brush)
     muted_texture: PointerProperty(type=bpy.types.Texture)
+    hide_excluded: BoolProperty(name="Hide excluded parts",description="Paint through parts excluded by this layer or its parent folders")
 
 
 @contextmanager
@@ -86,10 +87,29 @@ def session(context, mat):
     return False
 
 
+def visibility(context,mat,toggle=False):
+    if not session(context,mat):
+        return
+    from . import geometry_masks
+    state = context.scene.spp_paint
+    enabled = state.hide_excluded != toggle
+    try:
+        geometry_masks.restrict_faces(state.owner,mat,enabled)
+    except (ValueError,RuntimeError,KeyError,IndexError):
+        geometry_masks.restore_faces(state.owner.data)
+        state.hide_excluded = False
+        if toggle:
+            raise
+    else:
+        state.hide_excluded = enabled
+
+
 def connect(context, mat, strict=False):
     from . import quick
     if context.scene.spp_paint.quick:
         quick.stop_edit(context)
+    if context.scene.spp_paint.hide_excluded:
+        visibility(context,mat)
     settings = context.tool_settings.image_paint
     image, suffix, gray = current(mat)
     nodes = mat.node_tree.nodes
@@ -225,6 +245,7 @@ def finish(scene):
     data.draw_brush = None
     data.eraser = False
     data.quick = False
+    data.hide_excluded = False
 
 
 @bpy.app.handlers.persistent

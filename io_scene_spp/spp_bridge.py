@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 
-from . import folders, graph, mask_tools, modes, project, projection, spp_bake
+from . import folders, geometry_masks, graph, mask_tools, modes, project, projection, spp_bake
 
 
 class CombinedRequired(ValueError):
@@ -29,7 +29,7 @@ def state(layer):
     result = dict(name=layer.name,visible=layer.visible,opacity=layer.opacity,
                   mask=image_id(layer.mask),mask_on=layer.use_mask,invert=layer.invert,
                   steps=len(layer.masks),coverage=image_id(layer.coverage),stroke=layer.use_coverage,
-                  adjustments={})
+                  geometry=layer.geometry_rule,geometry_on=layer.use_geometry,adjustments={})
     if layer.mask and layer.masks:
         result["steps"] = sha256(mask_tools.coverage(layer)).hexdigest()
     for prop in layer.bl_rna.properties:
@@ -273,6 +273,8 @@ class Stack:
         self.used.add(uid)
         result = self.rows[uid].copy()
         baseline = json.loads(layer["spp_initial"])
+        baseline.setdefault("geometry","")
+        baseline.setdefault("geometry_on",True)
         now = state(layer)
         if children is not None:
             result["subStack"] = dict(result["subStack"],items=children)
@@ -284,6 +286,13 @@ class Stack:
                     and result.get("enabledUVTileDefault") and set(self.other_tiles)<=excluded):
                 raise CombinedRequired("A source layer also affects other UV tiles")
         self.modified += 1
+        if any(baseline[k]!=now[k] for k in ("geometry","geometry_on")):
+            if self.other_tiles:
+                raise CombinedRequired("Part selections on other UV tiles")
+            if not geometry_masks.matches_source(layer):
+                raise CombinedRequired("Choose mesh names from the original project for "+layer.name)
+            geometry_masks.write(self.factory,result,layer)
+            self.mark_all()
         if baseline["name"]!=now["name"]:
             result["label"] = layer.name
         if baseline["visible"]!=now["visible"]:
@@ -422,6 +431,12 @@ class Stack:
         self.added += 1
         output = self.factory.layer(layer.name,sources,children=children,enabled=layer.visible,
                                     blends=blends,mask=mask,mask_enabled=layer.use_mask)
+        if layer.geometry_rule:
+            if self.other_tiles:
+                raise CombinedRequired("A new mesh selection would also affect other UV tiles")
+            if not geometry_masks.matches_source(layer):
+                raise CombinedRequired("Choose mesh names from the original project for "+layer.name)
+            geometry_masks.write(self.factory,output,layer)
         if self.other_tiles:
             self.factory.restrict_tiles(output,self.other_tiles)
         return output
@@ -442,7 +457,7 @@ class Stack:
                     raise CombinedRequired("Nested or repeated reconstruction")
                 self.rebuilt = True
                 if layer.visible:
-                    if (layer.mask or layer.opacity!=1. or layer.adjust or
+                    if (layer.mask or layer.geometry or layer.opacity!=1. or layer.adjust or
                             (layer.retain_detail and (layer.reference or any(
                                 getattr(layer,"reference_"+k,None) for k,*_ in graph.CHANNEL_INFO)))):
                         raise CombinedRequired("Adjusted reconstruction or saved detail matching")

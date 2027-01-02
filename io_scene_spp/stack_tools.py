@@ -17,7 +17,8 @@ _MASK = {"mask", "mask_index", "mask_recipe", "use_mask", "invert"}
 _SKIP = {"projector", "marked", "show_links"}
 _CONTENT_SKIP = _SKIP | _MASK | {"name", "folder", "depth", "folded", "anchor_id", "visible",
                                   "opacity", "show_controls", "reference", "match", "retain_detail",
-                                  "light_normals", "light_ao"}
+                                  "light_normals", "light_ao", "geometry_rule", "geometry",
+                                  "geometry_count", "geometry_total", "use_geometry"}
 _CONTENT_SKIP.update(prefix + key for key, *_ in graph.CHANNEL_INFO[1:] for prefix in ("reference_", "match_"))
 
 

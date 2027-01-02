@@ -1,7 +1,7 @@
 """Responsive controls for the dedicated Painter canvas, layer stack and shelf."""
 import bpy
 
-from . import unified
+from . import geometry_ui, unified
 import numpy as np
 
 from . import particle_tool, particle_ui
@@ -156,6 +156,13 @@ def viewbar(p, context, mat):
     else:
         right -= 40
         p.button((right,7,34,29),("POP","VIEW"),"Switch views","split")
+    state = context.scene.spp_paint
+    if (mat and context.mode=="PAINT_TEXTURE" and (not image or not both) and right-start>41
+            and (state.hide_excluded or next(geometry_ui.masks.paint_rules(mat),None))):
+        right -= 36
+        p.button((right,7,31,29),("GEOM","HIDE"),
+                 "Show excluded parts" if state.hide_excluded else "Hide excluded parts to paint underneath",
+                 "solo",active=state.hide_excluded,size=17)
     if mat and (right-start > 345 or (not painting and not polygon and not particles and right-start > 140)):
         right -= 144
         name = sheet.channel(mat) if image and sheet.enabled(context) else mat.spp_display_channel
@@ -250,6 +257,9 @@ def canvas(p, context, state):
     if mat and context.area.type=="IMAGE_EDITOR":
         pattern_transform.handles(p,context,mat)
     viewbar(p,context,mat)
+    if s:=geometry_ui.active(context):
+        geometry_ui.strip(p,context,mat,s)
+        return
     if not mat or p.h < 172:
         return
     if context.area.type == "IMAGE_EDITOR":
@@ -581,6 +591,8 @@ def layers(p,ctx,state,mat,top,limit):
             x += side+5
         x += 4
         right = w-20
+        if layer.source!="REBUILD" and (layer.geometry_rule or hover or selected) and right-x>51:
+            right = geometry_ui.row_icon(p,ctx,layer,i,right,mid)
         if layer.marked:
             p.icon("check",right-6,mid,ACCENT,14)
             right -= 20
@@ -632,6 +644,9 @@ def ink(p,context,y,painting,left=15,width=None):
 def controls(p, context, mat, layer, top):
     w, h = p.w, p.h-top-40
     p.rect(0,top,w,h,PANEL)
+    if s:=geometry_ui.active(context):
+        geometry_ui.controls(p,context,mat,top,s)
+        return
     if path_tool.active(context):
         path_ui.dock(p,context,path_tool.active(context),top)
         return
@@ -795,6 +810,8 @@ def dock(p, context, state):
     footer = h-40
     maximum = 245 if (h>=716 and pattern_edit.config(pattern_edit.owner(mat)) and
                       not context.scene.spp_paint.quick and not region_tool.active(context)) else 209
+    if s:=geometry_ui.active(context):
+        maximum = min(340,max(180,88+27*len(s.names)))
     controls_h = min(maximum, max(0, footer-top-95))
     if controls_h < 87:
         controls_h = 0

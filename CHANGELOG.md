@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.25.0
+
+- [Choose mesh parts](docs/geometry-masks.md) on a layer or folder in the 3D view, UV canvas or a name list. Copy and paste the selection separately from painted masks. Bypass it with Shift-click, or temporarily hide excluded parts to brush on a surface underneath.
+- Rebuild recorded mesh-name selections and write them back in experimental single-tile project copies. Keep the original document's tile rules for untouched layers.
+- Recover more projected shape, image and gradient fills in masks, including levels on mask references. Approximate source noise and concrete height from their recorded controls. These generators and projected textures can differ from Painter.
+- Add independent paint-through, folder, mask projection and save/reopen tests plus an occupied UV [measurement script](tests/measure_rebuild.py) for saved channel images.
+
 ## 0.24.0
 
 - Preview texture filenames, choose sets and edit channel packing from Texture Paint. Keep the same canvas when you export or cancel. Import local `.spexp` output templates, make copies, change individual slots and save a new experimental template.

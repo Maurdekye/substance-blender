@@ -3,7 +3,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import particle_tool, particle_ui
+from . import geometry_ui, particle_tool, particle_ui
 from . import path_tool, region_tool, region_ui, effect_ui, mask_stack, pattern_edit, pattern_transform, brush_panel
 from . import deck, workspace, drawkit, interface, drag, order, sheet_render, shelf_drag, drop, uv_stamps
 from bpy.props import StringProperty, IntProperty
@@ -65,6 +65,7 @@ def draw():
                 stencil_view.draw(context,cache,forced)
         if area=="IMAGE_EDITOR":
             region_tool.overlay(context)
+            geometry_ui.overlay(context)
         shelf_drag.uv(context,item)
         interface.render(page, context, state(context), area)
         page.paint(cache, r.as_pointer())
@@ -107,6 +108,8 @@ def register():
     sheet_render.register()
     _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
         region_tool.model_overlay,(),"WINDOW","POST_VIEW")))
+    _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
+        geometry_ui.model_overlay,(),"WINDOW","POST_VIEW")))
     _handles.append((bpy.types.SpaceView3D,bpy.types.SpaceView3D.draw_handler_add(
         shelf_drag.model,(),"WINDOW","POST_VIEW")))
     for space in (bpy.types.SpaceView3D,bpy.types.SpaceNodeEditor,bpy.types.SpaceImageEditor):
@@ -331,6 +334,10 @@ def command(context, action, event, hit):
     data = state(context)
     wm = context.window_manager
     mat = studio.material(context)
+    if cmd=="GEOM":
+        return geometry_ui.command(context,args,event)
+    if data.get("geometry"):
+        geometry_ui.stop(context)
     if cmd=="PHYSICS":
         return particle_ui.command(context,args,event,hit)
     if cmd=="SLIDE" and args[0] in {"size","strength","spacing"} and brush_panel.eligible(context):
@@ -641,8 +648,11 @@ class SPP_OT_pointer(bpy.types.Operator):
                     deck.refresh(context)
             particle_tool.hover(context,event,owned or hit is not None)
             region_tool.hover(context,event,owned or hit is not None)
+            geometry_ui.hover(context,event,hit,owned)
             return {"PASS_THROUGH"}
         if not hit:
+            if not owned and geometry_ui.click(context,event):
+                return {"FINISHED"}
             if pattern_transform.canvas_active(context) and not (event.alt or event.oskey):
                 if event.type=="LEFTMOUSE":
                     bpy.ops.spp.transform_pattern("INVOKE_DEFAULT",True,handle="MOVE")
@@ -756,6 +766,7 @@ def register_inputs():
     for name,st in (("Node Editor","NODE_EDITOR"),("Image","IMAGE_EDITOR"),("3D View","VIEW_3D"),
                     ("Image Paint","EMPTY"),("Object Mode","EMPTY")):
         km = cfg.keymaps.new(name=name,space_type=st,region_type="WINDOW")
+        _items.append((km,km.keymap_items.new("spp.end_geometry","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.particle_exit","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.end_transform","ESC","PRESS",head=True)))
         _items.append((km,km.keymap_items.new("spp.close_brush","ESC","PRESS",head=True)))

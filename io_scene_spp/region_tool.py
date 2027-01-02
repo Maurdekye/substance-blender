@@ -406,7 +406,7 @@ def invalidate(*_):
     sync_cursors()
     from . import interaction
     for data in tuple(interaction._state.values()):
-        for key in ("polygon","particles"):
+        for key in ("polygon","particles","geometry"):
             if s:=data.get(key):
                 s.reset()
 
@@ -416,6 +416,7 @@ def mesh_changed(_,deps):
     from . import interaction
     active_tools = [d["polygon"] for d in tuple(interaction._state.values()) if d.get("polygon")]
     emitters = [d["particles"] for d in tuple(interaction._state.values()) if d.get("particles")]
+    active_tools.extend(d["geometry"] for d in tuple(interaction._state.values()) if d.get("geometry"))
     if not active_tools and not emitters:
         return
     for update in deps.updates:

@@ -41,6 +41,10 @@ Use **F1** or **Split** to see the model and the flat UV layout together. Paint 
 
 A pinned image and quick mask editing use the native target view. Pinning stops automatic image changes. Large stacks, unsupported images or an unavailable graphics shader may also fall back to the native image. The combined preview covers the main UV tile. Its resolution follows the visible area up to 2048 px per axis and may drop for deep stacks. It does not resample the stored images or change the export size. Use **New Painter workspace** if you customized the editors and want the original layout back.
 
+## Restrict a layer to mesh parts
+
+Click the cube at the right of a layer or folder. Click a part on the model, on its UVs or in the list. Shift-click selects one part. Ctrl-click excludes one. Choose **Done** to return to the brush. During Texture Paint use **Hide excluded parts** in the view header to reach surfaces underneath. The [geometry mask guide](geometry-masks.md) covers copy, paste, bypass and folder inheritance.
+
 ## Fill faces, islands or loops
 
 Select the thumbnail you want to change and press **4** or click the fourth tool on the left. Move over the model or the 2D tile. Mint marks the region to fill, orange marks a hide or erase. In **Split**, both views highlight the same faces. Click for one fill, or drag and release. You can keep filling. **Ctrl+Z** undoes one gesture. **Esc** cancels an unfinished drag or leaves the tool when idle. **1** goes back to the brush.

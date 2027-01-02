@@ -28,6 +28,8 @@ The default cap is **2048 px per side**. Pick 256 or 512 for a quick inspection,
 
 ## Layers, masks and objects
 
+- [Geometry masks](geometry-masks.md) restrict a whole layer or folder to chosen mesh names. Use the cube in the layer row. You can change the names without erasing the paint mask.
+
 - **Paint layer** creates a transparent base-color image. **Fill layer** starts with constant values. Enable any of the eight channels. Click the brush beside a channel to paint it. A constant becomes an image filled with that value. The **X** beside a channel returns it to its constant. On a paint layer the base-color image’s alpha controls coverage for every channel, even if its color contribution is off.
 - Choose a color blend mode, adjust hue, saturation and value, or use **Channel strengths** to change individual contributions. **Multiply AO in preview** darkens base color using ambient occlusion. The exported base color stays independent.
 - Rename, show, hide and reorder layers. The top layer draws last. Create a folder above the layers you want to group. Select the row below it and use the right arrow to move inside. Left moves a row outside. Click the triangle beside a folder to collapse or expand its children. The usual **X** on a folder ungroups its children. **Discard Folder and Contents** on an imported stack removes every layer still inside it, including hand edits. Duplicate a layer or folder for a separate editable copy.
@@ -159,7 +161,7 @@ The mask starts with its recorded initial value after unpacking. Use the eye con
 - Stroke colors are available as swatches when present. Click **+** beside a swatch to create a fill in that color with a black mask and paint the mask white. This lets you redraw a feature if the recorded stroke missed the embedded geometry.
 - Blender’s Text Editor contains a report named **SPP •** followed by the project name. A texture set with no saved maps starts with a fallback color. Rebuild it to see what recorded actions are available.
 
-The importer doesn’t execute compiled Substance graphs. Smart materials, geometry masks, projection warping, brush-tip shapes, pressure, anchors, lighting effects and Painter’s channel blend rules can differ or be omitted. Large stacks, multi-tile projects and other file variants may fail or be incomplete. The original rig, animation and shape keys are absent from a new mesh.
+The importer doesn’t execute compiled Substance graphs. Smart materials, multi-tile masks, projection warping, brush-tip shapes, pressure, anchors, lighting effects and Painter’s channel blend rules can differ or be omitted. Large stacks, multi-tile projects and other file variants may fail or be incomplete. The original rig, animation and shape keys are absent from a new mesh.
 
 ## Save a project copy
 

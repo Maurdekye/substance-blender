@@ -32,11 +32,12 @@ Run each command in a dedicated test process from the repository root. Each open
 ```text
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/studio_gui.py -- --studio-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/drop_gui.py -- --drop-test
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/geometry_gui.py -- --geometry-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/region_gui.py -- --region-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/effect_gui.py -- --effect-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/smart_gui.py -- --smart-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/pattern_gui.py -- --pattern-test
-blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.24.0.zip
+blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/enable_gui.py -- --enable-test dist/substance-blender-0.25.0.zip
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/project_menu_gui.py -- --project_menu-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/preset_gui.py -- --preset-test
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/letter_gui.py -- --letter-test
@@ -48,6 +49,14 @@ blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580
 blender --factory-startup --disable-autoexec --enable-event-simulate -p 0 0 1580 970 --python-exit-code 1 --python tests/stencil_gui.py -- --stencil-test
 blender --factory-startup --disable-autoexec --python-exit-code 1 --python tests/preview_gui.py -- --preview-test
 ```
+
+## Mesh-name masks and projected mask fills
+
+In the observed documents, a layer with `geometryMaskType` equal to 1 has a Boolean `enabledMeshDefault`, an exception list of `DataByteArrayBox` mesh names and a separate `enabledGeometryMask` switch. The interpretation is inferred from the sampled projects. Names shared by several surfaces select all of them. Type 0 stores UV tile selection. Writing both kinds on the same row is unsupported.
+
+The [mesh mask](../io_scene_spp/geometry_masks.py) labels UV triangles once per working resolution, extends part IDs into empty neighboring pixels, then looks up the current selection. A second coverage term gates both the material and the split-view preview. The optional paint-through control saves and restores Blender polygon flags separately from the texture set restriction. Overlapping UVs, a changed mesh and modifiers can change the visible result.
+
+[Projected fills](../io_scene_spp/mask_projection.py) reconstruct a position field at UV texel centers for planar and selected cylindrical placements. Local rotation, size, wrapping and the 2D transform come from the recorded fill. Gradient, circular and repeated tile profiles, height noise and concrete detail are approximations. The importer never executes a compiled graph. The [test guide](testing.md#test-geometry-masks-and-the-saved-maps) describes the per-map comparison.
 
 ## Surface paths
 

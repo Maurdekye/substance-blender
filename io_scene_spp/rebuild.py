@@ -20,9 +20,16 @@ def convert_row(mat,target,row,size):
         if "blend_"+key in row:
             code=row["blend_"+key]
             value=modes.layer_mode(key,code)
+            if key=="height" and layer.folder and code==2:
+                # Children already contain the underlying height. Applying Hard
+                # Light a second time discards all relief over a zero base.
+                value="MIX"
+            if key=="height" and code==10 and row.height_pattern:
+                value="ADD"
             setattr(layer,"blend" if key=="color" else "blend_"+key,value)
             if code!=25:
-                notes.append(("Estimated" if value!="MIX" else "Unknown")+" "+key+" blend "+str(code))
+                known = value!="MIX" or (key=="height" and layer.folder and code==2)
+                notes.append(("Estimated" if known else "Unknown")+" "+key+" blend "+str(code))
     color=next((ref for ref in row.inputs if ref.role=="Color" and ref.image and ref.projection in (0,4,7)),None)
     if layer.folder:
         if "environment" in row:
@@ -111,6 +118,9 @@ def convert_row(mat,target,row,size):
             # Preserve the position and label without inventing a color.
             layer.visible=False
             notes.append("No supported source")
+    if "mesh_rule" in row:
+        from . import geometry_masks
+        geometry_masks.restore(target,layer,row,size,notes)
     if row.masked:
         px=effects.render_mask(row,target,size,notes)
         layer.mask=graph.packed(layer.name+" • Mask",px)
