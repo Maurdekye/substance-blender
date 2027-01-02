@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.39.0
+
+- [Import large saved textures faster on Windows x64](docs/fast-import.md). Choose the optional package with a small native decoder or keep the portable Python reader. Both use the same file format and workspace.
+- Compare both import paths on your projects with the paired test. It checks image buffers, counts geometry and times each import.
+
 ## 0.38.0
 
 - Account for [partial coverage in saved Base Color and normal maps](docs/format.md#saved-color-and-normal-coverage). A gap between white particle marks now shows the neutral background. Partly covered normals fade toward the flat normal.

@@ -77,6 +77,15 @@ def header(data):
 
 
 def lz4(source, size):
+    if size>=65536:
+        from . import fast_cache
+        decoded = fast_cache.read(source,size)
+        if decoded is not None:
+            return decoded
+    return lz4_python(source,size)
+
+
+def lz4_python(source, size):
     if not 0 < size <= 512*1024*1024:
         raise ValueError("Unexpected texture size")
     dst = bytearray()

@@ -2,9 +2,11 @@
 
 Open a Substance 3D Painter `.spp` in Blender and paint directly on your avatar. Edit masks, layer materials and place decals in a dedicated workspace. Save your work in a `.blend`. No Painter installation or network connection is required.
 
-[**Download the add-on ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.38.0/substance-blender-0.38.0.zip) · [Avatar walkthrough](docs/avatars.md) · [Shortcuts](docs/workspace.md)
+[**Portable ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.39.0/substance-blender-0.39.0.zip) · [**Windows x64 ZIP**](https://github.com/Maurdekye/substance-blender/releases/download/v0.39.0/substance-blender-0.39.0-windows-x64.zip) · [Avatar walkthrough](docs/avatars.md) · [Shortcuts](docs/workspace.md)
 
-**Experimental v0.38.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.**
+**Experimental v0.39.0 · tested on Blender 5.1.2 and 5.3.1 for Windows.**
+
+Choose one ZIP. The portable build uses Python. The [faster Windows x64 build](docs/fast-import.md) includes an unsigned library compiled from the C source in this repository.
 
 ## Start with an avatar
 
@@ -16,7 +18,7 @@ Open a Substance 3D Painter `.spp` in Blender and paint directly on your avatar.
 > [!IMPORTANT]
 > Keep your original project and editable `.blend`. Rebuilt layers can differ from saved maps. **Export ▾ → Painter project (.spp)** creates an [experimental copy](docs/project-copy.md). Local round trips have passed. Opening and rendering the copy in Painter still needs verification.
 
-**New in 0.38** · Reimport to see [corrected sparse paint and soft normal edges](docs/format.md#saved-color-and-normal-coverage). Small previews now average sRGB maps in linear light. Existing scenes keep their packed images.
+**New in 0.39** · The optional [Windows build](docs/fast-import.md) decodes saved texture maps faster.
 
 **Upgrading from 0.18 or earlier?** Save your edits before updating. If Blender reported a registration error, restart it after replacing the ZIP. Reimport the original in a new scene to pick up corrected opacity and folder data. Existing scenes retain their packed images.
 

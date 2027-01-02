@@ -8,6 +8,10 @@
 !/tests/
 !/test.ps1
 !/package.py
+!/native/
+/native/*
+!/native/package_windows.py
+!/native/spp_lz4.c
 __pycache__/
 *.spp
 *.blend*

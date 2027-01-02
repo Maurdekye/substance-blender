@@ -27,6 +27,10 @@ def extract(path):
     with ZipFile(path) as z:
         for entry in z.infolist():
             rel = Path(entry.filename)
+            if entry.filename=="io_scene_spp/native/spp_lz4.dll" and entry.file_size<=2*1024*1024:
+                (module/"native").mkdir(exist_ok=True)
+                (module/"native"/"spp_lz4.dll").write_bytes(z.read(entry))
+                continue
             if (len(rel.parts)!=2 or rel.parts[0]!=code or rel.suffix not in {".py",".txt"}
                     or entry.file_size>2**20 or rel.is_absolute() or ":" in entry.filename):
                 raise ValueError("Unexpected add-on ZIP member")
@@ -45,6 +49,18 @@ def enable():
     assert code in ctx.preferences.addons
     assert Path(sys.modules[code].__file__).resolve()==module/"__init__.py"
     assert hasattr(ctx.scene,"spp_paint")
+    from io_scene_spp import fast_cache
+    if package.name.endswith("-windows-x64.zip"):
+        assert fast_cache.DIGEST
+        assert fast_cache.read(b"\x40test",4)==b"test"
+        # Verify that the last call released its library handle before
+        # replacing the add-on on Windows, in the same Blender session.
+        dll = module/"native"/fast_cache.NAME
+        parked = dll.with_suffix(".parked")
+        dll.replace(parked)
+        parked.replace(dll)
+    else:
+        assert not fast_cache.DIGEST
 
 
 def disable():
@@ -84,7 +100,11 @@ def exercise():
     with workspace.override(ctx,area):
         assert bpy.ops.spp.new_material()=={"FINISHED"}
         assert bpy.ops.spp.workspace()=={"FINISHED"}
-    yield 1.8
+    for _ in range(80):
+        yield .1
+        if deck.active(ctx) and ctx.window.as_pointer() not in workspace._pending:
+            break
+    yield .25
     assert deck.active(ctx)
     assert {deck.DOCK,deck.SHELF}<={deck.kind(a) for a in ctx.screen.areas}
     assert not interaction._errors
